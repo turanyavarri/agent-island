@@ -1,15 +1,16 @@
 """Agent Island's rule engine and terminal runner.
 
-Run: python game.py
-Importing this file does not initialize an AI client or start a game.
-The default adapters use the team's existing functions unchanged.
-Unimplemented team features are explicit None hooks.
+Run this file to start the terminal game.
+Importing it does not initialize an AI client or start a game.
+Missing team functionality remains explicitly disconnected.
 """
 
-import io
 import inspect
+import io
 import random
+import uuid
 from contextlib import redirect_stdout
+from pathlib import Path
 
 
 HUMAN_NAME = "You"
@@ -27,29 +28,7 @@ NO_INPUT = object()
 
 
 def future_hooks():
-    """Engine-local placeholders, not existing teammate functions.
-
-    Agree on these signatures with the team before connecting real AI:
-
-    pair_pitch(pair, public_transcript) -> str
-
-    jury_vote(
-        name, public_transcript, pairs, own_confessional
-    ) -> int
-
-    break_tie(
-        public_transcript, pairs, tied_pair_numbers, purpose
-    ) -> dict
-
-    Example tie-break result:
-        {"pair_number": 0, "reason": "Public evidence..."}
-
-    purpose is either "eliminate" or "win".
-
-    write_notes(
-        name, public_transcript, pairs, own_notes
-    ) -> list[str]
-    """
+    """Placeholders to connect after agreeing on team interfaces."""
     return {
         "pair_pitch": None,
         "jury_vote": None,
@@ -59,7 +38,7 @@ def future_hooks():
 
 
 def load_services():
-    """Load real AI dependencies only when starting a terminal game."""
+    """Load the team's existing AI and player functions."""
     from agents import (
         PERSONALITIES,
         SHOW_NAMES,
@@ -67,6 +46,7 @@ def load_services():
         agent_speak,
         agent_confess,
         agent_vote,
+        agent_write_notes,
     )
     from host import (
         host_open,
@@ -74,6 +54,7 @@ def load_services():
         host_announce_elimination,
     )
     from human import human_speak, human_vote
+    from save import save_game
 
     return {
         "names": SHOW_NAMES,
@@ -88,6 +69,8 @@ def load_services():
         "human_speak": human_speak,
         "human_vote": human_vote,
         **future_hooks(),
+        "write_notes": agent_write_notes,
+        "save_game": save_game,
     }
 
 
@@ -176,14 +159,11 @@ def make_pairs(players):
 
 
 def find_my_pair(name, pairs):
-    return next(
-        (
-            i
-            for i, pair in enumerate(pairs)
-            if name in pair
-        ),
-        None,
-    )
+    for i, pair in enumerate(pairs):
+        if name in pair:
+            return i
+
+    return None
 
 
 def eligible_pairs(state, name):
@@ -236,6 +216,7 @@ def vote_result(votes, pair_count=None):
         )
 
     ballots = list(votes.values())
+
     ranked = all(
         isinstance(ballot, list)
         for ballot in ballots
@@ -249,13 +230,13 @@ def vote_result(votes, pair_count=None):
             "All ballots must use the same voting format."
         )
 
-    if ranked and any(not ballot for ballot in ballots):
-        raise ValueError(
-            "Ranked ballots cannot be empty."
-        )
-
     if ranked:
         for ballot in ballots:
+            if not ballot:
+                raise ValueError(
+                    "Ranked ballots cannot be empty."
+                )
+
             if (
                 any(
                     type(item) is not int or item < 0
@@ -384,8 +365,7 @@ def checked_text(text):
 
 
 def public_line(state, speaker, text):
-    text = checked_text(text)
-    message = f"{speaker}: {text}"
+    message = f"{speaker}: {checked_text(text)}"
 
     state["transcript"].append(message)
     state["events"].append(message)
@@ -414,7 +394,7 @@ def block(state, message):
 
 
 def call_with_notes(callback, arguments, state, name):
-    """Forward own notes only when the adapter supports my_notes."""
+    """Pass only this contestant's own private notes."""
     if "my_notes" in inspect.signature(callback).parameters:
         return callback(
             *arguments,
@@ -452,21 +432,16 @@ def host_tie_break(state, services, result, purpose):
             "Host tie-break must choose a tied pair and give a reason."
         )
 
-    public_line(
-        state,
-        "Caesar",
-        decision["reason"],
-    )
+    public_line(state, "Caesar", decision["reason"])
 
     return decision["pair_number"]
 
 
 def step(state, services, player_input=NO_INPUT):
-    """Advance one action or wait for human input or a missing hook.
+    """Advance one action or wait for input or a missing adapter.
 
-    A future UI can store state in session state.
-    Render events as public messages.
-    Never render the entire private state to an active player.
+    Only events and public transcript entries are public.
+    The full state contains private information.
     """
     state["events"] = []
     state["blocked_reason"] = None
@@ -511,8 +486,7 @@ def step(state, services, player_input=NO_INPUT):
         "confessionals",
         "vote",
     ):
-        index = state["turn_index"]
-        name = state["players"][index]
+        name = state["players"][state["turn_index"]]
 
         kind = {
             "intro": "intro",
@@ -550,7 +524,7 @@ def step(state, services, player_input=NO_INPUT):
             )
 
         else:
-            # Keep the current agent_vote's private output hidden.
+            # Suppress private reasoning printed by agent_vote.
             captured = io.StringIO()
 
             with redirect_stdout(captured):
@@ -643,7 +617,7 @@ def step(state, services, player_input=NO_INPUT):
             len(state["pairs"]),
         )
 
-        if len(result["tied"]) > 1 and result["ranked"]:
+        if result["ranked"] and len(result["tied"]) > 1:
             out = host_tie_break(
                 state,
                 services,
@@ -653,6 +627,7 @@ def step(state, services, player_input=NO_INPUT):
 
             if out is None:
                 return state
+
         else:
             out = random.choice(result["tied"])
 
@@ -754,6 +729,7 @@ def step(state, services, player_input=NO_INPUT):
             )
 
             move_to(state, "final_pitches")
+
         else:
             state["round"] += 1
             move_to(state, "talk")
@@ -858,14 +834,18 @@ def step(state, services, player_input=NO_INPUT):
 
     elif phase == "final_result":
         totals = {
-            number: list(state["jury_votes"].values()).count(number)
+            number: list(
+                state["jury_votes"].values()
+            ).count(number)
             for number in (0, 1)
         }
+
+        highest = max(totals.values())
 
         tied = [
             number
             for number, count in totals.items()
-            if count == max(totals.values())
+            if count == highest
         ]
 
         if len(tied) > 1:
@@ -913,6 +893,7 @@ def read_player_input(state, services):
         print(
             "Jury vote: choose the pair you want to WIN."
         )
+
         print(
             format_pairs(
                 state["pairs"],
@@ -954,6 +935,34 @@ def read_player_input(state, services):
     )
 
 
+def save_progress(state, services):
+    """Save each game in its own folder."""
+    callback = services.get("save_game")
+
+    if callback is None:
+        return
+
+    game_id = state.setdefault(
+        "game_id",
+        uuid.uuid4().hex,
+    )
+    folder = str(Path("games") / game_id)
+
+    try:
+        state["save_path"] = callback(
+            state,
+            folder=folder,
+        )
+
+    except Exception as error:
+        state["save_error"] = type(error).__name__
+
+        print(
+            f"WARNING: Game could not be saved "
+            f"({type(error).__name__})."
+        )
+
+
 def run_game(services=None, players=None):
     services = (
         load_services()
@@ -965,38 +974,55 @@ def run_game(services=None, players=None):
     previous_phase = None
     answer = NO_INPUT
 
-    while state["phase"] != "finished":
-        if state["phase"] != previous_phase:
-            print(
-                f"\nCurrent phase: {state['phase']} "
-                f"(round {state['round']})"
-            )
+    try:
+        while state["phase"] != "finished":
+            if state["phase"] != previous_phase:
+                print(
+                    f"\nCurrent phase: {state['phase']} "
+                    f"(round {state['round']})"
+                )
 
-            previous_phase = state["phase"]
+                previous_phase = state["phase"]
 
-        step(state, services, answer)
-        answer = NO_INPUT
+            step(state, services, answer)
+            answer = NO_INPUT
 
-        for event in state["events"]:
-            print(event)
+            for event in state["events"]:
+                print(event)
 
-        if state["blocked_reason"]:
-            print(
-                "\nPAUSED:",
-                state["blocked_reason"],
-            )
-            print(
-                "The engine has not declared a winner."
-            )
-            return state
+            if state["blocked_reason"]:
+                state["stop_reason"] = "missing_team_interface"
 
-        if state["waiting_for"]:
-            answer = read_player_input(
-                state,
-                services,
-            )
+                print(
+                    "\nPAUSED:",
+                    state["blocked_reason"],
+                )
+                print(
+                    "The engine has not declared a winner."
+                )
 
-    return state
+                return state
+
+            if state["waiting_for"]:
+                answer = read_player_input(
+                    state,
+                    services,
+                )
+
+        state["stop_reason"] = "finished"
+        return state
+
+    except KeyboardInterrupt:
+        state["stop_reason"] = "interrupted"
+        raise
+
+    except Exception as error:
+        state["stop_reason"] = "error"
+        state["error_type"] = type(error).__name__
+        raise
+
+    finally:
+        save_progress(state, services)
 
 
 if __name__ == "__main__":
