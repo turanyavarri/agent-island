@@ -1,0 +1,141 @@
+"""Bridge Island Hour requests to explicitly configured team adapters.
+
+No real AI adapter is supplied here. Decoder slots prevent guessing the
+unpublished AI response formats. All adapter views exclude other secrets.
+"""
+
+import io
+from contextlib import redirect_stdout
+
+import island
+
+
+def _blocked(state, reason):
+    state["blocked_reason"] = reason
+    return state
+
+
+def _missing(services, *keys):
+    return any(not callable(services.get(key)) for key in keys)
+
+
+def _call(callback, *arguments):
+    """Adapters return data; their diagnostic prints must not leak private context."""
+    with redirect_stdout(io.StringIO()):
+        return callback(*arguments)
+
+
+def _show_line(state, message, room):
+    if island.room_of(state, island.HUMAN) == room:
+        state["events"].append(message)
+
+
+def _batch(state, services, convo, actor):
+    """Generate hidden AI dialogue once; publish/hear it one line at a time."""
+    if _missing(services, "island_offscreen", "decode_island_offscreen"):
+        return False
+    # A batch gets only this conversation's shared spoken history, never
+    # either character's private history or the full public transcript.
+    shared = island.dialogue_view(state, actor, convo)
+    shared["notes"] = {}
+    shared["confessionals"] = {}
+    shared["opinions"] = {}
+    raw = _call(services["island_offscreen"], island.conversation_view(convo), shared)
+    lines = _call(services["decode_island_offscreen"], raw)
+    if not isinstance(lines, list) or len(lines) != convo["lines_left"]:
+        raise ValueError("Decode off-screen dialogue into exactly the remaining number of lines.")
+    expected = island.next_speaker(convo)
+    checked = []
+    for line in lines:
+        if not isinstance(line, dict) or line.get("speaker") != expected:
+            raise ValueError("Off-screen lines must strictly alternate the actual participants.")
+        checked.append({"speaker": expected, "text": island._text(line.get("text"))})
+        expected = next(name for name in convo["people"] if name != expected)
+    convo["_pending_lines"] = checked
+    return True
+
+
+def advance(state, services, player_input, provided):
+    policies = state["_island"]
+    if policies["private_visibility"] is None or policies["quota_policy"] is None:
+        return _blocked(state, "Agree private-room visibility and invitation quotas before enabling Island Hour.")
+
+    old_clock = state["clock"]
+    request = island.next_request(state)
+    if state["clock"] != old_clock:
+        state["events"].append("Island time: " + island.clock_text(state))
+    kind = request["kind"]
+    if kind == "done":
+        state.update(phase="confessionals", turn_index=0, waiting_for=None)
+        state["events"].append("Island Hour ended. Private reflections are complete.")
+        return state
+
+    actor = request["actor"]
+    if actor == island.HUMAN and not provided:
+        state["waiting_for"] = "island_action" if kind == "action" else "island_line"
+        return state
+    if actor != island.HUMAN and provided:
+        raise ValueError("The engine is not waiting for a human Island Hour turn.")
+
+    if kind == "action":
+        if actor == island.HUMAN:
+            action = player_input
+        else:
+            if _missing(services, "island_action", "decode_island_action"):
+                return _blocked(state, "Waiting for agreed choose_action and action-decoder adapters.")
+            raw = _call(services["island_action"], actor, island.agent_view(state, actor))
+            action = _call(services["decode_island_action"], raw)
+            if isinstance(action, dict) and action.get("kind") == "speak":
+                if _missing(services, "island_line"):
+                    return _blocked(state, "Waiting for the Island Hour dialogue adapter.")
+                action = dict(action)
+                action["text"] = _call(services["island_line"], actor, None, island.dialogue_view(state, actor))
+        room = island.room_of(state, actor)
+        island.submit_action(state, actor, action, services["names"])
+        if action["kind"] == "speak":
+            _show_line(state, state["transcript"][-1], room)
+
+    elif kind == "line":
+        convo = next(c for c in state["convos"] if c["id"] == request["convo_id"])
+        visible = island._visible(state, convo, island.HUMAN)
+        room = convo["room"]
+        if actor == island.HUMAN:
+            text = player_input
+        else:
+            if "_pending_lines" not in convo and not visible and room != "Fire Pit":
+                if not _batch(state, services, convo, actor):
+                    return _blocked(state, "Waiting for agreed off-screen conversation adapters.")
+            if convo.get("_pending_lines"):
+                line = convo["_pending_lines"][0]
+                if line["speaker"] != actor:
+                    raise ValueError("Cached dialogue does not match the next speaker.")
+                text = line["text"]
+            else:
+                if _missing(services, "island_line"):
+                    return _blocked(state, "Waiting for the Island Hour dialogue adapter.")
+                text = _call(services["island_line"], actor, island.conversation_view(convo), island.dialogue_view(state, actor, convo))
+        message = island.submit_line(state, actor, text, services["names"])
+        if convo.get("_pending_lines"):
+            convo["_pending_lines"].pop(0)
+        if visible:
+            state["events"].append(message)
+
+    elif kind == "reflection":
+        if _missing(services, "island_reflect", "decode_island_reflection"):
+            return _blocked(state, "Waiting for agreed opinion-reflection and decoder adapters.")
+        for _ in range(2):
+            raw = _call(services["island_reflect"], actor, island.agent_view(state, actor))
+            try:
+                result = _call(services["decode_island_reflection"], raw)
+                island.submit_reflection(state, actor, result)
+                break
+            except ValueError:
+                continue
+        else:
+            island.skip_reflection(state, actor)
+            state["events"].append("An invalid private reflection was skipped after one retry.")
+    else:
+        raise ValueError("Unsupported Island Hour request.")
+
+    state["waiting_for"] = None
+    return state
