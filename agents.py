@@ -5,27 +5,44 @@ Each contestant = a personality (PERSONALITIES) + functions that send it to the 
 Bella's game loop calls these functions; Turanya's llm.py does the actual AI call.
 
 Functions other files use:
-    agent_intro(name)                                                     -> intro line (str)
-    agent_speak(name, transcript, pairs=None, my_notes=None)              -> what they say out loud (str)
-    agent_confess(name, transcript, pairs=None, my_notes=None)            -> private thoughts, NOT added to transcript (str)
-    agent_vote(name, transcript, pairs, my_confessional="", my_notes=None) -> pair number they vote out (int)
-    agent_write_notes(name, transcript, pairs, own_notes)                 -> 1-2 new memory notes (list of str)
+    agent_intro(name)                                          -> intro line (str)
+    agent_speak(name, transcript, pairs=None, my_notes=None)   -> what they say out loud (str)
+    agent_confess(name, transcript, pairs=None, my_notes=None) -> private thoughts, NOT added to transcript (str)
+    agent_vote(name, transcript, pairs, my_confessional="", my_notes=None, my_opinions=None)
+                                                               -> pair number, or a ranking like [2, 0]
+                                                                  when human.RANKED_VOTES is on
+    agent_write_notes(name, transcript, pairs, own_notes)      -> 1-2 new memory notes (list of str)
+
+  Island Hour (see the Island Hour plan):
+    agent_say(agent, convo, game)                              -> one line in a conversation (str)
+    agent_offscreen_convo(convo, game)                         -> a whole hidden convo in one call
+                                                                  (list like ["Selena: ...", "Hailey: ..."])
+    agent_reflect(name, heard, others, own_notes, my_opinions) -> {"opinions": {role: change}, "note": str}
+    choose_action(agent, game)                                 -> {"action": "move", "to": "Beach"} etc.
+                                                                  (code only, no AI call)
+    opinion_text(name, my_opinions)                            -> one sentence for a prompt
+
+  The final (match Bella's hooks in game.py):
+    agent_pair_pitch(pair, transcript)                         -> a finalist pair's pitch (str)
+    agent_jury_vote(name, transcript, pairs, my_confessional="", my_notes=None, my_opinions=None)
+                                                               -> 0 or 1, the pair the juror wants to WIN
 
 my_notes: the agent's own memory notes from earlier rounds. game.py passes them in
-automatically; leave them out and the functions still work.
+automatically; leave them out and the functions still work. Same for my_opinions.
 
 `name` is always the role key, like "Villain" (not the show name "Selena").
 
 Test it: click play on this file (needs your GROQ_API_KEY in .env).
 """
 import random
-from llm import ask_ai, parse_vote
+import re
+from llm import ask_ai, ask_ai_json, parse_vote
 
 # Rules every contestant gets, added in front of their personality.
 GAME_RULES = (
     "You are a contestant on the reality show 'Agent Island'. "
     "Contestants are in pairs, and each round everyone votes to eliminate one pair until one pair wins. "
-    "One contestant, called 'You', is a real human player. Treat them like anyone else. "
+    "One of the contestants is a real human player. Treat them like anyone else. "
     "Stay in character. You may bluff, flatter and lie to other contestants if it fits your personality. "
     "Never mention that you are an AI. "
     "Never reveal your personality type or strategy to the other contestants. "
@@ -224,11 +241,42 @@ def partner_line(name, pairs):
             return f"\n\nYou are {SHOW_NAMES[name]}, and your partner is {SHOW_NAMES.get(partner, partner)}."
     return ""
 
-# Asks the contestant which pair to eliminate. Returns a pair number (int).
+# Ranked voting is switched on in ONE place: RANKED_VOTES in Turanya's human.py.
+# The engine needs every ballot in a round to use the same format, so the agents
+# follow the player's switch instead of having their own.
+def ranked_votes_on():
+    try:
+        import human  # imported here (not at the top) because human.py imports agents.py
+        return bool(getattr(human, "RANKED_VOTES", False))
+    except Exception:
+        return False
+
+
+# Reads "RANKING: 2, 0" out of an AI reply. Returns a full ranking of `options`,
+# or None if the reply doesn't have one. If exactly one pair is missing, it's added last.
+def parse_ranking(text, options):
+    match = re.search(r"RANKING:\s*([\d,\s]+)", text, re.IGNORECASE)
+    if not match:
+        return None
+    ranking = []
+    for part in match.group(1).replace(",", " ").split():
+        number = int(part)
+        if number in options and number not in ranking:
+            ranking.append(number)
+    missing = [p for p in options if p not in ranking]
+    if len(missing) == 1:
+        ranking.append(missing[0])
+    return ranking if len(ranking) == len(options) else None
+
+
+# Asks the contestant which pair to eliminate.
+# Returns a pair number (int), or a ranking like [2, 0] (most wanted out first)
+# when ranked voting is on.
 # pairs: list of tuples, numbered by position, e.g. [("Charmer", "You"), ("Villain", "Loyalist")]
-# Contestants can't vote for their own pair. If the AI doesn't answer with
-# 'VOTE: <number>' after 2 tries, picks a random valid pair so the game never crashes.
-def agent_vote(name, transcript, pairs, my_confessional="", my_notes=None):
+# my_opinions: this agent's scores of everyone else, like {"Loyalist": 3, "You": -2} (optional)
+# Contestants can't vote for their own pair. If the AI doesn't answer in the right
+# format after 2 tries, the vote is random so the game never crashes.
+def agent_vote(name, transcript, pairs, my_confessional="", my_notes=None, my_opinions=None):
     # Find which pair this contestant is in, so they can't vote for themselves
     my_pair = None
     for i, pair in enumerate(pairs):
@@ -237,6 +285,11 @@ def agent_vote(name, transcript, pairs, my_confessional="", my_notes=None):
 
     # Every pair number except their own, e.g. [1, 2] if they're in pair 0
     options = [i for i in range(len(pairs)) if i != my_pair]
+    ranked = ranked_votes_on()
+
+    # Only one pair to vote for: no need to ask the AI (saves tokens)
+    if len(options) == 1:
+        return [options[0]] if ranked else options[0]
 
     instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
     question = (
@@ -244,25 +297,59 @@ def agent_vote(name, transcript, pairs, my_confessional="", my_notes=None):
         + "\n".join(transcript)
         + "\n\nThe pairs are:\n" + format_pairs(pairs)
         + f"\n\nYou are in pair {my_pair}. It's time to vote. You can vote to eliminate one of these pairs: {options}. "
-        "Give one sentence of private reasoning, then end with exactly: VOTE: <pair number>"
     )
+    if ranked:
+        question += (
+            "Rank ALL of those pairs, the one you most want gone first. "
+            "Give one sentence of private reasoning, then end with exactly: RANKING: <pair numbers separated by commas>"
+        )
+    else:
+        question += "Give one sentence of private reasoning, then end with exactly: VOTE: <pair number>"
     question += partner_line(name, pairs)
 
     # Remind them of their own private plan so their vote matches what they really think
     if my_confessional:
         question += "\n\nYour private thoughts from your confessional: " + my_confessional
     question += notes_text(my_notes)  # memory from earlier rounds
+    question += opinion_text(name, my_opinions)  # how they feel about everyone
 
     # Try twice: AIs sometimes forget the format or pick an invalid pair
     for attempt in range(2):
         reply = ask_ai(instructions, question)
-        vote = parse_vote(reply, options)  # from llm.py: pulls out the number, or None if missing/invalid
+        vote = parse_ranking(reply, options) if ranked else parse_vote(reply, options)
         if vote is not None:
-            print(f"   ({SHOW_NAMES[name]}'s reasoning: {reply})")  # for testing only; delete before the real game
+            print(f"   ({SHOW_NAMES[name]}'s reasoning: {reply})")  # for testing only; game.py hides it
             return vote
 
-    # Both tries failed: pick a random valid pair so the game keeps going
+    # Both tries failed: random vote so the game keeps going
+    if ranked:
+        return random.sample(options, len(options))
     return random.choice(options)
+
+
+# ---------- opinions ----------
+# Each agent scores everyone else from -5 (enemy) to +5 (close ally).
+# The engine stores them in game["opinions"], like {"Villain": {"You": -2, "Loyalist": 1}}.
+
+# One short block for a prompt, like "You trust Dylan (+3). You distrust Hailey (-2)."
+# `my_opinions` is this agent's own scores. `about` limits it to certain people (optional).
+# Scores between -1 and +1 are left out, so the prompt stays short.
+def opinion_text(name, my_opinions, about=None):
+    if not my_opinions:
+        return ""
+    people = about if about is not None else list(my_opinions)
+    scores = [(p, my_opinions[p]) for p in people if p != name and p in my_opinions]
+    trust = sorted([x for x in scores if x[1] >= 2], key=lambda x: -x[1])[:3]
+    distrust = sorted([x for x in scores if x[1] <= -2], key=lambda x: x[1])[:3]
+    parts = []
+    if trust:
+        parts.append("You trust " + ", ".join(f"{SHOW_NAMES.get(p, p)} ({v:+d})" for p, v in trust) + ".")
+    if distrust:
+        parts.append("You distrust " + ", ".join(f"{SHOW_NAMES.get(p, p)} ({v:+d})" for p, v in distrust) + ".")
+    if not parts:
+        return ""
+    return "\n\nHow you feel about people right now: " + " ".join(parts)
+
 
 # ---------- memory notes ----------
 # Only the most recent notes go into prompts, so prompts stay short (saves tokens)
@@ -318,6 +405,371 @@ def agent_write_notes(name, transcript, pairs, own_notes):
     if not notes:
         notes = ["Nothing new worth remembering this round."]
     return notes[:2]
+
+
+# ---------- Island Hour ----------
+# These read the shared game dictionary (keys agreed in the Island Hour plan):
+#   game["rooms"]      {"Fire Pit": ["You", "Charmer"], "Beach": [], ...}
+#   game["convos"]     active convo records, like
+#                      {"id": 3, "room": "Beach", "people": ["Villain", "Chaos Agent"],
+#                       "lines": ["Selena: ...", "Hailey: ..."], "last_speaker": "Chaos Agent",
+#                       "lines_left": 2, "visible_to_player": False}
+#   game["opinions"]   {"Villain": {"You": -2, "Loyalist": 1}, ...}
+#   game["notes"], game["pairs"], game["cooldown"], game["moves_left"], game["convos_left"]
+# Code (not the AI) makes every choice: who moves where, who talks to who, who speaks next.
+# The AI only writes what people say.
+
+ROOMS = ["Fire Pit", "Beach", "Kitchen", "Hammocks"]
+PUBLIC_ROOM = "Fire Pit"
+
+# Reply caps (output tokens). gpt-oss also counts its thinking here, so too low a
+# cap gives empty replies. Turanya's per-call-type caps in llm.py can replace these.
+LINE_TOKENS = 400
+JSON_TOKENS = 600
+
+
+# "Selena", or "Selena and Dylan", or "Selena, Dylan and Zayn"
+def names_text(roles):
+    names = [SHOW_NAMES.get(r, r) for r in roles]
+    if len(names) <= 1:
+        return "".join(names)
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+# Show name the AI typed -> role key, like "selena" -> "Villain". None if no match.
+def role_for_name(text, candidates):
+    text = str(text).strip().strip("\"'").lower()
+    for role in candidates:
+        if SHOW_NAMES.get(role, role).lower() == text or role.lower() == text:
+            return role
+    return None
+
+
+# Cleans one AI line: drops quotes and a "Selena:" the AI sometimes puts in front.
+def clean_line(name, text):
+    text = text.strip().strip('"').strip()
+    prefix = SHOW_NAMES.get(name, name) + ":"
+    if text.lower().startswith(prefix.lower()):
+        text = text[len(prefix):].strip().strip('"').strip()
+    return text
+
+
+# One line from one agent in a conversation.
+# convo: a convo record (see above). For Fire Pit talk outside a convo, the engine can
+#   pass {"room": "Fire Pit", "people": <everyone in the room>, "lines": <recent lines there>}.
+# Only gives the AI this conversation, the agent's opinions of the people in it, and
+# its last 2 notes, never the whole transcript (saves tokens).
+def agent_say(agent, convo, game):
+    room = convo.get("room", PUBLIC_ROOM)
+    others = [p for p in convo.get("people", []) if p != agent]
+
+    instructions = f"Your name on the show is {SHOW_NAMES[agent]}. " + GAME_RULES + " " + PERSONALITIES[agent]
+
+    if room == PUBLIC_ROOM:
+        where = "You're at the Fire Pit, a public spot: everyone there hears what you say"
+        where += f" ({names_text(others)})." if others else "."
+    elif len(others) == 1:
+        where = f"You're in a private 1-on-1 with {names_text(others)} at the {room}. Nobody else can hear you."
+    else:
+        where = (f"You're in a private group conversation at the {room} with {names_text(others)}. "
+                 "Only the people in this conversation can hear you.")
+
+    so_far = "\n".join(convo.get("lines", [])[-8:]) or "(Nothing yet. You're starting it.)"
+    question = (
+        where
+        + "\n\nThe conversation so far:\n" + so_far
+        + "\n\nSay your next line: 1-2 sentences that react to what was just said. "
+        "You can name someone to put them on the spot. "
+        "Reply with only what you say out loud, without your name in front."
+    )
+    question += partner_line(agent, game.get("pairs", []))
+    question += opinion_text(agent, game.get("opinions", {}).get(agent), about=others or None)
+    question += notes_text(game.get("notes", {}).get(agent, [])[-2:])
+
+    line = clean_line(agent, ask_ai(instructions, question, max_tokens=LINE_TOKENS))
+    return line or "..."
+
+
+# Who speaks in what order, decided by code (the AI only writes the words):
+# 1-on-1 = strict back and forth; group = random, never the same person twice in a row.
+def speaker_order(convo, count, rng=random):
+    people = convo["people"]
+    last = convo.get("last_speaker")
+    order = []
+    if len(people) == 2:
+        speaker = people[1] if last == people[0] else people[0]
+        for _ in range(count):
+            order.append(speaker)
+            speaker = people[1] if speaker == people[0] else people[0]
+    else:
+        for _ in range(count):
+            choices = [p for p in people if p != last] or people
+            last = rng.choice(choices)
+            order.append(last)
+    return order
+
+
+# A whole conversation the player can't see, written in ONE AI call (the big token saver).
+# Writes convo["lines_left"] more lines. Returns a list like ["Selena: ...", "Hailey: ..."]
+# in speaking order. It can be shorter than asked, or empty, if the AI's reply was unusable.
+SCENE_RULES = (
+    "You write dialogue for contestants on the reality show 'Agent Island', a fictional party game. "
+    "Contestants are in pairs, and each round everyone votes out one pair until one pair wins. "
+    "Bluffing and scheming are part of the game. Keep every contestant in character, and never "
+    "reveal anyone's personality type. Only refer to things that actually happened in the "
+    "conversations shown; gossip is fine if it's clearly a rumor or a guess. Never mention AI."
+)
+
+
+def agent_offscreen_convo(convo, game, rng=random):
+    people = convo["people"]
+    count = convo.get("lines_left", 4)
+    if count <= 0 or len(people) < 2:
+        return []
+    order = speaker_order(convo, count, rng)
+
+    cast = "\n\n".join(f"{SHOW_NAMES[p]}: {PERSONALITIES[p]}" for p in people)
+    instructions = SCENE_RULES + "\n\nThe people in this conversation:\n\n" + cast
+
+    feelings = ""
+    for p in people:
+        mine = opinion_text(p, game.get("opinions", {}).get(p), about=[o for o in people if o != p])
+        notes = notes_text(game.get("notes", {}).get(p, [])[-2:])
+        if mine or notes:
+            feelings += f"\n\nFor {SHOW_NAMES[p]} only (private):" + mine + notes
+
+    so_far = "\n".join(convo.get("lines", [])[-8:]) or "(Nothing yet. This conversation is just starting.)"
+    question = (
+        f"A private conversation at the {convo.get('room', 'Beach')} between {names_text(people)}. "
+        "Nobody else can hear it.\n\nSo far:\n" + so_far
+        + feelings
+        + f"\n\nWrite the next {count} lines, spoken in exactly this order: "
+        + ", ".join(SHOW_NAMES[p] for p in order) + ". "
+        "Each line is 1-2 sentences, and people react to each other. "
+        'Reply as JSON: {"lines": ["<what the first speaker says>", "<the second>", ...]}, '
+        "with only the spoken words (no names in front)."
+    )
+    result = ask_ai_json(instructions, question, max_tokens=JSON_TOKENS * 2)
+
+    lines = []
+    if isinstance(result, dict) and isinstance(result.get("lines"), list):
+        for speaker, text in zip(order, result["lines"]):
+            if not isinstance(text, str):
+                continue
+            for person in people:  # drop any name the AI put in front, even the wrong one
+                text = clean_line(person, text)
+            if text:
+                lines.append(f"{SHOW_NAMES[speaker]}: {text}")
+    return lines
+
+
+# End of Island Hour: ONE call per agent that updates opinions AND writes a memory note.
+# heard: only the lines this agent actually heard (Fire Pit lines + its own convos).
+# others: role keys of the contestants to judge (everyone still in, usually).
+# Returns {"opinions": {"Villain": -2, "You": 1}, "note": "..."}, where each number is the
+# CHANGE to that score this round, already checked and capped at -2..+2.
+# The engine adds the changes and keeps every score between -5 and +5.
+# If the AI's JSON is unusable (after llm.py's retry), opinions is {} so scores stay put.
+def agent_reflect(name, heard, others, own_notes=None, my_opinions=None):
+    others = [o for o in others if o != name]
+    my_opinions = my_opinions or {}
+    instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
+
+    current = "\n".join(f"- {SHOW_NAMES.get(o, o)}: {my_opinions.get(o, 0):+d}" for o in others)
+    question = (
+        "Here's everything you heard this round:\n"
+        + ("\n".join(heard) or "(You didn't hear much this round.)")
+        + "\n\nYour current opinion of each contestant, from -5 (enemy) to +5 (close ally):\n" + current
+        + "\n\nBased only on what you actually heard, how did your opinion of each person change? "
+        "Use a number from -2 to +2 (0 = no change). Then write one short private note to yourself "
+        "(under 20 words) about what you want to remember. "
+        'Reply as JSON: {"opinions": {"<name>": <change>, ...}, "note": "<your note>"}'
+    )
+    question += notes_text(own_notes)
+
+    result = ask_ai_json(instructions, question, max_tokens=JSON_TOKENS)
+
+    changes = {}
+    note = ""
+    if isinstance(result, dict):
+        if isinstance(result.get("opinions"), dict):
+            for typed, value in result["opinions"].items():
+                role = role_for_name(typed, others)
+                if role is None:
+                    continue
+                try:
+                    value = int(round(float(value)))
+                except (TypeError, ValueError):
+                    continue
+                if value:
+                    changes[role] = max(-2, min(2, value))
+        if isinstance(result.get("note"), str):
+            note = result["note"].strip()
+    return {"opinions": changes, "note": note or "Nothing new worth remembering this round."}
+
+
+# ---------- choosing actions (code, not AI: fast, free, always valid) ----------
+# How likely each personality is to pick each action. Bigger number = more likely.
+ACTION_WEIGHTS = {
+    #                listen  say  start  join  leave  move
+    "Charmer":     {"listen": 1, "say": 3, "start": 5, "join": 3, "leave": 1, "move": 2},
+    "Villain":     {"listen": 2, "say": 2, "start": 5, "join": 2, "leave": 2, "move": 3},
+    "Loyalist":    {"listen": 3, "say": 2, "start": 3, "join": 2, "leave": 1, "move": 1},
+    "Observer":    {"listen": 6, "say": 1, "start": 1, "join": 2, "leave": 1, "move": 2},
+    "Chaos Agent": {"listen": 1, "say": 4, "start": 2, "join": 5, "leave": 3, "move": 3},
+    "Paranoid":    {"listen": 4, "say": 2, "start": 2, "join": 3, "leave": 2, "move": 3},
+    "Strategist":  {"listen": 3, "say": 2, "start": 4, "join": 2, "leave": 1, "move": 2},
+}
+DEFAULT_WEIGHTS = {"listen": 3, "say": 2, "start": 2, "join": 2, "leave": 1, "move": 2}
+
+# These also seek out people they DISLIKE (to scheme, stir things up, or work them over)
+SCHEMERS = {"Villain", "Chaos Agent", "Strategist"}
+
+
+def room_of(name, game):
+    for room, people in game.get("rooms", {}).items():
+        if name in people:
+            return room
+    return None
+
+
+def convo_of(name, game):
+    for convo in game.get("convos", []):
+        if name in convo.get("people", []):
+            return convo
+    return None
+
+
+# How much an agent wants to be around someone, from their opinion score
+def pull_toward(agent, other, game):
+    score = game.get("opinions", {}).get(agent, {}).get(other, 0)
+    if agent in SCHEMERS:
+        return 1 + 0.4 * abs(score)
+    return max(0.1, 1 + 0.5 * score)
+
+
+# True if these two already had a 1-on-1 this Island Hour (only once per Island Hour).
+# Checks active convos, plus finished ones in private_log from the same round
+# (the engine needs to store "round" in each convo record for that part).
+def already_talked(a, b, game):
+    for convo in game.get("convos", []):
+        if set(convo.get("people", [])) == {a, b}:
+            return True
+    for convo in game.get("private_log", []):
+        if convo.get("round") == game.get("round") and set(convo.get("people", [])) == {a, b}:
+            return True
+    return False
+
+
+def can_converse(name, game):
+    return game.get("cooldown", {}).get(name, 0) <= 0 and convo_of(name, game) is None
+
+
+# Picks what an AI does this beat. Returns one of:
+#   {"action": "listen"}                  stay and listen (also = keep talking in your convo)
+#   {"action": "say"}                     say something to the room (Fire Pit only)
+#   {"action": "start", "with": "Loyalist"}
+#   {"action": "join", "convo": 3}
+#   {"action": "leave", "convo": 3}
+#   {"action": "move", "to": "Beach"}
+# Only ever picks an action that's allowed right now. The engine still checks it.
+def choose_action(agent, game, rng=random):
+    weights = ACTION_WEIGHTS.get(agent, DEFAULT_WEIGHTS)
+    room = room_of(agent, game)
+    my_convo = convo_of(agent, game)
+    convos_left = game.get("convos_left", {}).get(agent, 0)
+    moves_left = game.get("moves_left", {}).get(agent, 0)
+    cooled = game.get("cooldown", {}).get(agent, 0) <= 0
+    here = [p for p in game.get("rooms", {}).get(room, []) if p != agent]
+
+    options = []  # (weight, action)
+    options.append((weights["listen"], {"action": "listen"}))
+
+    if my_convo:
+        # More likely to leave a convo with people they dislike
+        dislike = sum(
+            1 for p in my_convo["people"]
+            if p != agent and game.get("opinions", {}).get(agent, {}).get(p, 0) <= -2
+        )
+        options.append((weights["leave"] * (1 + dislike), {"action": "leave", "convo": my_convo["id"]}))
+    else:
+        if room == PUBLIC_ROOM:
+            options.append((weights["say"], {"action": "say"}))
+
+        if convos_left > 0 and cooled:
+            targets = [
+                p for p in here
+                if can_converse(p, game) and not already_talked(agent, p, game)
+            ]
+            if targets:
+                pick = rng.choices(targets, [pull_toward(agent, p, game) for p in targets])[0]
+                options.append((weights["start"], {"action": "start", "with": pick}))
+
+            joinable = [c for c in game.get("convos", []) if c.get("room") == room]
+            if joinable:
+                pick = rng.choices(
+                    joinable,
+                    [sum(pull_toward(agent, p, game) for p in c["people"]) for c in joinable],
+                )[0]
+                options.append((weights["join"], {"action": "join", "convo": pick["id"]}))
+
+    if moves_left > 0:
+        other_rooms = [r for r in game.get("rooms", {}) if r != room]
+        if other_rooms:
+            pick = rng.choices(
+                other_rooms,
+                [0.3 + sum(pull_toward(agent, p, game) for p in game["rooms"][r]) for r in other_rooms],
+            )[0]
+            options.append((weights["move"], {"action": "move", "to": pick}))
+
+    return rng.choices([a for _, a in options], [w for w, _ in options])[0]
+
+
+# ---------- the final ----------
+# These match the hooks Bella's game.py is waiting for (pair_pitch, jury_vote).
+
+# A finalist pair's pitch to the jury, in "we" voice. pair = ("Villain", "Loyalist")
+# (If the human is in the pair, the engine asks the player instead.)
+def agent_pair_pitch(pair, transcript):
+    a, b = pair
+    instructions = (
+        SCENE_RULES
+        + f"\n\n{SHOW_NAMES[a]}: {PERSONALITIES[a]}\n\n{SHOW_NAMES[b]}: {PERSONALITIES[b]}"
+    )
+    question = (
+        "Recent moments on the show:\n" + "\n".join(transcript[-15:])
+        + f"\n\n{SHOW_NAMES[a]} and {SHOW_NAMES[b]} made it to the final. The jury is the "
+        "contestants who were voted out, and they're about to vote for the winning pair. "
+        "Write the pair's final pitch to the jury: 2-3 sentences, in 'we' voice, about why they "
+        "deserve to win. Only mention things that actually happened. "
+        "Reply with only the pitch, no names in front."
+    )
+    pitch = ask_ai(instructions, question, max_tokens=LINE_TOKENS).strip().strip('"')
+    return pitch if pitch and pitch != "..." else "We played this game together from day one, and we'd love your vote."
+
+
+# A juror (an eliminated contestant) votes for the pair they want to WIN. Returns 0 or 1.
+# pairs = the two finalist pairs. Gets their confessional, memory notes and opinions,
+# so grudges and loyalties carry into the final.
+def agent_jury_vote(name, transcript, pairs, my_confessional="", my_notes=None, my_opinions=None):
+    instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
+    question = (
+        "Here's what everyone has said:\n" + "\n".join(transcript[-30:])
+        + "\n\nYou were voted out, and now you're on the jury. The finalists are:\n" + format_pairs(pairs)
+        + "\n\nVote for the pair you want to WIN. Think about who treated you well, who betrayed you, "
+        "and who played the best game. Give one sentence of private reasoning, then end with exactly: "
+        "VOTE: <0 or 1>"
+    )
+    if my_confessional:
+        question += "\n\nYour private thoughts from your last confessional: " + my_confessional
+    question += notes_text(my_notes)
+    question += opinion_text(name, my_opinions)
+
+    for attempt in range(2):
+        vote = parse_vote(ask_ai(instructions, question), [0, 1])
+        if vote is not None:
+            return vote
+    return random.choice([0, 1])
 
 
 # ---------- Quick test: only runs when you click play on THIS file ----------

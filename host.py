@@ -10,10 +10,15 @@ Functions other files use:
     host_announce_pairs(pairs)                  -> reveals the pairs (str)
     host_announce_elimination(pair, transcript) -> reveals who's out (str)
     host_react(transcript, situation)           -> live reaction to a conversation (str)
+    host_break_tie(transcript, pairs, tied, purpose)
+                                                -> {"pair_number": 1, "reason": "..."}
+    host_choose_twist(game)                     -> {"twist", "target", "prediction", "announcement"}
 """
 
-from llm import ask_ai
-from agents import SHOW_NAMES
+import random
+
+from llm import ask_ai, ask_ai_json
+from agents import SHOW_NAMES, format_pairs, role_for_name
 
 
 # The host's personality: an original host inspired by Caesar Flickerman.
@@ -113,10 +118,16 @@ HOST_PERSONALITY = (
 
 
 # How the host refers to each contestant.
-# The player is called "You" in the code, which confuses the host,
-# so the host calls them "our human contestant" instead.
+# The player is "You" in the code. Once they pick a name (human.py's name picker),
+# Caesar uses it like anyone else's, so he doesn't give away who the human is.
+# Before that, he says "our human contestant", since "You" confuses him.
+def player_has_name():
+    name = SHOW_NAMES.get("You")
+    return bool(name) and name != "You"
+
+
 def host_name(player):
-    if player == "You":
+    if player == "You" and not player_has_name():
         return "our human contestant"
     return SHOW_NAMES.get(player, player)
 
@@ -208,8 +219,9 @@ def host_open(players):
         + "\n".join(names)
         + "\n\n"
         "Give a lively opening to Agent Island. "
-        "Welcome every contestant by name in a natural roll call, "
-        "including our human contestant. "
+        "Welcome every contestant by name in a natural roll call"
+        + ("" if player_has_name() else ", including our human contestant")
+        + ". "
         "Make the entire cast feel welcome and the audience "
         "excited to meet them. "
         "Do not give each contestant an individual compliment, "
@@ -288,6 +300,112 @@ def host_announce_elimination(pair, transcript=None):
         transcript=transcript,
         length="3-5 sentences"
     )
+
+
+
+# ---------- Caesar's decisions (JSON the code checks) ----------
+# Caesar makes the judgment call; the code makes sure it's legal before anything happens.
+
+# Breaks a tie, for Bella's break_tie hook.
+# tied: the tied pair numbers, like [0, 2]. purpose: "eliminate" or "win".
+# Returns {"pair_number": <one of tied>, "reason": "<what Caesar says out loud>"}.
+# Caesar only sees the public transcript, never confessionals.
+def host_break_tie(transcript, pairs, tied, purpose):
+    tied_text = "\n".join(
+        f"Pair {i}: {host_name(pairs[i][0])} & {host_name(pairs[i][1])}" for i in tied
+    )
+    goal = "send home" if purpose == "eliminate" else "crown as the winners"
+    question = (
+        "RECENT PUBLIC DIALOGUE:\n" + "\n".join(transcript[-12:])
+        + f"\n\nOFFICIAL GAME INFORMATION:\nThe vote is tied between:\n{tied_text}\n\n"
+        f"As host, you break the tie: choose which pair to {goal}. Base it only on what "
+        "happened in the public dialogue, and never invent events. "
+        'Reply as JSON: {"pair_number": <one of the tied pair numbers>, '
+        '"reason": "<2-3 sentences you say out loud that explain your choice and name the pair>"}'
+    )
+    result = ask_ai_json(HOST_PERSONALITY, question)
+
+    if (
+        isinstance(result, dict)
+        and str(result.get("pair_number", "")).strip().isdigit()
+        and int(str(result["pair_number"]).strip()) in tied
+        and isinstance(result.get("reason"), str)
+        and result["reason"].strip()
+    ):
+        return {"pair_number": int(str(result["pair_number"]).strip()), "reason": result["reason"].strip()}
+
+    # Caesar's answer wasn't usable: pick at random, with a plain announcement
+    choice = random.choice(tied)
+    a, b = pairs[choice]
+    verb = "going home" if purpose == "eliminate" else "our winners"
+    return {
+        "pair_number": choice,
+        "reason": f"A perfect tie, darlings, so the decision falls to me: "
+                  f"{host_name(a)} and {host_name(b)}, you're {verb}.",
+    }
+
+
+# Picks this round's twist and Caesar's prediction, for the start of a round.
+# The twist menu is cut to two (see the Island Hour plan):
+#   "immunity": target's pair can't be voted out this round
+#   "leak_confessional": target's last confessional is read to the house
+#   "none"
+# game: the shared game dictionary (uses players, pairs, confessionals, transcript).
+# Returns {"twist": "...", "target": <role key or None>, "prediction": <pair number>,
+#          "announcement": "<what Caesar says>"}
+# Every field is checked: an unusable twist becomes "none", a bad prediction is random.
+# Caesar never sees confessional text here, only who has one; the engine reads it out.
+# The prediction is SECRET (revealed on the end screen), so it isn't in the announcement.
+TWISTS = ["none", "immunity", "leak_confessional"]
+
+
+def host_choose_twist(game):
+    players = game.get("players", [])
+    pairs = game.get("pairs", [])
+    can_leak = [p for p in players if game.get("confessionals", {}).get(p)]
+
+    question = (
+        "RECENT PUBLIC DIALOGUE:\n" + "\n".join(game.get("transcript", [])[-12:])
+        + "\n\nOFFICIAL GAME INFORMATION:\nThe pairs are:\n" + format_pairs(pairs)
+        + "\n\nA new round is starting. Choose ONE twist (or none):\n"
+        "- immunity: one contestant's pair can't be voted out this round\n"
+        + ("- leak_confessional: one contestant's private confessional is read to everyone. "
+           "Who has one: " + ", ".join(host_name(p) for p in can_leak) + "\n" if can_leak else "")
+        + "- none\n\n"
+        "Also secretly predict which pair number goes home this round (not an immune pair). "
+        "Your announcement is what you say out loud to introduce the twist (2-3 sentences); "
+        "don't mention your prediction. "
+        'Reply as JSON: {"twist": "...", "target": "<contestant name, or null>", '
+        '"prediction": <pair number>, "announcement": "..."}'
+    )
+    result = ask_ai_json(HOST_PERSONALITY, question)
+    if not isinstance(result, dict):
+        result = {}
+
+    twist = str(result.get("twist", "none")).strip().lower()
+    target = role_for_name(result.get("target", ""), players) if result.get("target") else None
+    if twist not in TWISTS or twist == "none" or target is None:
+        twist, target = "none", None
+    if twist == "leak_confessional" and target not in can_leak:
+        twist, target = "none", None
+
+    immune_pair = None
+    if twist == "immunity":
+        immune_pair = next((i for i, pair in enumerate(pairs) if target in pair), None)
+
+    allowed = [i for i in range(len(pairs)) if i != immune_pair]
+    try:
+        prediction = int(str(result.get("prediction")).strip())
+    except ValueError:
+        prediction = None
+    if prediction not in allowed:
+        prediction = random.choice(allowed) if allowed else None
+
+    announcement = result.get("announcement")
+    if twist == "none" or not isinstance(announcement, str) or not announcement.strip():
+        announcement = "" if twist == "none" else f"A twist tonight, darlings, and it involves {host_name(target)}!"
+
+    return {"twist": twist, "target": target, "prediction": prediction, "announcement": announcement.strip()}
 
 
 # ---------- Quick test: only runs when you click play on THIS file ----------
