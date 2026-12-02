@@ -2,7 +2,7 @@
 
 Run this file to start the terminal game.
 Importing it does not initialize an AI client or start a game.
-Missing team functionality remains explicitly disconnected.
+Published team functions are connected; unresolved policies remain explicit.
 """
 
 import inspect
@@ -50,11 +50,12 @@ def future_hooks():
         "decode_round_twist": None,
         "host_prediction": None,
         "decode_host_prediction": None,
+        "round_decision": None,
     }
 
 
-def load_services(hooks=None):
-    """Load team functions and optional, explicitly supplied future adapters."""
+def load_services(hooks=None, *, connect_team=True):
+    """Load published team adapters, optionally disabling them for rule tests."""
     from agents import (
         PERSONALITIES,
         SHOW_NAMES,
@@ -90,6 +91,13 @@ def load_services(hooks=None):
         "write_notes": agent_write_notes,
         "save_game": save_game,
     }
+
+    if connect_team:
+        import agents
+        import host
+        import human
+        from team_adapters import team_services
+        services.update(team_services(agents, host, human))
 
     if hooks is not None:
         unknown = set(hooks) - set(future_hooks())
@@ -465,13 +473,13 @@ def block(state, message):
 
 def call_with_notes(callback, arguments, state, name):
     """Pass only this contestant's own private notes."""
-    if "my_notes" in inspect.signature(callback).parameters:
-        return callback(
-            *arguments,
-            my_notes=state["notes"].get(name, [])[:],
-        )
-
-    return callback(*arguments)
+    parameters = inspect.signature(callback).parameters
+    private = {}
+    if "my_notes" in parameters:
+        private["my_notes"] = state["notes"].get(name, [])[:]
+    if "my_opinions" in parameters:
+        private["my_opinions"] = deepcopy(state.get("opinions", {}).get(name, {}))
+    return callback(*arguments, **private)
 
 
 def heard_transcript(state, name):
@@ -713,6 +721,36 @@ def step(state, services, player_input=NO_INPUT):
             move_to(state, "final_pitches")
 
     elif phase == "round_twist":
+        combined = services.get("round_decision")
+        if combined is not None:
+            view = {key: deepcopy(state[key]) for key in ("players", "pairs", "transcript", "settings")}
+            for _ in range(2):
+                try:
+                    with redirect_stdout(io.StringIO()):
+                        result = combined(view)
+                    if not isinstance(result, dict) or result.get("kind") not in ("none", "immunity"):
+                        raise ValueError("Only no twist or immunity is enabled for the demo.")
+                    immune = result.get("pair_number") if result["kind"] == "immunity" and state["settings"]["twists"] else None
+                    if immune is not None and (type(immune) is not int or immune not in range(len(state["pairs"]))):
+                        raise ValueError("Immunity requires a valid pair number.")
+                    if result["kind"] == "immunity" and state["settings"]["twists"] and immune is None:
+                        raise ValueError("Immunity requires a valid target.")
+                    prediction = result.get("prediction")
+                    if type(prediction) is not int or prediction not in range(len(state["pairs"])) or prediction == immune:
+                        raise ValueError("Prediction must target a non-immune pair.")
+                    break
+                except ValueError:
+                    continue
+            else:
+                return block(state, "Team host decision remains invalid after one retry.")
+            if immune is not None:
+                apply_immunity(state, immune)
+                pair = state["pairs"][immune]
+                public_line(state, "Caesar", f"IMMUNITY: {show(pair[0], names)} & {show(pair[1], names)}")
+            record_host_prediction(state, prediction)
+            state["_round_decision_ready"] = state["round"]
+            move_to(state, "prediction")
+            return state
         if state["settings"]["twists"]:
             callback = services.get("round_twist")
             decoder = services.get("decode_round_twist")
@@ -737,6 +775,11 @@ def step(state, services, player_input=NO_INPUT):
         move_to(state, "prediction")
 
     elif phase == "prediction":
+        if state.get("_round_decision_ready") == state["round"]:
+            import island
+            island.prepare(state, state["island_mode"], **state["island_policies"])
+            move_to(state, "island_hour")
+            return state
         callback = services.get("host_prediction")
         decoder = services.get("decode_host_prediction")
         if callback is None or decoder is None:
@@ -1110,7 +1153,7 @@ def read_player_input(state, services):
         )
 
         return services["human_vote"](
-            list(range(len(state["pairs"]))),
+            eligible_pairs(state, HUMAN_NAME),
             own_pair,
             pairs=state["pairs"][:],
         )
@@ -1172,6 +1215,12 @@ def run_game(services=None, players=None, *, island_mode=None,
     answer = NO_INPUT
 
     try:
+        if island_mode is not None and (private_visibility is None or quota_policy is None):
+            from island import MissingAgreement
+            raise MissingAgreement("Agree private-room visibility and invitation quotas before enabling Island Hour.")
+        if island_mode is not None and services.get("team_private_visibility") is not None and private_visibility not in (None, services["team_private_visibility"]):
+            from island import MissingAgreement
+            raise MissingAgreement("Team dialogue prompts currently require participants-only privacy; align prompts before room-wide visibility.")
         while state["phase"] != "finished":
             if state["phase"] != previous_phase:
                 print(

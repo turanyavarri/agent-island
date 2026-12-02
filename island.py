@@ -107,6 +107,8 @@ def _claim(state, actor):
 
 
 def _visible(state, convo, actor):
+    if actor not in state["players"]:
+        return False
     if convo["room"] == "Fire Pit":
         return room_of(state, actor) == "Fire Pit"
     policy = state["_island"]["private_visibility"]

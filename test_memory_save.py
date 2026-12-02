@@ -52,7 +52,7 @@ class IntegrationTests(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         self.original_cwd = os.getcwd()
         os.chdir(self.folder.name)
-        self.services = game.load_services()
+        self.services = game.load_services(connect_team=False)
         self.services["human_speak"] = lambda prompt: (
             "0" if "winning pair" in prompt else
             "PRIVATE-HUMAN" if "confessional" in prompt else "Public human turn."

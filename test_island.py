@@ -36,6 +36,18 @@ def beach_conversation(visibility="participants"):
 
 
 class IslandTests(unittest.TestCase):
+    def test_eliminated_human_does_not_break_later_conversations(self):
+        state = fixture()
+        state["players"] = [name for name in state["players"] if name not in ("You", "Charmer")]
+        state["pairs"] = state["pairs"][1:]
+        island.prepare(state, "standard", private_visibility="participants", quota_policy="both")
+        convo = island.start(state, "Villain", "Loyalist")
+        self.assertFalse(convo["visible_to_player"])
+        from island_engine import _show_line
+        state["events"] = []
+        _show_line(state, "Selena: Still playing.", "Fire Pit")
+        self.assertEqual(state["events"], [])
+
     def test_final_week_lengths_and_clock(self):
         for mode, beats in (("quick", 4), ("standard", 6)):
             state = fixture(mode)

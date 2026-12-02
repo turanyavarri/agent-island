@@ -17,7 +17,7 @@ NAMES = {"Charmer": "Abel", "Villain": "Selena", "Loyalist": "Dylan",
 
 
 def services():
-    result = game.load_services()
+    result = game.load_services(connect_team=False)
     result["names"] = dict(NAMES)
     result["active_roles"] = set(NAMES)
     result["human_pick_name"] = lambda: "Bella"
@@ -142,7 +142,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(adapters["names"]["You"], "Bella")
 
     def test_future_adapters_are_explicit_and_checked(self):
-        self.assertIsNone(game.load_services()["pair_pitch"])
+        self.assertIsNone(game.load_services(connect_team=False)["pair_pitch"])
         with self.assertRaises(ValueError):
             game.load_services({"unknown": lambda: None})
         with self.assertRaises(ValueError):
