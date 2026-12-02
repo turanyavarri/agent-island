@@ -5,3 +5,5 @@ venv/
 .venv/
 games/
 games_test/
+logs/
+logs/
