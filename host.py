@@ -13,6 +13,8 @@ Functions other files use:
     host_break_tie(transcript, pairs, tied, purpose)
                                                 -> {"pair_number": 1, "reason": "..."}
     host_choose_twist(game)                     -> {"twist", "target", "prediction", "announcement"}
+    host_predict(transcript, pairs, immune_pairs=None)
+                                                -> Caesar's secret prediction (pair number)
 """
 
 import random
@@ -483,3 +485,24 @@ if __name__ == "__main__":
             "Caesar has an opportunity to help him recover."
         )
     ), "\n")
+
+# Caesar's SECRET prediction of which pair goes home this round, on its own.
+# (host_choose_twist also predicts; this is for rounds without a twist, like Quick games.)
+# Never picks an immune pair. Always returns a valid pair number.
+def host_predict(transcript, pairs, immune_pairs=None):
+    immune = immune_pairs or []
+    allowed = [i for i in range(len(pairs)) if i not in immune]
+    question = (
+        "RECENT PUBLIC DIALOGUE:\n" + "\n".join(transcript[-12:])
+        + "\n\nOFFICIAL GAME INFORMATION:\nThe pairs are:\n" + format_pairs(pairs)
+        + (f"\nPair {', '.join(str(i) for i in immune)} has immunity this round." if immune else "")
+        + f"\n\nSecretly predict which pair goes home this round. Choose from {allowed}. "
+        "Nobody will hear this prediction until the end of the game. "
+        'Reply as JSON: {"prediction": <pair number>}'
+    )
+    result = ask_ai_json(HOST_PERSONALITY, question)
+    try:
+        prediction = int(str(result.get("prediction")).strip())
+    except (AttributeError, ValueError):
+        prediction = None
+    return prediction if prediction in allowed else random.choice(allowed)
