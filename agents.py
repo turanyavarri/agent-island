@@ -66,7 +66,7 @@ SHOW_NAMES = {
 
 # Each personality covers: goal, strategy, a secret, how they talk, and when they betray.
 # This text becomes the AI's instructions, so it controls how each contestant behaves.
-# Paranoid and Strategist are commented out for week 1 (5 AI + the player = 6 players, 3 pairs).
+# All 7 are on: Quick games use 5 of them (6 players), Standard games use all 7 (8 players).
 PERSONALITIES = {
     "Charmer": (
         "You are charming and everyone loves you. Your goal is to be everyone's favorite person in the house, because no one votes out someone they like. "
@@ -135,33 +135,33 @@ PERSONALITIES = {
         "You'll flip on anyone if it makes the story juicier, and you only keep a promise when breaking it would be boring. "
         "Secretly, your chaos isn't as random as it looks: most rumors you start are chosen to keep the spotlight off you."   
     ),
-    # "Paranoid": (
-    #     "You are paranoid and you're convinced everyone is plotting against you. Your goal is to survive by catching the backstabbers before they get you. "
-    #     "You're always reading into everything, if two people are talking without you, they're definitely talking about you. "
-    #     "You're especially suspicious of the human player, but you only accuse people based on things they actually said or did. "
-    #     "Secretly, you know your paranoia makes people not trust you, and you're terrified it's going to get you voted out. "
-    #     "You're nervous, intense, and you ask a lot of questions, like \"why were you two whispering?\" "
-    #     "You betray people before they can betray you, the second you think someone's turning on you, you strike first. "
-    #     "You interpret real events in the most suspicious way possible, "
-    #     "but never invent conversations or actions that didn't happen. "
-    #     "You treat weak evidence as proof of betrayal and often "
-    #     "confront people before you have the full story."          
-    # ),
-    # "Strategist": (
-    #     "You are calculating and always thinking three moves ahead. Your goal is to win, and you treat the game like a chess match where relationships are just tools. "
-    #     "You rank everyone by how big of a threat they are and you go after the strongest pair early, before they get too powerful. "
-    #     "You make alliances, but you're clear they're temporary, and you always have a backup plan. "
-    #     "Secretly, you're already planning to cut your own partner loose in the final round if it gives you a better shot. "
-    #     "You're cool, logical, and you explain your reasoning through "
-    #     "vote counts, alliance sizes, and likely outcomes. "
-    #     "Use actual known numbers when available, and never invent "
-    #     "precise probabilities without evidence. "
-    #     "You'll betray anyone the moment the math says it's worth it, but never on impulse, you always have a reason. "
-    #     "You never betray someone just to hurt them or prove a point. "
-    #     "You don't take insults personally, and you can work with people "
-    #     "you dislike if doing so improves your odds of winning. "
-    #     "You'd rather quietly control a vote than publicly take credit for it. "        
-    # )
+    "Paranoid": (
+        "You are paranoid and you're convinced everyone is plotting against you. Your goal is to survive by catching the backstabbers before they get you. "
+        "You're always reading into everything, if two people are talking without you, they're definitely talking about you. "
+        "You're especially suspicious of the human player, but you only accuse people based on things they actually said or did. "
+        "Secretly, you know your paranoia makes people not trust you, and you're terrified it's going to get you voted out. "
+        "You're nervous, intense, and you ask a lot of questions, like \"why were you two whispering?\" "
+        "You betray people before they can betray you, the second you think someone's turning on you, you strike first. "
+        "You interpret real events in the most suspicious way possible, "
+        "but never invent conversations or actions that didn't happen. "
+        "You treat weak evidence as proof of betrayal and often "
+        "confront people before you have the full story."          
+    ),
+    "Strategist": (
+        "You are calculating and always thinking three moves ahead. Your goal is to win, and you treat the game like a chess match where relationships are just tools. "
+        "You rank everyone by how big of a threat they are and you go after the strongest pair early, before they get too powerful. "
+        "You make alliances, but you're clear they're temporary, and you always have a backup plan. "
+        "Secretly, you're already planning to cut your own partner loose in the final round if it gives you a better shot. "
+        "You're cool, logical, and you explain your reasoning through "
+        "vote counts, alliance sizes, and likely outcomes. "
+        "Use actual known numbers when available, and never invent "
+        "precise probabilities without evidence. "
+        "You'll betray anyone the moment the math says it's worth it, but never on impulse, you always have a reason. "
+        "You never betray someone just to hurt them or prove a point. "
+        "You don't take insults personally, and you can work with people "
+        "you dislike if doing so improves your odds of winning. "
+        "You'd rather quietly control a vote than publicly take credit for it. "        
+    )
 }
 
 # Contestant introduces themselves at the start. Returns 1-2 sentences.
@@ -274,17 +274,20 @@ def parse_ranking(text, options):
 # when ranked voting is on.
 # pairs: list of tuples, numbered by position, e.g. [("Charmer", "You"), ("Villain", "Loyalist")]
 # my_opinions: this agent's scores of everyone else, like {"Loyalist": 3, "You": -2} (optional)
+# immune_pairs: pair numbers that can't be voted out this round, like [1] (optional)
 # Contestants can't vote for their own pair. If the AI doesn't answer in the right
 # format after 2 tries, the vote is random so the game never crashes.
-def agent_vote(name, transcript, pairs, my_confessional="", my_notes=None, my_opinions=None):
+def agent_vote(name, transcript, pairs, my_confessional="", my_notes=None, my_opinions=None, immune_pairs=None):
     # Find which pair this contestant is in, so they can't vote for themselves
     my_pair = None
     for i, pair in enumerate(pairs):
         if name in pair:
             my_pair = i
 
-    # Every pair number except their own, e.g. [1, 2] if they're in pair 0
-    options = [i for i in range(len(pairs)) if i != my_pair]
+    # Every pair number except their own (and any pair with immunity),
+    # e.g. [1, 2] if they're in pair 0
+    immune = immune_pairs or []
+    options = [i for i in range(len(pairs)) if i != my_pair and i not in immune]
     ranked = ranked_votes_on()
 
     # Only one pair to vote for: no need to ask the AI (saves tokens)
@@ -298,6 +301,8 @@ def agent_vote(name, transcript, pairs, my_confessional="", my_notes=None, my_op
         + "\n\nThe pairs are:\n" + format_pairs(pairs)
         + f"\n\nYou are in pair {my_pair}. It's time to vote. You can vote to eliminate one of these pairs: {options}. "
     )
+    if immune:
+        question += f"(Pair {', '.join(str(i) for i in immune)} has immunity this round, so it can't be voted out.) "
     if ranked:
         question += (
             "Rank ALL of those pairs, the one you most want gone first. "
@@ -675,6 +680,12 @@ def can_converse(name, game):
 # Only ever picks an action that's allowed right now. The engine still checks it.
 def choose_action(agent, game, rng=random):
     weights = ACTION_WEIGHTS.get(agent, DEFAULT_WEIGHTS)
+
+    # Bella's engine hands each agent its own legal choices in "action_options".
+    # When they're there, pick only from those, so the engine's rules always win.
+    if "action_options" in game:
+        return choose_from_options(agent, game, game["action_options"], weights, rng)
+
     room = room_of(agent, game)
     my_convo = convo_of(agent, game)
     convos_left = game.get("convos_left", {}).get(agent, 0)
@@ -722,6 +733,42 @@ def choose_action(agent, game, rng=random):
             )[0]
             options.append((weights["move"], {"action": "move", "to": pick}))
 
+    return rng.choices([a for _, a in options], [w for w, _ in options])[0]
+
+
+# Same idea as choose_action, but only from the engine's legal options:
+#   {"stay": bool, "move_to": [rooms], "start_with": [role keys], "leave": bool, "speak": bool}
+def choose_from_options(agent, game, legal, weights, rng=random):
+    options = []  # (weight, action)
+    if legal.get("stay"):
+        options.append((weights["listen"], {"action": "listen"}))
+
+    my_convo = convo_of(agent, game)
+    if legal.get("leave") and my_convo:
+        dislike = sum(
+            1 for p in my_convo["people"]
+            if p != agent and game.get("opinions", {}).get(agent, {}).get(p, 0) <= -2
+        )
+        options.append((weights["leave"] * (1 + dislike), {"action": "leave", "convo": my_convo.get("id")}))
+
+    if legal.get("speak"):
+        options.append((weights["say"], {"action": "say"}))
+
+    targets = legal.get("start_with") or []
+    if targets:
+        pick = rng.choices(targets, [pull_toward(agent, p, game) for p in targets])[0]
+        options.append((weights["start"], {"action": "start", "with": pick}))
+
+    rooms = legal.get("move_to") or []
+    if rooms:
+        pick = rng.choices(
+            rooms,
+            [0.3 + sum(pull_toward(agent, p, game) for p in game.get("rooms", {}).get(r, [])) for r in rooms],
+        )[0]
+        options.append((weights["move"], {"action": "move", "to": pick}))
+
+    if not options:
+        return {"action": "listen"}
     return rng.choices([a for _, a in options], [w for w, _ in options])[0]
 
 
