@@ -35,6 +35,11 @@ def parse_vote(text, options):
 
 fake_llm.ask_ai = ask_ai
 fake_llm.parse_vote = parse_vote
+def ask_ai_json(*args, **kwargs):
+    raise AssertionError("Configure a JSON response explicitly for this offline test.")
+
+
+fake_llm.ask_ai_json = ask_ai_json
 sys.modules["llm"] = fake_llm
 
 import game
