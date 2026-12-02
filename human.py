@@ -179,6 +179,103 @@ def human_vote(pair_options, my_pair, pairs=None):
         print(f"List each of these pairs once, in order: {allowed}. Try again.")
 
 
+# ---------- Island Hour ----------
+# Bella's engine calls human_island_action(view) on the player's turn. view is the
+# player's private view from island.agent_view(): only what they heard, their own
+# budgets, and view["action_options"], the moves that are legal right now:
+#   {"stay": bool, "move_to": [rooms], "start_with": [role keys], "leave": bool, "speak": bool}
+# It returns the same action dict the AI's decoder returns:
+#   {"kind": "stay"} / {"kind": "move", "room": "Beach"} / {"kind": "start", "target": "Villain"}
+#   {"kind": "leave"} / {"kind": "speak", "text": "..."}
+# (Lines INSIDE a 1-on-1 are asked separately, through human_speak.)
+
+def my_room(view):
+    return next((room for room, people in view.get("rooms", {}).items() if HUMAN_NAME in people), None)
+
+
+def my_convo(view):
+    return next((c for c in view.get("convos", []) if HUMAN_NAME in c.get("people", [])), None)
+
+
+def island_clock(view):
+    """'7:30 pm' from the view's clock (Island Hour runs 6:00 to 9:00 pm)."""
+    beats = view.get("settings", {}).get("beats") or 1
+    minutes = 18 * 60 + min(view.get("clock", 0), beats) * 180 // beats
+    return f"{(minutes // 60) % 12 or 12}:{minutes % 60:02d} pm"
+
+
+def island_menu(view):
+    """Legal choices as a list of (label, action). No input(), so Streamlit can use it
+    for buttons. A speak action has no text yet; ask for it once it's picked."""
+    options = view.get("action_options", {})
+    convo = my_convo(view)
+    menu = []
+    if options.get("speak"):
+        menu.append(("Say something to everyone at the Fire Pit", {"kind": "speak"}))
+    for target in options.get("start_with", []):
+        menu.append((f"Pull {show_name(target)} aside for a 1-on-1", {"kind": "start", "target": target}))
+    if options.get("leave"):
+        others = [p for p in convo["people"] if p != HUMAN_NAME] if convo else []
+        who = " and ".join(show_name(p) for p in others) or "this conversation"
+        menu.append((f"Leave your conversation with {who}", {"kind": "leave"}))
+    for room in options.get("move_to", []):
+        menu.append((f"Go to the {room}", {"kind": "move", "room": room}))
+    if options.get("stay"):
+        label = "Stay in this conversation" if convo else "Stay put and listen"
+        menu.append((label, {"kind": "stay"}))
+    return menu
+
+
+def is_valid_island_choice(choice, menu):
+    """choice is what the player typed: a menu number from 1 to len(menu)."""
+    choice = choice.strip()
+    return choice.isdigit() and 1 <= int(choice) <= len(menu)
+
+
+def island_situation(view):
+    """A few lines telling the player where they are and what they can still do."""
+    room = my_room(view)
+    here = [show_name(p) for p in view.get("rooms", {}).get(room, []) if p != HUMAN_NAME]
+    lines = [f"--- Island Hour, {island_clock(view)} | You're at the {room} ---",
+             "Here with you: " + (", ".join(here) if here else "nobody")]
+    convo = my_convo(view)
+    if convo:
+        others = [show_name(p) for p in convo["people"] if p != HUMAN_NAME]
+        lines.append("You're in a 1-on-1 with " + " and ".join(others))
+    moves = view.get("moves_left", {}).get(HUMAN_NAME)
+    talks = view.get("convos_left", {}).get(HUMAN_NAME)
+    if moves is not None and talks is not None:
+        lines.append(f"Moves left: {moves} | 1-on-1s left: {talks}")
+    if view.get("cooldown", {}).get(HUMAN_NAME):
+        lines.append("You just finished a 1-on-1, so you can't start another one yet.")
+    return lines
+
+
+def human_island_action(view):
+    """The player's Island Hour turn in the terminal. Returns an engine action dict."""
+    for line in island_situation(view):
+        print(line)
+
+    menu = island_menu(view)
+    if not menu or [action for _, action in menu] == [{"kind": "stay"}]:
+        print("Nothing else you can do right now, so you stay put.")
+        return {"kind": "stay"}
+
+    for number, (label, _) in enumerate(menu, start=1):
+        print(f"  {number}: {label}")
+
+    while True:
+        choice = input(f"What do you do? [1-{len(menu)}]: ")
+        if is_valid_island_choice(choice, menu):
+            break
+        print(f"Pick a number from 1 to {len(menu)}.")
+
+    action = dict(menu[int(choice) - 1][1])
+    if action["kind"] == "speak":
+        action["text"] = human_speak("What do you say to the Fire Pit? ")
+    return action
+
+
 if __name__ == "__main__":
     # Quick test: python human.py (no API calls, no key needed)
     players = ["You", "Charmer", "Villain", "Loyalist", "Observer", "Chaos Agent"]
