@@ -1,0 +1,124 @@
+BELLA ENGINE HANDOFF -- NOVEMBER 30
+
+Base: agent-island main b9b1be368c45744ebef0b32f0b7bec3166a062da.
+Scope: the Nov 29 final-week plan takes priority over the older sections.
+This is an engine implementation with offline adapter tests, not a completed
+real-AI Island Hour demo. No real API calls or keys were used in validation.
+
+Ownership
+Bella owns the engine: scheduling, pairing, legal actions, private data routing,
+votes, elimination, jury counting, game state, and wiring team functions.
+Julia owns AI dialogue and decisions. Turanya owns AI access, player-input
+helpers, save.py, and the UI lead. Their files and personalities are unchanged.
+
+Files
+game.py: retains the classic terminal safety net; adds validated adapter slots,
+optional Island Hour routing, immunity, secret predictions, name selection,
+memory progress, complete-jury validation, and safe game snapshots.
+island.py: pure rules, clock, rooms, action budgets, one-to-ones, cooldowns,
+opinion changes, private heard histories, and a request/submit scheduler.
+island_engine.py: translates requests into explicitly configured adapter calls.
+test_engine.py, test_island.py, test_memory_save.py: reproducible offline tests.
+
+Run the offline suite
+    python -m unittest discover -v
+The suite uses fake AI, including when testing the real existing team modules.
+It does not initialize Groq or require third-party dependencies or a key.
+Run it as a separate process; the integration fixture replaces llm in that test
+process only. No teammate source files are edited by the tests.
+59 tests pass, including one Quick and two Standard rounds, privacy, cache
+isolation, immunity, prediction checks, reflection retry, saving, and fake finals.
+Standard tests simulate the two disabled roles; they do NOT enable those roles
+in the real agents.py.
+
+Run the existing terminal version with real AI
+    python game.py
+The script asks for a display name using Turanya's existing name picker.
+Internally, the human key remains You. This does not implement hidden-human mode.
+Normal execution still uses the classic talk phase and the current single votes.
+It still pauses at the missing real final adapter instead of inventing a winner.
+The core API run_game() keeps pick_name=False for backward compatibility;
+the terminal entry point calls run_game(pick_name=True).
+
+Island Hour entry points
+    new_game(players, island_mode="quick" or "standard",
+             private_visibility=..., quota_policy=...)
+    step(state, services, player_input)
+or use the same options with run_game(services=..., ...).
+Quick requires six initial players; Standard requires eight. Subsequent rounds
+retain the same length settings with the reduced active roster.
+Missing adapters or policies pause explicitly. Nothing silently switches rules.
+No production Island Hour adapters are supplied in load_services().
+
+Team decisions still required
+1. Private rooms: participants-only content or everyone-in-the-room content?
+   private_visibility=None deliberately leaves this unselected.
+2. Conversation quotas: does accepting an invitation consume the invitee's
+   quota? quota_policy=None deliberately leaves this unselected.
+   Tests cover both "both" and "starter" as alternatives, not agreed rules.
+3. Confirm external choose_action, reflection, batch dialogue, vote, twist,
+   prediction, and final return formats before connecting the decoder slots.
+4. Confirm when a witnessed departure is an opinion event and when individual
+   votes are actually revealed. No nudge uses hidden votes or unseen events.
+   The implemented nudge primitive can apply those deltas once such observed
+   events are defined. Automatic current triggers are +1 for starting with me
+   and -1 for leaving me. Confessional-leak nudges are out of the trimmed scope.
+
+Proposed INTERNAL adapter boundary -- not claimed to be Julia's API
+Adapters are explicitly supplied through load_services(hooks={...}) or a
+services mapping. The real team function may use any agreed external format;
+the corresponding decoder must translate it to the following engine format.
+
+island_action(actor, actor_view) -> raw external decision
+decode_island_action(raw) -> {"kind": "stay"|"move"|"start"|"leave"|"speak", ...}
+    move adds room; start adds target. AI speak text comes from island_line.
+human_island_action(player_view) -> the same normalized action dictionary;
+    a human speak action includes text. The real player input adapter is absent.
+island_line(actor, conversation_or_none, actor_view) -> spoken text
+island_offscreen(conversation, shared_heard_view) -> raw batch output
+decode_island_offscreen(raw) -> list of {"speaker": role_key, "text": text}
+    Exact remaining line count, strict alternation, and no human speaker.
+    One hidden call is cached privately; future lines are never exposed through
+    views, archived as spoken history, or saved as already-spoken dialogue.
+island_reflect(actor, actor_view) -> raw reflection
+decode_island_reflection(raw) -> {"opinions": {role_key: integer_delta}, "note": text}
+    The documented engine representation is validated atomically. Reflection
+    deltas are capped to +/-2, scores to -5..+5. One retry, then no change.
+island_vote(actor, actor_view) -> raw vote including own opinions as context
+decode_island_vote(raw) -> one pair number or a complete ranked list
+    Human and AI ballots must use the same format. Do not turn on real ranked
+    input until the AI vote adapter is ready too.
+round_twist(public_transcript, pairs) -> raw twist decision
+decode_round_twist(raw) -> {"kind": "none"} or {"kind": "immunity", "pair_number": int}
+    Only Standard uses immunity. Invalid decisions retry once, then no twist.
+host_prediction(public_transcript, pairs) -> raw secret prediction
+decode_host_prediction(raw) -> eligible pair number
+    Invalid decisions retry once, then pause. No random invented prediction.
+
+Existing final slots remain empty until team functions are connected:
+pair_pitch(pair, public_transcript) -> AI-only pair's pitch text
+jury_vote(name, public_transcript, pairs, own_confessional) -> winning pair number
+break_tie(public_transcript, pairs, tied_numbers, purpose) ->
+    {"pair_number": eligible_tied_number, "reason": public_evidence_text}
+write_notes(name, public_transcript, pairs, own_notes) -> 1-2 strings
+    write_notes IS connected for classic play. Island Hour combines reflection
+    with notes and therefore does not call it again after elimination.
+
+Privacy and UI
+actor_view contains only own heard lines, own opinions, own notes, own
+confessional, public room occupancy, and legal action choices. Raw role keys
+are internal; render through the shared show-name mapping.
+Line adapters receive only their current dialogue context and the last two
+own notes. Reflection can access the actor's complete heard history.
+Never render the whole state to an active player. The state and JSON save
+contain private records for debugging and the later end-screen reveal.
+Host predictions are not player-visible and do not award scores.
+The final-week cuts are respected: no group joining, Long mode, real countdown,
+partner swap, partner-choice matching, scoring, recaps, or hidden-human mode.
+No Streamlit UI was built; Bella's UI ownership remains unconfirmed.
+
+Review limits
+Real Island Hour dialogue quality, model token usage, eight enabled AI roles,
+and real final functions still require team integration and live playtesting.
+The current GitHub base does not contain those new team functions.
+This implementation has not been pushed or merged.

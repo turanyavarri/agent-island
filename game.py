@@ -10,6 +10,7 @@ import io
 import random
 import uuid
 from contextlib import redirect_stdout
+from copy import deepcopy
 from pathlib import Path
 
 
@@ -34,11 +35,26 @@ def future_hooks():
         "jury_vote": None,
         "break_tie": None,
         "write_notes": None,
+        # Engine adapter slots only; external formats are not yet agreed.
+        "island_action": None,
+        "decode_island_action": None,
+        "island_line": None,
+        "island_offscreen": None,
+        "decode_island_offscreen": None,
+        "island_reflect": None,
+        "decode_island_reflection": None,
+        "island_vote": None,
+        "decode_island_vote": None,
+        "human_island_action": None,
+        "round_twist": None,
+        "decode_round_twist": None,
+        "host_prediction": None,
+        "decode_host_prediction": None,
     }
 
 
-def load_services():
-    """Load the team's existing AI and player functions."""
+def load_services(hooks=None):
+    """Load team functions and optional, explicitly supplied future adapters."""
     from agents import (
         PERSONALITIES,
         SHOW_NAMES,
@@ -53,10 +69,10 @@ def load_services():
         host_announce_pairs,
         host_announce_elimination,
     )
-    from human import human_speak, human_vote
+    from human import human_speak, human_vote, human_pick_name, is_valid_player_name
     from save import save_game
 
-    return {
+    services = {
         "names": SHOW_NAMES,
         "active_roles": set(PERSONALITIES),
         "intro": agent_intro,
@@ -68,13 +84,26 @@ def load_services():
         "host_elimination": host_announce_elimination,
         "human_speak": human_speak,
         "human_vote": human_vote,
+        "human_pick_name": human_pick_name,
+        "validate_name": is_valid_player_name,
         **future_hooks(),
         "write_notes": agent_write_notes,
         "save_game": save_game,
     }
 
+    if hooks is not None:
+        unknown = set(hooks) - set(future_hooks())
+        if unknown:
+            raise ValueError("Unknown future adapter key.")
+        if any(value is not None and not callable(value) for value in hooks.values()):
+            raise ValueError("Future adapters must be callable or None.")
+        services.update(hooks)
 
-def new_game(players=None):
+    return services
+
+
+def new_game(players=None, *, island_mode=None, private_visibility=None,
+             quota_policy=None, pick_name=False):
     players = list(
         DEFAULT_PLAYERS if players is None else players
     )
@@ -100,8 +129,21 @@ def new_game(players=None):
             "Players must be unique and include exactly one 'You'."
         )
 
+    if island_mode is not None:
+        from island import SETTINGS
+        if island_mode not in SETTINGS:
+            raise ValueError("Only Quick and Standard are in the final-week scope.")
+        if len(players) != SETTINGS[island_mode]["players"]:
+            raise ValueError("The initial roster does not match the selected game length.")
+    if private_visibility not in (None, "participants", "room"):
+        raise ValueError("Unknown private-room visibility policy.")
+    if quota_policy not in (None, "both", "starter"):
+        raise ValueError("Unknown invitation quota policy.")
+
     return {
-        "phase": "opening",
+        "phase": "name" if pick_name else "opening",
+        "island_mode": island_mode,
+        "island_policies": {"private_visibility": private_visibility, "quota_policy": quota_policy},
         "round": 0,
         "cast": players[:],
         "players": players,
@@ -120,6 +162,8 @@ def new_game(players=None):
         "waiting_for": None,
         "blocked_reason": None,
         "events": [],
+        "immune_pairs": [],
+        "_host_predictions": [],
     }
 
 
@@ -177,8 +221,32 @@ def eligible_pairs(state, name):
     return [
         i
         for i in range(len(state["pairs"]))
-        if i != own_pair
+        if i != own_pair and i not in state.get("immune_pairs", [])
     ]
+
+
+def apply_immunity(state, pair_number):
+    """Apply a validated immunity decision; never ask AI to enforce it."""
+    if not state.get("settings", {}).get("twists", False):
+        raise ValueError("Immunity is disabled for this game setting.")
+    if len(state["pairs"]) <= 2 or type(pair_number) is not int or not 0 <= pair_number < len(state["pairs"]):
+        raise ValueError("Immunity requires a valid pair in an elimination round.")
+    if state.get("immune_pairs") and state["immune_pairs"] != [pair_number]:
+        raise ValueError("Only one pair can receive immunity in a round.")
+    state["immune_pairs"] = [pair_number]
+
+
+def record_host_prediction(state, pair_number):
+    """Store a secret prediction without publishing it or awarding scores."""
+    if type(pair_number) is not int or not 0 <= pair_number < len(state["pairs"]):
+        raise ValueError("The prediction must select an active pair.")
+    if pair_number in state.get("immune_pairs", []):
+        raise ValueError("The host cannot predict an immune pair's elimination.")
+    if any(row["round"] == state["round"] for row in state["_host_predictions"]):
+        raise ValueError("The host already predicted this round.")
+    state["_host_predictions"].append({
+        "round": state["round"], "pair_number": pair_number, "pairs": state["pairs"][:],
+    })
 
 
 def validate_ballot(ballot, options):
@@ -369,6 +437,8 @@ def public_line(state, speaker, text):
 
     state["transcript"].append(message)
     state["events"].append(message)
+    for heard in state.get("_heard", {}).values():
+        heard.append(message)
 
 
 def move_to(state, phase):
@@ -402,6 +472,21 @@ def call_with_notes(callback, arguments, state, name):
         )
 
     return callback(*arguments)
+
+
+def heard_transcript(state, name):
+    if state.get("island_mode") and name in state.get("_heard", {}):
+        return state["_heard"][name][:]
+    return state["transcript"][:]
+
+
+def begin_social_phase(state):
+    if state.get("island_mode") is None:
+        move_to(state, "talk")
+        return
+    from island import SETTINGS
+    state["settings"] = dict(SETTINGS[state["island_mode"]])
+    move_to(state, "round_twist")
 
 
 def host_tie_break(state, services, result, purpose):
@@ -460,7 +545,18 @@ def step(state, services, player_input=NO_INPUT):
             "The engine is not waiting for player input."
         )
 
-    if phase == "opening":
+    if phase == "name":
+        if need_input(state, "name", player_input):
+            return state
+        name = checked_text(player_input)
+        validator = services.get("validate_name")
+        if validator is None or not validator(name):
+            raise ValueError("Choose an available, valid show name.")
+        names[HUMAN_NAME] = name
+        state["player_display_name"] = name
+        move_to(state, "opening")
+
+    elif phase == "opening":
         for name in state["cast"]:
             show(name, names)
 
@@ -516,7 +612,7 @@ def step(state, services, player_input=NO_INPUT):
                 callback,
                 (
                     name,
-                    state["transcript"][:],
+                    heard_transcript(state, name),
                     state["pairs"][:],
                 ),
                 state,
@@ -528,17 +624,26 @@ def step(state, services, player_input=NO_INPUT):
             captured = io.StringIO()
 
             with redirect_stdout(captured):
-                answer = call_with_notes(
-                    services["vote"],
-                    (
+                if state.get("island_mode"):
+                    callback = services.get("island_vote")
+                    decoder = services.get("decode_island_vote")
+                    if callback is None or decoder is None:
+                        return block(state, "Waiting for agreed opinion-aware voting adapters.")
+                    from island import agent_view
+                    raw = callback(name, agent_view(state, name))
+                    answer = decoder(raw)
+                else:
+                    answer = call_with_notes(
+                        services["vote"],
+                        (
+                            name,
+                            heard_transcript(state, name),
+                            state["pairs"][:],
+                            state["confessionals"].get(name, ""),
+                        ),
+                        state,
                         name,
-                        state["transcript"][:],
-                        state["pairs"][:],
-                        state["confessionals"].get(name, ""),
-                    ),
-                    state,
-                    name,
-                )
+                    )
 
             if "[ask_ai]" in captured.getvalue():
                 state["events"].append(
@@ -546,10 +651,17 @@ def step(state, services, player_input=NO_INPUT):
                 )
 
         if phase == "vote":
-            state["votes"][name] = validate_ballot(
+            ballot = validate_ballot(
                 answer,
                 eligible_pairs(state, name),
             )
+            previous = next(iter(state["votes"].values()), NO_INPUT)
+            if previous is not NO_INPUT and isinstance(previous, list) != isinstance(ballot, list):
+                raise ValueError(
+                    "Human and AI ballots must use the same format. "
+                    "Keep ranked voting disabled until both input providers support it."
+                )
+            state["votes"][name] = ballot
 
         elif phase == "confessionals":
             state["confessionals"][name] = checked_text(answer)
@@ -596,9 +708,56 @@ def step(state, services, player_input=NO_INPUT):
 
         if len(state["pairs"]) > 2:
             state["round"] = 1
-            move_to(state, "talk")
+            begin_social_phase(state)
         else:
             move_to(state, "final_pitches")
+
+    elif phase == "round_twist":
+        if state["settings"]["twists"]:
+            callback = services.get("round_twist")
+            decoder = services.get("decode_round_twist")
+            if callback is None or decoder is None:
+                return block(state, "Waiting for agreed immunity-twist adapters.")
+            for _ in range(2):
+                raw = callback(state["transcript"][:], state["pairs"][:])
+                try:
+                    result = decoder(raw)
+                    if not isinstance(result, dict) or result.get("kind") not in ("none", "immunity"):
+                        raise ValueError("Only no twist or immunity is enabled for the demo.")
+                    if result["kind"] == "immunity":
+                        number = result.get("pair_number")
+                        apply_immunity(state, number)
+                        pair = state["pairs"][number]
+                        public_line(state, "Game", f"IMMUNITY: {show(pair[0], names)} & {show(pair[1], names)}")
+                    break
+                except ValueError:
+                    continue
+            else:
+                state["events"].append("No twist applied after one invalid-decision retry.")
+        move_to(state, "prediction")
+
+    elif phase == "prediction":
+        callback = services.get("host_prediction")
+        decoder = services.get("decode_host_prediction")
+        if callback is None or decoder is None:
+            return block(state, "Waiting for agreed secret host-prediction adapters.")
+        for _ in range(2):
+            raw = callback(state["transcript"][:], state["pairs"][:])
+            try:
+                number = decoder(raw)
+                record_host_prediction(state, number)
+                break
+            except ValueError:
+                continue
+        else:
+            return block(state, "Host prediction remains invalid after one retry; review its adapter.")
+        import island
+        island.prepare(state, state["island_mode"], **state["island_policies"])
+        move_to(state, "island_hour")
+
+    elif phase == "island_hour":
+        from island_engine import advance
+        return advance(state, services, player_input, player_input is not NO_INPUT)
 
     elif phase == "elimination":
         if set(state["votes"]) != set(state["players"]):
@@ -680,24 +839,28 @@ def step(state, services, player_input=NO_INPUT):
             "confessionals": dict(state["confessionals"]),
             "totals": result["totals"],
             "eliminated": pair,
+            "immune_pairs": state.get("immune_pairs", [])[:],
         })
 
+        state["immune_pairs"] = []
+
         move_to(state, "round_end")
+        if services.get("write_notes") is not None and state.get("island_mode") is None:
+            state["events"].append("Recording private memory notes...")
 
     elif phase == "round_end":
-        callback = services.get("write_notes")
+        callback = services.get("write_notes") if state.get("island_mode") is None else None
 
         if callback is not None:
             participants = [
                 name
                 for pair in state["round_history"][-1]["pairs"]
                 for name in pair
+                if name != HUMAN_NAME
             ]
-
-            for name in participants:
-                if name == HUMAN_NAME:
-                    continue
-
+            index = state["turn_index"]
+            if index < len(participants):
+                name = participants[index]
                 previous = state["notes"].get(name, [])
 
                 notes = callback(
@@ -721,6 +884,12 @@ def step(state, services, player_input=NO_INPUT):
                     )
 
                 state["notes"][name] = previous + notes
+                state["turn_index"] += 1
+                state["events"].append(
+                    f"Private memory notes recorded: {state['turn_index']}/{len(participants)}."
+                )
+                if state["turn_index"] < len(participants):
+                    return state
 
         if len(state["pairs"]) == 2:
             state["events"].append(
@@ -732,7 +901,7 @@ def step(state, services, player_input=NO_INPUT):
 
         else:
             state["round"] += 1
-            move_to(state, "talk")
+            begin_social_phase(state)
 
     elif phase == "final_pitches":
         pair_number = state["turn_index"]
@@ -833,6 +1002,15 @@ def step(state, services, player_input=NO_INPUT):
             move_to(state, "final_result")
 
     elif phase == "final_result":
+        jury = state["eliminated"]
+        if not jury or len(jury) != len(set(jury)):
+            raise ValueError("The jury must contain unique eliminated contestants.")
+        if len(state["pairs"]) != 2:
+            raise ValueError("The final requires exactly two finalist pairs.")
+        if set(state["jury_votes"]) != set(jury):
+            raise ValueError("Every eliminated contestant must cast exactly one jury vote.")
+        if any(type(vote) is not int or vote not in (0, 1) for vote in state["jury_votes"].values()):
+            raise ValueError("Jury votes must select finalist pair 0 or 1 to win.")
         totals = {
             number: list(
                 state["jury_votes"].values()
@@ -888,6 +1066,20 @@ def step(state, services, player_input=NO_INPUT):
 
 def read_player_input(state, services):
     kind = state["waiting_for"]
+
+    if kind == "name":
+        return services["human_pick_name"]()
+
+    if kind == "island_action":
+        callback = services.get("human_island_action")
+        if callback is None:
+            from island import MissingAgreement
+            raise MissingAgreement("Waiting for the team's Island Hour human-input adapter.")
+        from island import agent_view
+        return callback(agent_view(state, HUMAN_NAME))
+
+    if kind == "island_line":
+        return services["human_speak"]("Your line in this conversation: ")
 
     if kind == "jury_vote":
         print(
@@ -949,8 +1141,11 @@ def save_progress(state, services):
     folder = str(Path("games") / game_id)
 
     try:
+        snapshot = deepcopy(state)
+        for convo in snapshot.get("convos", []):
+            convo.pop("_pending_lines", None)
         state["save_path"] = callback(
-            state,
+            snapshot,
             folder=folder,
         )
 
@@ -963,14 +1158,16 @@ def save_progress(state, services):
         )
 
 
-def run_game(services=None, players=None):
+def run_game(services=None, players=None, *, island_mode=None,
+             private_visibility=None, quota_policy=None, pick_name=False):
     services = (
         load_services()
         if services is None
         else services
     )
 
-    state = new_game(players)
+    state = new_game(players, island_mode=island_mode, private_visibility=private_visibility,
+                     quota_policy=quota_policy, pick_name=pick_name)
     previous_phase = None
     answer = NO_INPUT
 
@@ -1017,6 +1214,12 @@ def run_game(services=None, players=None):
         raise
 
     except Exception as error:
+        from island import MissingAgreement
+        if isinstance(error, MissingAgreement):
+            state["stop_reason"] = "missing_team_interface"
+            state["blocked_reason"] = str(error)
+            print("\nPAUSED:", state["blocked_reason"])
+            return state
         state["stop_reason"] = "error"
         state["error_type"] = type(error).__name__
         raise
@@ -1027,6 +1230,6 @@ def run_game(services=None, players=None):
 
 if __name__ == "__main__":
     try:
-        run_game()
+        run_game(pick_name=True)
     except KeyboardInterrupt:
         print("\nGame stopped by the player.")
