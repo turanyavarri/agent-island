@@ -175,6 +175,8 @@ def inject_css():
 .ai-bubble {{ background: var(--paper); border: 2px solid var(--line); border-radius: 8px; padding: 2px 7px;
   font-family: 'Pixelify Sans', sans-serif; font-size: .8rem; line-height: 1; }}
 
+.ai-typing {{ display: flex; gap: 8px; align-items: center; font-size: .8rem; color: #7d6446; margin: 2px 0 4px; }}
+
 /* Caesar's How to Play cards */
 .ai-caesar {{ display: flex; gap: 14px; align-items: flex-start; }}
 .ai-caesar-tile {{ width: 56px; height: 56px; flex: 0 0 56px; font-size: 1.6rem; background: var(--rust);
@@ -210,7 +212,7 @@ def start_game(mode, fake):
     state = game.new_game(**options)
     st.session_state.update(
         state=state, services=services, feed=[], last_phase=None,
-        error=None, saved=False, mode=mode, moves=[],
+        error=None, saved=False, mode=mode, moves=[], shown=0,
     )
     run_until_input(NO_INPUT)
 
@@ -256,6 +258,7 @@ def run_until_input(answer):
 
 
 def submit(answer):
+    st.session_state.shown = len(st.session_state.feed)  # you answered: show everything before it
     with st.spinner("The island is talking..."):
         run_until_input(answer)
     st.rerun()
@@ -441,9 +444,39 @@ def open_rules():
 
 # ---------- feed ----------
 
+# ---------- pacing ----------
+# New feed lines appear one at a time instead of all at once. st.session_state.shown
+# counts how many feed entries are visible. A fragment with run_every reveals the
+# next one on a timer, without rerunning the whole page. The player's input stays
+# usable the whole time; answering early shows the rest instantly.
+
+PACE_SECONDS = {"Normal": 1.8, "Fast": 0.8}  # "Click Next" and "All at once" use no timer
+PACE_OPTIONS = ["Normal", "Fast", "Click Next", "All at once"]
+
+
+def reveal_next():
+    """Show the next feed entry (phase headers come along with the line after them)."""
+    feed = st.session_state.feed
+    shown = st.session_state.shown
+    while shown < len(feed) and feed[shown][0] == "phase":
+        shown += 1
+    st.session_state.shown = min(shown + 1, len(feed))
+
+
+def next_speaker():
+    feed = st.session_state.feed
+    for kind, text in feed[st.session_state.shown:]:
+        if kind == "line":
+            speaker, sep, _ = str(text).partition(": ")
+            if sep and len(speaker) <= 24 and "Pair" not in speaker:
+                return speaker.strip()
+            return None
+    return None
+
+
 def feed_html(height):
     rows = []
-    for kind, text in st.session_state.feed:
+    for kind, text in st.session_state.feed[:st.session_state.shown]:
         if kind == "phase":
             rows.append(f"<div><span class='ai-feed-phase'>{esc(text)}</span></div>")
             continue
@@ -454,14 +487,44 @@ def feed_html(height):
                 rows.append(f"<div class='ai-feed-line{host}'><b>{esc(speaker)}:</b> {esc(words)}</div>")
             elif line.strip():
                 rows.append(f"<div class='ai-feed-line'>{esc(line)}</div>")
+    if st.session_state.shown < len(st.session_state.feed):
+        who = next_speaker()
+        typing = f"{esc(who)} is talking" if who else "Something's happening"
+        rows.append(f"<div class='ai-typing'><span class='ai-bubble'>• • •</span>{typing}</div>")
     body = "".join(rows) or "<div class='ai-empty'>Nothing yet.</div>"
     return f"<div class='ai-scroll' style='max-height:{height}px'><div>{body}</div></div>"
 
 
+def feed_body(height):
+    pace = st.session_state.get("pace", "Normal")
+    full_run = st.session_state.pop("full_run", False)
+    if pace == "All at once":
+        st.session_state.shown = len(st.session_state.feed)
+    elif pace in PACE_SECONDS and not full_run:
+        reveal_next()  # a timer tick
+
+    st.markdown(feed_html(height), unsafe_allow_html=True)
+
+    left = len(st.session_state.feed) - st.session_state.shown
+    if left > 0:
+        nxt, skip = st.columns(2)
+        if pace == "Click Next" and nxt.button("Next line", key="feed_next", type="primary", width="stretch"):
+            reveal_next()
+            st.rerun(scope="fragment")
+        if skip.button(f"Skip ({left} more)", key="feed_skip", width="stretch"):
+            st.session_state.shown = len(st.session_state.feed)
+            st.rerun(scope="fragment")
+    elif not full_run and pace in PACE_SECONDS:
+        st.rerun(scope="app")  # caught up: one full redraw stops the timer
+
+
 def show_feed(height=460):
+    pending = st.session_state.shown < len(st.session_state.feed)
+    every = PACE_SECONDS.get(st.session_state.get("pace")) if pending else None
+    st.session_state.full_run = True  # the first run of the fragment belongs to this page draw
     with st.container(key="panel_feed"):
         card_heading("Live feed", "What you hear")
-        st.markdown(feed_html(height), unsafe_allow_html=True)
+        st.fragment(run_every=every)(feed_body)(height)
 
 
 # ---------- Island Hour: the map ----------
@@ -775,6 +838,8 @@ with st.sidebar:
         start_game(mode, fake)
         st.rerun()
     st.divider()
+    st.selectbox("Line speed", PACE_OPTIONS, key="pace",
+                 help="How new lines appear. Your input works the whole time; answering shows the rest at once.")
     producer = st.toggle("Producer view", value=False)
     st.caption("Private conversations are heard only by the two people in them.")
 
