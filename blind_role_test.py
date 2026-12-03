@@ -2,7 +2,7 @@
 blind_role_test.py - can a judge AI tell who's who from their lines alone?
 
 The headline evaluation number. For each contestant, we collect a few lines they
-say in three fixed situations, hide their name, and ask a separate judge call to
+say in four fixed situations, hide their name, and ask a separate judge call to
 guess which personality wrote them. High accuracy = the personalities are distinct.
 
 It runs twice in one go:
@@ -10,7 +10,7 @@ It runs twice in one go:
     NEW = with the deeper characters (depth ON)
 so we get "role-guess accuracy went from X% to Y%".
 
-Cost: about 7 contestants x 3 situations x 2 versions = 42 line calls,
+Cost: about 7 contestants x 4 situations x 2 versions = 56 line calls,
 plus 14 judge calls (a few cents on Claude Haiku).
 
 Run: python blind_role_test.py            (all 7 contestants, 1 trial)
@@ -31,13 +31,13 @@ from llm import ask_ai_json
 # What the judge reads about each personality: short, neutral, and NOT the
 # prompts themselves (otherwise the judge could match exact wording).
 ROLE_SUMMARIES = {
-    "Charmer": "Wants to be everyone's favorite; warm, flattering, makes each person feel like their closest ally.",
-    "Villain": "Ruthless but hides it behind a friendly, reasonable face; manipulative, smug, backhanded.",
-    "Loyalist": "Honest, earnest and protective; values loyalty above all and defends their partner.",
-    "Observer": "Quiet and watchful; says little, remembers everything, speaks in short precise sentences.",
-    "Chaos Agent": "Loves drama; starts rumors, teases, stirs the pot to keep the spotlight off themselves.",
-    "Paranoid": "Convinced everyone is plotting against them; nervous, suspicious, asks lots of questions.",
-    "Strategist": "Calculating; treats the game like chess, talks about threats, numbers and vote math.",
+    "Charmer": "Warm and flattering; uses people's names and compliments, reassures everyone, avoids conflict, wants to be liked.",
+    "Villain": "Polished and smug; sweet on the surface but condescending, with backhanded compliments and veiled threats; enjoys making others feel small.",
+    "Loyalist": "Blunt, earnest and honest; talks about trust, keeping your word and having your partner's back; can't stand liars.",
+    "Observer": "Very brief and calm; says little, notices details and contradictions, often answers with one precise question.",
+    "Chaos Agent": "Teasing and playful; stirs drama, dangles rumors and secrets, pits people against each other for fun.",
+    "Paranoid": "Nervous and suspicious; fires off rapid questions, assumes people are plotting against them, reads into everything.",
+    "Strategist": "Cool and analytical; talks about threats, alliances, numbers and the vote like a game plan; keeps their cards close.",
 }
 
 # Three fixed situations. {a} and {b} are two OTHER contestants' show names.
@@ -50,6 +50,9 @@ SITUATIONS = [
     ("Fire Pit, accused", "Fire Pit",
      ["{a}: I saw you whispering by the Kitchen earlier. What are you hiding?",
       "{b}: Ooh. Yeah, what was that about?"]),
+    ("Fire Pit, small talk", "Fire Pit",
+     ["{a}: Okay, who's cooking tonight? I'm starving.",
+      "{b}: Not me. I burn toast."]),
 ]
 
 
@@ -70,9 +73,11 @@ def collect_lines(role, cast):
 def judge(lines, cast):
     options = "\n".join(f"- {r}: {ROLE_SUMMARIES[r]}" for r in cast)
     question = (
-        "Here are lines one contestant said on a reality show, in three different situations:\n"
+        "Here are lines one contestant said on a reality show, in four different situations:\n"
         + "\n".join(f'{i + 1}. "{line}"' for i, line in enumerate(lines))
         + "\n\nWhich of these personalities said them?\n" + options
+        + "\n\nIn tense moments, almost anyone gets defensive or makes a pointed remark, so don't decide by that. "
+        "Decide by the overall VOICE across all the lines: tone, length, and what the speaker focuses on."
         + '\n\nReply as JSON: {"guess": "<one personality name from the list>", "why": "<one short sentence>"}'
     )
     result = ask_ai_json("You are a careful judge of writing style and character.", question, max_tokens=400)
