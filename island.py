@@ -1,13 +1,14 @@
 """Pure Island Hour rules. No AI calls, terminal input, or automatic activation.
 
-The final-week scope keeps four rooms and one-to-one conversations, but cuts
-joining existing conversations, group conversations, Long mode, and scoring.
-
-Private-room visibility and incoming-conversation quotas need team agreement.
-They are explicit policies, not silently chosen defaults.
+The final beat is reserved for finishing existing private conversations.
+Each conversation delivers two alternating lines per beat, four lines total.
+Joining conversations, group conversations, and Long mode are out of scope.
+The official launcher uses participants-only hearing and initiator-only quotas.
 """
 
 from copy import deepcopy
+
+from popularity import action_order
 
 
 ROOMS = ("Fire Pit", "Beach", "Kitchen", "Hammocks")
@@ -73,6 +74,7 @@ def prepare(state, mode, *, private_visibility=None, quota_policy=None):
         "next_id": 1 + max((c["id"] for c in state["private_log"]), default=0),
         "reflection_done": [], "opinion_events": [],
         "stage": "actions", "action_index": 0,
+        "action_order": None,
         "line_ids": [], "line_index": 0, "reflection_index": 0,
     }
 
@@ -94,10 +96,17 @@ def conversation_of(state, actor):
     return next((c for c in state["convos"] if actor in c["people"]), None)
 
 
+def is_freeze_beat(state):
+    """The last beat finishes dialogue but offers no contestant actions."""
+    return state["clock"] == state["settings"]["beats"] - 1
+
+
 def _action_allowed(state, actor):
     _actor(state, actor)
     if state["clock"] >= state["settings"]["beats"]:
         raise ValueError("Island Hour has ended.")
+    if is_freeze_beat(state):
+        raise ValueError("The final beat is a freeze beat; no actions are allowed.")
     if actor in state["_island"]["actions"]:
         raise ValueError("A contestant may take only one action per beat.")
 
@@ -199,6 +208,8 @@ def start(state, actor, target):
     _actor(state, target)
     if actor == target or room_of(state, actor) != room_of(state, target):
         raise ValueError("Choose another contestant in the same room.")
+    if room_of(state, actor) == "Fire Pit":
+        raise ValueError("One-to-one conversations can start only in private rooms.")
     if any(conversation_of(state, name) is not None or state["cooldown"][name] > 0
            for name in (actor, target)):
         raise ValueError("A participant is busy or on cooldown.")
@@ -217,7 +228,7 @@ def start(state, actor, target):
         "room": room, "people": [actor, target], "lines": [],
         "last_speaker": None, "lines_left": 4,
         "visible_to_player": False,
-        "_line_clock": -1, "_reply_due": False,
+        "_line_clock": -1, "_lines_this_beat": 0,
     }
     convo["visible_to_player"] = _visible(state, convo, HUMAN)
     state["_island"]["next_id"] += 1
@@ -309,8 +320,9 @@ def conversation_line(state, convo, actor, text, names):
     if actor != next_speaker(convo):
         raise ValueError("A one-to-one must alternate speakers.")
     same_beat = convo["_line_clock"] == state["clock"]
-    if same_beat and not (convo["_reply_due"] and actor != HUMAN):
-        raise ValueError("Only an immediate reply to the human may add a second line this beat.")
+    count = convo.get("_lines_this_beat", 0) if same_beat else 0
+    if count >= 2:
+        raise ValueError("A conversation may deliver only two lines per beat.")
     if convo["room"] == "Fire Pit":
         listeners = state["rooms"]["Fire Pit"]
     else:
@@ -323,7 +335,7 @@ def conversation_line(state, convo, actor, text, names):
     convo["last_speaker"] = actor
     convo["lines_left"] -= 1
     convo["_line_clock"] = state["clock"]
-    convo["_reply_due"] = actor == HUMAN and not same_beat and convo["lines_left"] > 0
+    convo["_lines_this_beat"] = count + 1
     if convo["room"] == "Fire Pit":
         state["transcript"].append(message)
     for person in listeners:
@@ -338,21 +350,18 @@ def conversation_line(state, convo, actor, text, names):
 def advance_beat(state):
     if state["clock"] >= state["settings"]["beats"]:
         raise ValueError("Island Hour has already ended.")
-    if set(state["_island"]["actions"]) != set(state["players"]):
+    if not is_freeze_beat(state) and set(state["_island"]["actions"]) != set(state["players"]):
         raise ValueError("Each active contestant must act or explicitly stay before advancing.")
     for convo in state["convos"]:
-        if convo["_line_clock"] != state["clock"]:
-            raise ValueError("Each active conversation needs its line before advancing.")
-        if convo["_reply_due"]:
-            raise ValueError("The human's immediate reply must finish before advancing.")
+        if convo["_line_clock"] != state["clock"] or convo.get("_lines_this_beat", 0) != 2:
+            raise ValueError("Each active conversation needs two lines before advancing.")
+    if is_freeze_beat(state) and state["convos"]:
+        raise ValueError("Finish existing conversations before ending the freeze beat.")
     for person, remaining in state["cooldown"].items():
         if remaining and state["_island"]["cooldown_set"].get(person) != state["clock"]:
             state["cooldown"][person] -= 1
     state["clock"] += 1
     state["_island"]["actions"] = []
-    if state["clock"] == state["settings"]["beats"]:
-        for convo in state["convos"][:]:
-            _close(state, convo, reason="time_up")
 
 
 def apply_reflection(state, actor, result):
@@ -421,11 +430,12 @@ def agent_view(state, actor):
 def action_options(state, actor):
     """Offer legal choices without disclosing other contestants' private budgets."""
     _actor(state, actor)
-    active = state["clock"] < state["settings"]["beats"] and actor not in state["_island"]["actions"]
+    active = (state["clock"] < state["settings"]["beats"] and not is_freeze_beat(state)
+              and actor not in state["_island"]["actions"])
     room = room_of(state, actor)
     available = []
     policy = state["_island"]["quota_policy"]
-    if (active and policy is not None and state["convos_left"][actor] > 0
+    if (active and room != "Fire Pit" and policy is not None and state["convos_left"][actor] > 0
             and state["cooldown"][actor] == 0 and conversation_of(state, actor) is None):
         for target in state["rooms"][room]:
             if target == actor or conversation_of(state, target) is not None or state["cooldown"][target] > 0:
@@ -467,22 +477,29 @@ def next_request(state):
     while True:
         stage = control["stage"]
         if stage == "actions":
+            if is_freeze_beat(state):
+                control.update(stage="lines", line_ids=[c["id"] for c in state["convos"]], line_index=0)
+                continue
+            if control.get("action_order") is None:
+                policy = state.get("popularity_policy", {})
+                control["action_order"] = action_order(
+                    state["opinions"], state["players"], **policy)
             index = control["action_index"]
-            if index < len(state["players"]):
-                return {"kind": "action", "actor": state["players"][index]}
+            if index < len(control["action_order"]):
+                return {"kind": "action", "actor": control["action_order"][index]}
             control.update(stage="lines", line_ids=[c["id"] for c in state["convos"]], line_index=0)
         elif stage == "lines":
             while control["line_index"] < len(control["line_ids"]):
                 number = control["line_ids"][control["line_index"]]
                 convo = next((c for c in state["convos"] if c["id"] == number), None)
-                if convo is not None and (convo["_line_clock"] != state["clock"] or convo["_reply_due"]):
+                if convo is not None and (convo["_line_clock"] != state["clock"] or convo.get("_lines_this_beat", 0) < 2):
                     return {"kind": "line", "actor": next_speaker(convo), "convo_id": number}
                 control["line_index"] += 1
             advance_beat(state)
             if state["clock"] == state["settings"]["beats"]:
                 control.update(stage="reflections", reflection_index=0)
             else:
-                control.update(stage="actions", action_index=0)
+                control.update(stage="actions", action_index=0, action_order=None)
         elif stage == "reflections":
             actors = [name for name in state["players"] if name != HUMAN]
             index = control["reflection_index"]
@@ -503,6 +520,8 @@ def submit_action(state, actor, action, names):
     move adds room; start adds target; speak adds text. Joining is cut.
     This schema is a proposed adapter boundary, not an assumed teammate API.
     """
+    if is_freeze_beat(state):
+        _action_allowed(state, actor)
     request = next_request(state)
     if request != {"kind": "action", "actor": actor}:
         raise ValueError("The engine is not waiting for this actor's action.")

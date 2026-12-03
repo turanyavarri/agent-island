@@ -78,7 +78,7 @@ the actual published teammate functions and the official Quick/Standard launcher
 It does not require an API key or call a real model. Live-model quality, rate
 limits, token usage and the web interface require separate playtesting.
 
-The suite contains 94 checks. The Streamlit forms check runs when `streamlit`
+The suite contains 135 checks. The Streamlit forms check runs when `streamlit`
 and `pandas` are installed; otherwise it is explicitly skipped. With the full
 requirements installed, both Quick and Standard are exercised through the
 actual Streamlit forms to a winner and a saved record. No browser rendering
@@ -146,5 +146,18 @@ question mapping and answer signatures. Caesar's question-generation input must
 exclude secret personalities, scores, notes and confessionals. Turanya also needs
 the agreed question/answer state fields for display.
 
-This update does not implement Tier 2 pairing, popularity order, a two-line-per-
-beat scheduler, notebook or reveal metrics. Those remain separate work items.
+### Tier 2 engine update
+
+Island Hour now uses popularity-weighted action ordering on normal beats.
+The final beat is a **freeze / wrap-up beat**: no movement, new conversations,
+leaving, public speeches or action-input prompts. Existing conversations finish
+before reflection. A private one-to-one delivers two alternating lines per beat,
+four lines total, so a conversation started on the penultimate beat finishes on
+time. Quick freezes on beat 4; Standard freezes on beat 6. Fire Pit still supports
+public speeches on earlier beats, but cannot host one-to-one conversations.
+
+Notebook storage and post-game popularity/read/prediction comparison helpers
+are implemented; the optional notebook UI and reveal rendering are not connected.
+Caesar-selected pairing and interviews still await published teammate interfaces.
+See [TIER_TWO_HANDOFF.md](TIER_TWO_HANDOFF.md) for the adjustable popularity formula,
+helper APIs, integration boundaries and remaining work.

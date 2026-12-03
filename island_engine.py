@@ -88,6 +88,8 @@ def _advance(state, services, player_input, provided):
     flush_notices(state, services["names"])
     if state["clock"] != old_clock:
         state["events"].append("Island time: " + island.clock_text(state))
+        if island.is_freeze_beat(state):
+            state["events"].append("Final beat: no new actions. Finishing existing conversations.")
     kind = request["kind"]
     if kind == "done":
         state.update(phase="confessionals", turn_index=0, waiting_for=None)

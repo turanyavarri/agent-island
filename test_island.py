@@ -20,10 +20,19 @@ def fixture(mode="standard", visibility="participants", quota="both"):
 
 
 def next_beat(state):
-    for person in state["players"]:
-        if person not in state["_island"]["actions"]:
-            island.stay(state, person)
+    if not island.is_freeze_beat(state):
+        for person in state["players"]:
+            if person not in state["_island"]["actions"]:
+                island.stay(state, person)
     island.advance_beat(state)
+
+
+def private_fixture(**kwargs):
+    """Place the test roster in a private room without consuming tested budgets."""
+    state = fixture(**kwargs)
+    state["rooms"]["Beach"] = state["rooms"]["Fire Pit"]
+    state["rooms"]["Fire Pit"] = []
+    return state
 
 
 def beach_conversation(visibility="participants"):
@@ -41,6 +50,8 @@ class IslandTests(unittest.TestCase):
         state["players"] = [name for name in state["players"] if name not in ("You", "Charmer")]
         state["pairs"] = state["pairs"][1:]
         island.prepare(state, "standard", private_visibility="participants", quota_policy="both")
+        state["rooms"]["Beach"] = state["rooms"]["Fire Pit"]
+        state["rooms"]["Fire Pit"] = []
         convo = island.start(state, "Villain", "Loyalist")
         self.assertFalse(convo["visible_to_player"])
         from island_engine import _show_line
@@ -87,7 +98,7 @@ class IslandTests(unittest.TestCase):
                 island.move(state, "You", destination)
 
     def test_unresolved_quota_is_not_guessed(self):
-        state = fixture(quota=None)
+        state = private_fixture(quota=None)
         before = deepcopy(state)
         with self.assertRaises(island.MissingAgreement):
             island.start(state, "You", "Villain")
@@ -95,20 +106,20 @@ class IslandTests(unittest.TestCase):
 
     def test_explicit_quota_variants(self):
         for policy, expected in (("both", 1), ("starter", 2)):
-            state = fixture(quota=policy)
+            state = private_fixture(quota=policy)
             island.start(state, "You", "Villain")
             self.assertEqual(state["convos_left"]["You"], 1)
             self.assertEqual(state["convos_left"]["Villain"], expected)
             self.assertEqual(state["opinions"]["Villain"]["You"], 1)
 
     def test_busy_people_cannot_start_another_conversation(self):
-        state = fixture()
+        state = private_fixture()
         island.start(state, "You", "Villain")
         with self.assertRaises(ValueError):
             island.start(state, "Observer", "Villain")
 
     def test_strict_alternation_and_human_immediate_reply(self):
-        state = fixture()
+        state = private_fixture()
         convo = island.start(state, "You", "Villain")
         island.conversation_line(state, convo, "You", "Hello.", NAMES)
         self.assertEqual(island.next_speaker(convo), "Villain")
@@ -124,7 +135,7 @@ class IslandTests(unittest.TestCase):
         self.assertEqual(len(convo["lines"]), 4)
 
     def test_cooldown_covers_next_beat_and_same_pair_cannot_repeat(self):
-        state = fixture()
+        state = private_fixture()
         convo = island.start(state, "You", "Villain")
         for turn in range(2):
             island.conversation_line(state, convo, "You", "Human line.", NAMES)
@@ -140,17 +151,17 @@ class IslandTests(unittest.TestCase):
         island.start(state, "You", "Observer")
 
     def test_leaving_keeps_room_and_nudges_partner(self):
-        state = fixture()
+        state = private_fixture()
         convo = island.start(state, "Villain", "Loyalist")
         island.leave(state, "Loyalist")
-        self.assertEqual(island.room_of(state, "Loyalist"), "Fire Pit")
+        self.assertEqual(island.room_of(state, "Loyalist"), "Beach")
         self.assertNotIn(convo, state["convos"])
         self.assertEqual(state["opinions"]["Villain"]["Loyalist"], 1)
 
     def test_moving_ends_conversation(self):
-        state = fixture()
+        state = private_fixture()
         island.start(state, "Villain", "Loyalist")
-        island.move(state, "Loyalist", "Beach")
+        island.move(state, "Loyalist", "Kitchen")
         self.assertEqual(state["convos"], [])
         self.assertEqual(state["opinions"]["Villain"]["Loyalist"], 1)
 
@@ -186,12 +197,13 @@ class IslandTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             island.room_line(state, "You", "Invalid room speech.", NAMES)
 
-    def test_unseen_fire_pit_conversation_is_not_in_agent_view(self):
+    def test_fire_pit_one_to_one_is_rejected_without_mutation(self):
         state = fixture()
-        island.move(state, "You", "Beach")
-        convo = island.start(state, "Villain", "Loyalist")
-        island.conversation_line(state, convo, "Villain", "Not heard on Beach.", NAMES)
-        self.assertEqual(island.agent_view(state, "You")["convos"], [])
+        self.assertEqual(island.action_options(state, "Villain")["start_with"], [])
+        before = deepcopy(state)
+        with self.assertRaisesRegex(ValueError, "private rooms"):
+            island.start(state, "Villain", "Loyalist")
+        self.assertEqual(state, before)
 
     def test_agent_view_contains_only_own_private_data_and_is_a_copy(self):
         state = fixture()
@@ -205,7 +217,7 @@ class IslandTests(unittest.TestCase):
         self.assertEqual(state["notes"]["Villain"], ["OWN"])
 
     def test_beats_require_actions_and_conversation_lines(self):
-        state = fixture()
+        state = private_fixture()
         with self.assertRaises(ValueError):
             island.advance_beat(state)
         convo = island.start(state, "Villain", "Loyalist")
@@ -215,6 +227,9 @@ class IslandTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             island.advance_beat(state)
         island.conversation_line(state, convo, "Villain", "A line.", NAMES)
+        with self.assertRaises(ValueError):
+            island.advance_beat(state)
+        island.conversation_line(state, convo, "Loyalist", "A reply.", NAMES)
         island.advance_beat(state)
         self.assertEqual(state["clock"], 1)
 
@@ -259,15 +274,16 @@ class IslandTests(unittest.TestCase):
         state, convo = beach_conversation()
         while state["clock"] < state["settings"]["beats"]:
             if convo in state["convos"]:
-                speaker = island.next_speaker(convo)
-                island.conversation_line(state, convo, speaker, "PRIVATE-LINE", NAMES)
+                for _ in range(2):
+                    speaker = island.next_speaker(convo)
+                    island.conversation_line(state, convo, speaker, "PRIVATE-LINE", NAMES)
             next_beat(state)
         self.assertEqual(state["convos"], [])
         self.assertEqual(len(state["private_log"]), 1)
         self.assertNotIn("PRIVATE-LINE", "\n".join(state["transcript"]))
 
     def test_line_context_is_short_and_does_not_include_other_private_history(self):
-        state = fixture()
+        state = private_fixture()
         state["notes"]["Villain"] = ["Old note.", "Recent one.", "Recent two."]
         state["_heard"]["Villain"].extend(["Old private exchange."] * 20)
         convo = island.start(state, "Villain", "Loyalist")
