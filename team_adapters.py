@@ -132,7 +132,8 @@ def team_services(agents, host, human, rng=None):
         raw = host.host_choose_twist(deepcopy(view))
         if not isinstance(raw, dict) or raw.get("twist") not in ("none", "immunity"):
             raise ValueError("Only no twist or immunity is enabled for the demo.")
-        result = {"kind": raw["twist"], "prediction": raw.get("prediction")}
+        result = {"kind": raw["twist"], "prediction": raw.get("prediction"),
+                  "announcement": raw.get("announcement", "")}
         if result["kind"] == "immunity":
             target = raw.get("target")
             result["pair_number"] = next((i for i, pair in enumerate(view["pairs"]) if target in pair), None)

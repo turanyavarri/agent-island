@@ -8,6 +8,7 @@ Published team functions are connected; unresolved policies remain explicit.
 import inspect
 import io
 import random
+import re
 import uuid
 from contextlib import redirect_stdout
 from copy import deepcopy
@@ -530,6 +531,19 @@ def host_tie_break(state, services, result, purpose):
     return decision["pair_number"]
 
 
+def announce_immunity(state, names, pair_number, announcement=None):
+    """Show the checked outcome and Caesar's public line, never the raw decision."""
+    pair = state["pairs"][pair_number]
+    label = f"{show(pair[0], names)} & {show(pair[1], names)}"
+    public_line(state, "Game", f"IMMUNITY: {label}")
+    text = announcement.strip() if isinstance(announcement, str) else ""
+    # The announcement is a public field. Reject obvious prediction disclosure;
+    # this guard does not claim to prove the meaning of arbitrary model text.
+    if not text or re.search(r"\b(?:predict\w*|forecast\w*|secret\w*)\b", text, re.I):
+        text = f"{label}, your pair is safe from elimination this round."
+    public_line(state, "Caesar", text)
+
+
 def step(state, services, player_input=NO_INPUT):
     """Advance one action or wait for input or a missing adapter.
 
@@ -745,8 +759,7 @@ def step(state, services, player_input=NO_INPUT):
                 return block(state, "Team host decision remains invalid after one retry.")
             if immune is not None:
                 apply_immunity(state, immune)
-                pair = state["pairs"][immune]
-                public_line(state, "Caesar", f"IMMUNITY: {show(pair[0], names)} & {show(pair[1], names)}")
+                announce_immunity(state, names, immune, result.get("announcement"))
             record_host_prediction(state, prediction)
             state["_round_decision_ready"] = state["round"]
             move_to(state, "prediction")
@@ -765,8 +778,8 @@ def step(state, services, player_input=NO_INPUT):
                     if result["kind"] == "immunity":
                         number = result.get("pair_number")
                         apply_immunity(state, number)
-                        pair = state["pairs"][number]
-                        public_line(state, "Game", f"IMMUNITY: {show(pair[0], names)} & {show(pair[1], names)}")
+                        announcement = raw.get("announcement") if isinstance(raw, dict) else None
+                        announce_immunity(state, names, number, announcement)
                     break
                 except ValueError:
                     continue
@@ -1277,8 +1290,60 @@ def run_game(services=None, players=None, *, island_mode=None,
         save_progress(state, services)
 
 
-if __name__ == "__main__":
+def startup_config(mode="quick", *, private_visibility=None, quota_policy=None):
+    """Shared terminal/Streamlit setup. Unconfirmed policies have no defaults.
+
+    Streamlit: options = startup_config(...); state = new_game(**options).
+    Terminal: run_game(**startup_config(...)). Both use load_services().
+    """
+    if mode not in ("quick", "standard", "classic"):
+        raise ValueError("Choose Quick, Standard, or Classic mode.")
+    players = DEFAULT_PLAYERS[:]
+    if mode == "standard":
+        players += ["Paranoid", "Strategist"]
+    options = {
+        "players": players, "island_mode": None if mode == "classic" else mode,
+        "private_visibility": private_visibility, "quota_policy": quota_policy,
+        "pick_name": True,
+    }
+    new_game(**options)  # Validate settings without importing any AI modules.
+    if mode != "classic":
+        from island import MissingAgreement
+        if private_visibility is None or quota_policy is None:
+            raise MissingAgreement(
+                "Island Hour requires explicit --private-visibility and --quota-policy values. "
+                "Use the rules agreed by your team; no policy defaults have been selected."
+            )
+        if private_visibility == "room":
+            raise MissingAgreement(
+                "Team dialogue prompts currently specify participants-only privacy. "
+                "Align those prompts before enabling room-wide listening."
+            )
+    return options
+
+
+def main(argv=None):
+    """Official Island Hour launcher; Classic is an explicit fallback."""
+    import argparse
+    parser = argparse.ArgumentParser(description="Play Agent Island. Quick Island Hour is the default mode.")
+    parser.add_argument("--mode", choices=("quick", "standard", "classic"), default="quick")
+    parser.add_argument("--private-visibility", choices=("participants", "room"))
+    parser.add_argument("--quota-policy", choices=("both", "starter"))
+    args = parser.parse_args(argv)
+    from island import MissingAgreement
     try:
-        run_game(pick_name=True)
+        options = startup_config(args.mode, private_visibility=args.private_visibility,
+                                 quota_policy=args.quota_policy)
+    except (ValueError, MissingAgreement) as error:
+        print("SETUP REQUIRED:", error)
+        return 2
+    try:
+        state = run_game(**options)
+        return 0 if state["phase"] == "finished" else 2
     except KeyboardInterrupt:
         print("\nGame stopped by the player.")
+        return 130
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

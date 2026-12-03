@@ -1,6 +1,7 @@
 BELLA ENGINE HANDOFF -- DECEMBER 2
 
-Base: main 3c4a3e3f82c178406cd4a73b03591f79cb9ab9a5.
+Base: main 6e71a39 plus Bella integration commit ebb0044.
+This revision addresses the team's elimination, immunity and startup feedback.
 Scope: connect the team functions now published in agents.py, host.py and
 human.py. Their source files, personalities, and llm.py are unchanged.
 No real AI requests or keys were used to validate this update.
@@ -29,10 +30,11 @@ Implemented connections
   decisions retry once, then pause. Only immunity/none are supported, and
   Quick never grants immunity. Confessional information is not supplied, so
   the cut confessional-leak feature stays unavailable.
-- Raw host announcements are not printed, because they could contradict the
-  validated decision or disclose a secret prediction. The engine announces
-  confirmed immunity deterministically. Opening/pairing/elimination narration
-  and host tie-break reasons still use the published host functions.
+- After validating immunity, the engine prints the official protected pair
+  and Caesar's public announcement. Missing text or obvious prediction/secret
+  disclosure gets a safe factual fallback. Only the public announcement field
+  is printed, never the raw decision or private prediction. The text guard is
+  conservative; it does not prove the meaning of arbitrary model prose.
 
 Testing
     python -m unittest discover -v
@@ -45,17 +47,23 @@ and disables .env loading for those processes; no account secrets are needed.
 It tests classic and Quick completion in single/ranked modes, actual human
 menus, legal action filtering, hidden batches, reflection, immunity-aware
 ballots, jury private data, combined host decisions, and unresolved-policy pauses.
-The full suite has 70 passing offline tests. This is not a live-model playtest.
+The full suite has 80 passing offline tests. This is not a live-model playtest.
+New regressions force human elimination in round 1 and complete round 2 plus
+that human's jury vote. Actual human menus reject immune targets in both single
+and ranked mode. Quick and Standard also complete through the official launcher.
 
-Run the existing terminal game
-    python game.py
-This asks for a display name and retains the classic public-talk flow, but
-now continues through the real team pitch, jury-vote and host-tie functions.
-For a no-cost manual smoke test, set FAKE_AI=1 for that process:
-    FAKE_AI=1 python game.py
-Use the project's virtual-environment Python if dependencies are installed there.
-The real ranked-vote switch in human.py is unchanged (False). Both team voting
-providers already read that shared switch; tests exercise both values.
+Official launcher and shared setup
+    python game.py --help
+The default mode is now Quick Island Hour. Standard selects eight players.
+The command requires explicit visibility and quota settings, because neither
+policy has been agreed. Without them it prints SETUP REQUIRED before AI setup.
+See README.md for options and an explicitly labelled fake-AI example.
+    python game.py --mode classic
+retains Classic as an explicit fallback, with the connected jury final.
+Turanya can reuse startup_config(mode, private_visibility=..., quota_policy=...)
+with new_game(**options), load_services() and step(). No separate test launcher
+is required. Store one state per Streamlit session/game.
+The ranked-vote switch in human.py is unchanged. Both providers share it.
 
 Island Hour API
     services = game.load_services()
@@ -78,10 +86,9 @@ Still waiting for team decisions
    nudge reads a hidden vote or assumes an unseen event occurred.
 
 Remaining limitations
-- Standard still needs Julia to enable the existing Justin/Paranoid and
-  Taylor/Strategist personalities. We did not invent or enable personalities.
-  Old Standard rule tests use simulated roles and are not proof of a real
-  eight-player integration.
+- Julia has enabled Justin/Paranoid and Taylor/Strategist on main. The new
+  full Standard tests use those published personalities with simulated replies.
+  The older pure-rule tests still use their original fixtures.
 - Model-generated dialogue quality, real token consumption, rate-limit
   behavior and a complete live-AI game still need actual playtesting.
 - The published host helper itself has documented fallback choices when model
@@ -97,3 +104,12 @@ Remaining limitations
 - No group joining, Long mode, countdown timer, swapping, partner selection,
   scoring, recaps, hidden-human mode, or confessional leak was added.
 - This update is prepared locally for review; it has not been pushed or merged.
+
+Review and ownership
+The crash and immune-menu fixes were already in ebb0044 but not in main.
+This revision includes full-flow regression coverage and the missing launcher
+and host-announcement handling. Bella handles the human immune ballot at the
+engine boundary; no duplicate edit to Turanya's human.py is needed.
+Julia's adapters.py remains unchanged. The current loader still selects the
+existing team_adapters.py until the team consolidates the two implementations.
+No unresolved policy is activated by adopting an adapter's suggested settings.
