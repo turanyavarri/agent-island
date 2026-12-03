@@ -81,6 +81,17 @@ TIPS = {
     },
 }
 
+# ---------- casting picks (this-or-that) ----------
+# DRAFT questions: Julia owns the final wording. Each pick is
+# (left button, right button, how the bio says it for left, ... for right).
+# The chosen phrases go into agents.player_casting_bio(), which Caesar reads.
+CASTING_PICKS = [
+    ("Funny", "Serious", "funny", "serious"),
+    ("Planner", "Wing it", "a planner", "someone who wings it"),
+    ("Trusting", "Suspicious", "trusting", "a little suspicious"),
+]
+
+
 # Tier 2 (Friday): the player notebook questions live here once they're built.
 NOTEBOOK_QUESTIONS = [
     "How much do you trust your partner? (1 to 5)",
