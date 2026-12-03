@@ -2,3 +2,4 @@ groq
 python-dotenv
 streamlit
 pandas
+mistralai

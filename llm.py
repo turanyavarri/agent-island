@@ -5,7 +5,7 @@ Usage:
 
     reply = ask_ai("You are Charmer on a reality show...", "Introduce yourself.")
 
-FAKE_AI mode: canned replies, no Groq calls, no tokens spent.
+FAKE_AI mode: canned replies, no AI calls, no tokens spent.
     Turn it on with FAKE_AI=1 in .env (or the shell), or llm.FAKE_AI = True in code.
     FAKE_SEED=7 makes fake games repeat exactly (handy when chasing a bug).
     Fake replies follow the format each prompt asks for (VOTE:, RANKING:, JSON
@@ -21,6 +21,16 @@ Token log: every call (real or fake, retries included) is added to
 Reply caps: REPLY_CAPS sets the most output tokens each kind of call may use,
     and dialogue replies are trimmed to whole sentences under REPLY_CHAR_CAP so
     long speeches don't bloat every later prompt. Callers don't need to change.
+
+Provider switch: Groq by default. In .env:
+    AI_PROVIDER=mistral + MISTRAL_API_KEY=...   use Mistral instead
+    GROQ_MODEL=openai/gpt-oss-120b              try a different Groq model
+    MISTRAL_MODEL=mistral-small-latest          try a different Mistral model
+    Nobody else's code changes: everything goes through ask_ai.
+
+Rate limits: when the provider says "slow down", ask_ai waits as long as it
+    asks (up to a minute) instead of giving up, so the game slows down rather
+    than characters saying "...".
 """
 
 import csv
@@ -31,13 +41,17 @@ import random
 import re
 import time
 
-from groq import Groq, RateLimitError
 from dotenv import load_dotenv
 
-load_dotenv()  # reads GROQ_API_KEY (and FAKE_AI, FAKE_SEED) from the .env file
+load_dotenv()  # reads the API keys, AI_PROVIDER, FAKE_AI, FAKE_SEED from .env
 
-# Check https://console.groq.com/docs/models if this ever stops working
-MODEL = "openai/gpt-oss-20b"
+AI_PROVIDER = os.getenv("AI_PROVIDER", "groq").strip().lower()
+if AI_PROVIDER not in ("groq", "mistral"):
+    raise ValueError(f"AI_PROVIDER must be 'groq' or 'mistral', not {AI_PROVIDER!r}")
+
+# Model lists: https://console.groq.com/docs/models and https://docs.mistral.ai/getting-started/models/
+DEFAULT_MODELS = {"groq": "openai/gpt-oss-20b", "mistral": "mistral-small-latest"}
+MODEL = os.getenv(f"{AI_PROVIDER.upper()}_MODEL") or DEFAULT_MODELS[AI_PROVIDER]
 
 FAKE_AI = os.getenv("FAKE_AI", "").strip().lower() in ("1", "true", "yes", "on")
 _fake_rng = random.Random(os.getenv("FAKE_SEED") or None)
@@ -46,14 +60,69 @@ _client = None  # made on first real call, so FAKE_AI works without an API key
 
 
 def get_client():
+    """The provider's client, made once. Imported here so FAKE_AI and Groq
+    users don't need the mistralai package installed."""
     global _client
     if _client is None:
-        _client = Groq()
+        if AI_PROVIDER == "mistral":
+            try:
+                from mistralai.client import Mistral  # mistralai 2.x and 3.x
+            except ImportError:
+                from mistralai import Mistral  # mistralai 1.x
+            key = os.getenv("MISTRAL_API_KEY")
+            if not key:
+                raise RuntimeError("AI_PROVIDER=mistral needs MISTRAL_API_KEY in your .env file")
+            _client = Mistral(api_key=key)
+        else:
+            from groq import Groq
+            _client = Groq()  # reads GROQ_API_KEY
     return _client
 
 
+def _call(instructions, question, max_tokens):
+    """One request to the provider. Returns (reply, prompt_tokens, completion_tokens)."""
+    messages = [
+        {"role": "system", "content": instructions},
+        {"role": "user", "content": question},
+    ]
+    if AI_PROVIDER == "mistral":
+        response = get_client().chat.complete(
+            model=MODEL, messages=messages, max_tokens=max_tokens,
+        )
+    else:
+        response = get_client().chat.completions.create(
+            model=MODEL,
+            messages=messages,
+            max_completion_tokens=max_tokens,  # includes gpt-oss's thinking, so keep it roomy
+            reasoning_effort="low",            # faster replies; plenty for game dialogue
+        )
+    reply = (response.choices[0].message.content or "")
+    if not isinstance(reply, str):  # Mistral can return a list of content chunks
+        reply = "".join(getattr(chunk, "text", "") or "" for chunk in reply)
+    usage = getattr(response, "usage", None)
+    return (reply.strip(),
+            getattr(usage, "prompt_tokens", 0) or 0,
+            getattr(usage, "completion_tokens", 0) or 0)
+
+
+def _rate_limit_wait(error):
+    """Seconds to wait if this error means 'too many requests', else None."""
+    status = getattr(error, "status_code", None)
+    if status is None:
+        status = getattr(getattr(error, "response", None), "status_code", None)
+    if status != 429:
+        return None
+    headers = getattr(error, "headers", None) or getattr(getattr(error, "response", None), "headers", None) or {}
+    try:
+        return float(headers.get("retry-after"))
+    except (TypeError, ValueError):
+        return 0.0  # rate limited, but no hint: use our own wait
+
+
 MAX_TRIES = 4
-WAIT_SECONDS = [2, 5, 10]  # how long to wait before try 2, 3 and 4
+WAIT_SECONDS = [2, 5, 10]         # how long to wait before try 2, 3 and 4
+RATE_LIMIT_WAITS = [10, 20, 40]   # waits after a rate limit when the provider gives no hint
+MAX_WAIT = 60                     # never wait longer than this at once
 
 
 # ---------- reply caps ----------
@@ -171,7 +240,7 @@ def print_token_summary():
     """Print a small table of token use, biggest spender first."""
     totals = token_totals()
     overall = totals.pop("TOTAL")
-    label = " (estimated, FAKE_AI)" if FAKE_AI else ""
+    label = " (estimated, FAKE_AI)" if FAKE_AI else f" ({AI_PROVIDER}: {MODEL})"
     print(f"\nTokens this session{label}:")
     print(f"  {'kind':<24}{'calls':>6}{'prompt':>10}{'reply':>9}{'total':>10}")
     for kind, row in sorted(totals.items(), key=lambda item: -item[1]["total"]):
@@ -292,35 +361,27 @@ def ask_ai(instructions, question, max_tokens=1000, kind=None):
 
     for attempt in range(MAX_TRIES):
         started = time.time()
+        wait = WAIT_SECONDS[min(attempt, len(WAIT_SECONDS) - 1)]
         try:
-            response = get_client().chat.completions.create(
-                model=MODEL,
-                max_completion_tokens=max_tokens,  # includes the model's thinking, so keep it roomy
-                reasoning_effort="low",            # faster replies; plenty for game dialogue
-                messages=[
-                    {"role": "system", "content": instructions},
-                    {"role": "user", "content": question},
-                ],
-            )
-            reply = (response.choices[0].message.content or "").strip()
-            usage = getattr(response, "usage", None)
-            log_tokens(kind,
-                       getattr(usage, "prompt_tokens", 0) or 0,
-                       getattr(usage, "completion_tokens", 0) or 0,
-                       time.time() - started,
+            reply, prompt_tokens, completion_tokens = _call(instructions, question, max_tokens)
+            log_tokens(kind, prompt_tokens, completion_tokens, time.time() - started,
                        "ok" if reply else "empty")
             if reply:
                 return trim_reply(reply) if kind in TRIM_KINDS else reply
             print(f"[ask_ai] try {attempt + 1}: empty reply ({kind}, cap {max_tokens})")
-        except RateLimitError:
-            log_tokens(kind, 0, 0, time.time() - started, "rate_limited")
-            print(f"[ask_ai] try {attempt + 1}: rate limited")
         except Exception as error:
-            log_tokens(kind, 0, 0, time.time() - started, "error")
-            print(f"[ask_ai] try {attempt + 1} failed: {error}")
+            asked = _rate_limit_wait(error)
+            if asked is not None:
+                fallback = RATE_LIMIT_WAITS[min(attempt, len(RATE_LIMIT_WAITS) - 1)]
+                wait = min((asked + 1) if asked > 0 else fallback, MAX_WAIT)
+                log_tokens(kind, 0, 0, time.time() - started, "rate_limited")
+                print(f"[ask_ai] try {attempt + 1}: rate limited, waiting {wait:.0f}s")
+            else:
+                log_tokens(kind, 0, 0, time.time() - started, "error")
+                print(f"[ask_ai] try {attempt + 1} failed: {error}")
 
         if attempt < MAX_TRIES - 1:
-            time.sleep(WAIT_SECONDS[attempt])
+            time.sleep(wait)
 
     print("[ask_ai] gave up after all tries, returning '...'")
     return "..."
