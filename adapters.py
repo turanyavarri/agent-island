@@ -1,73 +1,39 @@
+"""One shared adapter layer for Julia's functions and Bella's engine.
+
+Both terminal and Streamlit use game.load_services(), which loads island_hooks()
+once. Only the engine stores round decisions; no module-level prediction cache
+is shared between games. The confirmed rules come from game.startup_config().
 """
-adapters.py - Julia's translators between the AI functions (agents.py, host.py)
-and Bella's engine slots (game.py, island_engine.py).
 
-Bella's engine asks for things in its own format. Our AI functions answer in theirs.
-Every slot gets two pieces:
-    the ADAPTER calls our AI function with what the engine handed over,
-    the DECODER turns the answer into the exact shape the engine checks for.
+from copy import deepcopy
 
-Hook it up (one line, wherever the game starts):
-    from adapters import island_hooks
-    services = load_services(hooks=island_hooks())
+import agents
+import host
+import human
 
-Policies we suggest for new_game(...):
-    private_visibility="participants"   (only the two people in a 1-on-1 hear it)
-    quota_policy="starter"              (only the person who starts a 1-on-1 uses up a convo)
-"""
-from agents import (
-    SHOW_NAMES, PUBLIC_ROOM,
-    agent_say, agent_offscreen_convo, agent_reflect, choose_action,
-    agent_vote, agent_pair_pitch, agent_jury_vote,
-)
-from host import host_break_tie, host_choose_twist, host_predict
-from human import human_island_action
-
-SUGGESTED_POLICIES = {"private_visibility": "participants", "quota_policy": "starter"}
-
-# How many heard lines an agent reflects on / votes from (keeps prompts small)
 HEARD_LIMIT = 40
+ACTION_KINDS = {"listen": "stay", "say": "speak", "start": "start", "leave": "leave", "move": "move"}
 
-
-# ---------- small helpers ----------
 
 def own(view, key, actor, default):
-    """The engine's views store private stuff as {actor: value}. Grab this actor's."""
-    return view.get(key, {}).get(actor, default)
-
-
-def pairs_key(pairs):
-    return tuple(tuple(pair) for pair in pairs)
+    """Copy only this actor's private information."""
+    return deepcopy(view.get(key, {}).get(actor, default))
 
 
 def role_from_label(label, people):
-    """'Selena' -> 'Villain' (only among these people)."""
-    for person in people:
-        if SHOW_NAMES.get(person, person).lower() == label.strip().lower():
-            return person
-    return None
+    matches = [person for person in people
+               if agents.SHOW_NAMES.get(person, person).lower() == label.strip().lower()]
+    return matches[0] if len(matches) == 1 else None
 
 
 def other_person(convo, speaker):
     return next(p for p in convo["people"] if p != speaker)
 
 
-# ---------- Island Hour: choosing an action ----------
-
-# Engine hands over: the agent's own view (with "action_options" = its legal choices).
-# choose_action picks only from those legal choices (no AI call, it's free).
-def island_action(actor, view):
-    return choose_action(actor, view)
-
-
-# Our format -> engine format
-ACTION_KINDS = {"listen": "stay", "say": "speak", "start": "start", "leave": "leave", "move": "move"}
-
-
 def decode_island_action(raw):
-    if not isinstance(raw, dict):
-        return {"kind": "stay"}
-    kind = ACTION_KINDS.get(raw.get("action"), "stay")  # "join" was cut, so it becomes stay
+    if not isinstance(raw, dict) or raw.get("action") not in ACTION_KINDS:
+        raise ValueError("Unsupported action; joining existing conversations is cut.")
+    kind = ACTION_KINDS[raw["action"]]
     if kind == "move":
         return {"kind": "move", "room": raw.get("to")}
     if kind == "start":
@@ -75,51 +41,61 @@ def decode_island_action(raw):
     return {"kind": kind}
 
 
-# ---------- Island Hour: one spoken line ----------
+def island_action(actor, view):
+    raw = agents.choose_action(actor, deepcopy(view))
+    action = decode_island_action(raw)
+    options = view["action_options"]
+    kind = action["kind"]
+    if kind == "move":
+        allowed = action["room"] in options.get("move_to", [])
+    elif kind == "start":
+        allowed = action["target"] in options.get("start_with", [])
+    else:
+        allowed = options.get(kind, False)
+    if not allowed:
+        raise ValueError("The proposed action is not in the engine's legal menu.")
+    return raw
 
-# Engine hands over: the conversation (or None = talking out loud at the Fire Pit),
-# plus a short view (last 4 lines heard, last 2 notes). Returns just the words.
+
 def island_line(actor, convo, view):
     if convo is None:
-        convo = {
-            "room": PUBLIC_ROOM,
-            "people": view.get("rooms", {}).get(PUBLIC_ROOM, [actor]),
-            "lines": view.get("transcript", []),
-        }
-    return agent_say(actor, convo, view)
+        convo = {"room": agents.PUBLIC_ROOM,
+                 "people": view["rooms"].get(agents.PUBLIC_ROOM, [actor]),
+                 "lines": view.get("transcript", [])[-4:]}
+    return agents.agent_say(actor, deepcopy(convo), deepcopy(view))
 
 
-# ---------- Island Hour: a hidden 1-on-1, written in one AI call ----------
-
-# The engine needs EXACTLY convo["lines_left"] lines, strictly taking turns,
-# starting with whoever's turn it is. agent_offscreen_convo usually gets that right
-# in one call; if the AI comes up short, agent_say fills in the missing lines.
 def island_offscreen(convo, view):
+    """Keep the valid batch prefix; fill missing lines without exposing them."""
     people = convo["people"]
     needed = convo["lines_left"]
-    if convo.get("last_speaker") is None:
-        expected = people[0]
-    else:
-        expected = other_person(convo, convo["last_speaker"])
-
+    if len(people) != 2 or "You" in people or any(p not in agents.PERSONALITIES for p in people):
+        raise ValueError("Hidden dialogue requires two enabled AI participants.")
+    if type(needed) is not int or not 1 <= needed <= 4:
+        raise ValueError("A hidden one-to-one needs between one and four remaining lines.")
+    expected = people[0] if convo.get("last_speaker") is None else other_person(convo, convo["last_speaker"])
+    raw = agents.agent_offscreen_convo(deepcopy(convo), deepcopy(view))
     lines = []
-    for text in agent_offscreen_convo(convo, view):
+    for text in raw if isinstance(raw, list) else []:
+        if not isinstance(text, str):
+            break
         label, _, words = text.partition(":")
         speaker = role_from_label(label, people)
         if speaker != expected or not words.strip():
-            break  # keep only the part that alternates correctly
+            break
         lines.append({"speaker": speaker, "text": words.strip()})
         expected = other_person(convo, speaker)
         if len(lines) == needed:
             break
-
-    # Fill any missing lines one at a time
-    so_far = dict(convo, lines=list(convo.get("lines", [])))
-    so_far["lines"] += [f"{SHOW_NAMES.get(l['speaker'], l['speaker'])}: {l['text']}" for l in lines]
+    so_far = deepcopy(convo)
+    so_far["lines"] += [f"{agents.SHOW_NAMES[row['speaker']]}: {row['text']}" for row in lines]
     while len(lines) < needed:
-        words = agent_say(expected, so_far, view)
+        words = agents.agent_say(expected, deepcopy(so_far), deepcopy(view))
+        if not isinstance(words, str) or not words.strip():
+            raise ValueError("An off-screen fallback line must contain text.")
+        words = words.strip()
         lines.append({"speaker": expected, "text": words})
-        so_far["lines"].append(f"{SHOW_NAMES.get(expected, expected)}: {words}")
+        so_far["lines"].append(f"{agents.SHOW_NAMES[expected]}: {words}")
         expected = other_person(convo, expected)
     return lines
 
@@ -127,106 +103,87 @@ def island_offscreen(convo, view):
 def decode_island_offscreen(raw):
     if not isinstance(raw, list):
         raise ValueError("Off-screen lines should be a list.")
-    return [{"speaker": line["speaker"], "text": line["text"]} for line in raw]
+    result = []
+    for line in raw:
+        if (not isinstance(line, dict) or line.get("speaker") not in agents.PERSONALITIES
+                or not isinstance(line.get("text"), str) or not line["text"].strip()):
+            raise ValueError("Each hidden line requires a known AI speaker and spoken text.")
+        result.append({"speaker": line["speaker"], "text": line["text"].strip()})
+    return result
 
-
-# ---------- Island Hour: end-of-hour reflection ----------
 
 def island_reflect(actor, view):
-    heard = view.get("transcript", [])[-HEARD_LIMIT:]
     my_opinions = own(view, "opinions", actor, {})
-    return agent_reflect(
-        actor, heard, list(my_opinions),
-        own(view, "notes", actor, []), my_opinions,
-    )
+    return agents.agent_reflect(actor, view.get("transcript", [])[-HEARD_LIMIT:],
+                                list(my_opinions), own(view, "notes", actor, []), my_opinions)
 
 
 def decode_island_reflection(raw):
-    if not isinstance(raw, dict):
-        raise ValueError("Reflection should be a dict.")
-    opinions = {}
-    for target, change in (raw.get("opinions") or {}).items():
-        try:
-            opinions[target] = max(-2, min(2, int(change)))
-        except (TypeError, ValueError):
-            continue  # skip one bad number instead of throwing the whole reflection away
+    if not isinstance(raw, dict) or not isinstance(raw.get("opinions"), dict):
+        raise ValueError("Reflection requires an opinion-change dictionary.")
+    changes = {}
+    for target, change in raw["opinions"].items():
+        if type(change) is not int:
+            raise ValueError("Opinion changes must be integers.")
+        changes[target] = max(-2, min(2, change))
     note = raw.get("note")
     if not isinstance(note, str) or not note.strip():
         note = "Nothing new worth remembering this round."
-    return {"opinions": opinions, "note": note.strip()}
+    return {"opinions": changes, "note": note.strip()}
 
 
-# ---------- voting (Island Hour games) ----------
-
-def island_vote(name, view):
-    return agent_vote(
-        name,
-        view.get("transcript", [])[-HEARD_LIMIT:],
-        view["pairs"],
-        own(view, "confessionals", name, ""),
-        my_notes=own(view, "notes", name, []),
-        my_opinions=own(view, "opinions", name, {}),
-        immune_pairs=view.get("immune_pairs", []),
-    )
+def island_vote(actor, view):
+    from game import validate_ballot
+    pairs = view["pairs"]
+    eligible = [i for i, pair in enumerate(pairs)
+                if actor not in pair and i not in view.get("immune_pairs", [])]
+    ranked = agents.ranked_votes_on()
+    for _ in range(2):
+        raw = agents.agent_vote(
+            actor, view.get("transcript", [])[-HEARD_LIMIT:], deepcopy(pairs),
+            own(view, "confessionals", actor, ""),
+            my_notes=own(view, "notes", actor, []),
+            my_opinions=own(view, "opinions", actor, {}),
+            immune_pairs=view.get("immune_pairs", [])[:],
+        )
+        try:
+            ballot = validate_ballot(raw, eligible)
+            if isinstance(ballot, list) != ranked:
+                raise ValueError("Team ballot does not match the shared ranked-vote switch.")
+            return ballot
+        except ValueError:
+            continue
+    raise ValueError("Team vote remains invalid after one adapter retry.")
 
 
 def decode_island_vote(raw):
-    if type(raw) is int:
-        return raw
-    if isinstance(raw, list) and all(type(n) is int for n in raw):
-        return raw
-    raise ValueError("A vote should be a pair number or a ranked list of pair numbers.")
+    if type(raw) is int or isinstance(raw, list) and all(type(n) is int for n in raw):
+        return deepcopy(raw)
+    raise ValueError("A vote must be a pair number or a complete ranked list.")
 
 
-# ---------- Caesar: twist + secret prediction ----------
+def round_decision(view):
+    """Return one decision; the engine validates and stores it in its own state."""
+    public = {key: deepcopy(view[key]) for key in ("players", "pairs", "transcript", "settings")}
+    if not public["settings"]["twists"]:
+        return {"kind": "none", "prediction": host.host_predict(public["transcript"], public["pairs"])}
+    raw = host.host_choose_twist(public)
+    if not isinstance(raw, dict) or raw.get("twist") not in ("none", "immunity"):
+        raise ValueError("Only no twist or immunity is enabled for the demo.")
+    result = {"kind": raw["twist"], "prediction": raw.get("prediction"),
+              "announcement": raw.get("announcement", "")}
+    if result["kind"] == "immunity":
+        target = raw.get("target")
+        result["pair_number"] = next((i for i, pair in enumerate(public["pairs"]) if target in pair), None)
+    return result
 
-# host_choose_twist decides the twist AND a prediction in one AI call.
-# The engine asks for them separately, so we remember the prediction here
-# and hand it over when the engine asks next (saves an AI call).
-_round_memory = {}  # pairs -> {"immune": pair number or None, "prediction": pair number}
-
-
-def round_twist(transcript, pairs):
-    players = [person for pair in pairs for person in pair]
-    # No confessionals here, so Caesar can only pick immunity or none (the demo's twists)
-    game = {"players": players, "pairs": pairs, "transcript": transcript, "confessionals": {}}
-    result = host_choose_twist(game)
-    immune = None
-    if result["twist"] == "immunity":
-        immune = next((i for i, pair in enumerate(pairs) if result["target"] in pair), None)
-    _round_memory[pairs_key(pairs)] = {"immune": immune, "prediction": result["prediction"]}
-    return {"immune": immune, "announcement": result["announcement"]}
-
-
-def decode_round_twist(raw):
-    if isinstance(raw, dict) and type(raw.get("immune")) is int:
-        return {"kind": "immunity", "pair_number": raw["immune"]}
-    return {"kind": "none"}
-
-
-def host_prediction(transcript, pairs):
-    memory = _round_memory.pop(pairs_key(pairs), None)
-    if memory and memory["prediction"] is not None and memory["prediction"] != memory["immune"]:
-        return memory["prediction"]
-    immune = [memory["immune"]] if memory and memory["immune"] is not None else []
-    return host_predict(transcript, pairs, immune)
-
-
-def decode_host_prediction(raw):
-    if type(raw) is not int:
-        raise ValueError("The prediction should be a pair number.")
-    return raw
-
-
-# ---------- everything Bella's load_services(hooks=...) needs ----------
 
 def island_hooks():
+    """One stateless callback set, shared by terminal and web entry points."""
     return {
-        # the final + tie-breaks (our functions already match these slots)
-        "pair_pitch": agent_pair_pitch,
-        "jury_vote": agent_jury_vote,
-        "break_tie": host_break_tie,
-        # Island Hour
+        "pair_pitch": agents.agent_pair_pitch,
+        "jury_vote": agents.agent_jury_vote,
+        "break_tie": host.host_break_tie,
         "island_action": island_action,
         "decode_island_action": decode_island_action,
         "island_line": island_line,
@@ -236,10 +193,6 @@ def island_hooks():
         "decode_island_reflection": decode_island_reflection,
         "island_vote": island_vote,
         "decode_island_vote": decode_island_vote,
-        "human_island_action": human_island_action,
-        # Caesar
-        "round_twist": round_twist,
-        "decode_round_twist": decode_round_twist,
-        "host_prediction": host_prediction,
-        "decode_host_prediction": decode_host_prediction,
+        "human_island_action": human.human_island_action,
+        "round_decision": round_decision,
     }

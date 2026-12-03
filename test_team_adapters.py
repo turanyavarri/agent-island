@@ -23,7 +23,7 @@ dotenv.load_dotenv = lambda *args, **kwargs: None
 sys.modules["dotenv"] = dotenv
 os.environ["FAKE_AI"] = "1"
 os.environ["FAKE_SEED"] = "7"
-import game, agents, host, human, island, llm, team_adapters
+import game, agents, host, human, island, llm, adapters
 assert llm.FAKE_AI
 llm.get_client = forbidden
 '''
@@ -113,7 +113,8 @@ class TeamAdapterTests(unittest.TestCase):
         view = island.agent_view(state, actor)
         view["action_options"]["start_with"] = []
         view["action_options"]["move_to"] = []
-        hooks = team_adapters.team_services(agents, host, human, random.Random(3))
+        random.seed(3)
+        hooks = adapters.island_hooks()
         for _ in range(100):
             action = hooks["decode_island_action"](hooks["island_action"](actor, view))
             assert action["kind"] in ("stay", "speak"), action
@@ -158,11 +159,12 @@ class TeamAdapterTests(unittest.TestCase):
         human.RANKED_VOTES = True
         view["pairs"].append(("Paranoid", "Strategist"))
         view["immune_pairs"] = [1]
-        with patch.object(agents, "agent_vote", return_value=[2, 1]) as vote:
+        with patch.object(agents, "agent_vote", return_value=[3, 2]) as vote:
             assert services["island_vote"]("Charmer", view) == [3, 2]
-            assert view["pairs"][1] not in vote.call_args.args[2]
+            assert vote.call_args.args[2] == view["pairs"]
+            assert vote.call_args.kwargs["immune_pairs"] == [1]
         human.RANKED_VOTES = False
-        with patch.object(agents, "agent_vote", side_effect=[99, 2]) as vote:
+        with patch.object(agents, "agent_vote", side_effect=[1, 3]) as vote:
             assert services["island_vote"]("Charmer", view) == 3
             assert vote.call_count == 2
         ''')

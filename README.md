@@ -54,9 +54,18 @@ Call `step(state, services)` until the engine requests human input; pass that in
 on the next call. Render only the intended events/player view, never the whole
 state, which contains private notes, votes, dialogue and predictions.
 
-The current loader uses `team_adapters.py`. Julia's `adapters.py` also exists;
-consolidation is still pending. Do not layer an additional `island_hooks()` call
-onto this setup without reviewing which callbacks it overrides.
+Both entry points load Julia's consolidated `adapters.py` through
+`game.load_services()` once. `team_adapters.py` has been removed. Do not overlay
+a second adapter set in the interface. Host decisions are kept in each game
+state; adapters do not maintain a shared prediction cache.
+
+## Dependencies
+
+Install the declared dependencies in the project's virtual environment:
+
+```bash
+python -m pip install -r requirements.txt
+```
 
 ## Verification
 
@@ -68,3 +77,19 @@ The offline suite uses simulated model replies, including tests that exercise
 the actual published teammate functions and the official Quick/Standard launcher.
 It does not require an API key or call a real model. Live-model quality, rate
 limits, token usage and the web interface require separate playtesting.
+
+The suite contains 94 checks. The Streamlit forms check runs when `streamlit`
+and `pandas` are installed; otherwise it is explicitly skipped. With the full
+requirements installed, both Quick and Standard are exercised through the
+actual Streamlit forms to a winner and a saved record. No browser rendering
+or live-model dialogue quality is asserted by this headless forms test.
+
+Adapter ownership and behavior:
+- Julia's functions, personality weights, and original pair numbers are kept.
+- Voting passes immunity directly to `agent_vote`; invalid ballots retry once
+  before failing explicitly. The engine still performs final validation.
+- Reflection/voting use the actor's last 40 heard lines and only its own data.
+- A valid hidden batch uses one call. An incomplete batch is filled in order
+  with additional individual line calls, so this fallback can increase usage.
+- Quick uses the prediction-only host helper. Standard obtains immunity and
+  prediction together, validated and stored by the engine per game.

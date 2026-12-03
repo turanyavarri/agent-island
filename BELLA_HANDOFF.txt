@@ -1,121 +1,80 @@
-BELLA ENGINE HANDOFF -- CONFIRMED POLICY DEFAULTS
+BELLA / JULIA ADAPTER CONSOLIDATION
 
-Base: bella/island-demo-fixes commit 1a5358f.
-This revision applies the policies explicitly confirmed by Bella on behalf of
-the team: participants-only hearing and initiator-only conversation quotas.
-Scope: connect the team functions now published in agents.py, host.py and
-human.py. Their source files, personalities, and llm.py are unchanged.
-No real AI requests or keys were used to validate this update.
+Base: main af0cbe20ce228b3b3e9f824524524e11fcc374e4.
+Julia approved consolidating the overlapping connection code. Her adapters.py
+is now the single integration module for the terminal and the Streamlit app.
+This update is prepared locally and has not been pushed or merged.
 
-Implemented connections
-- game.load_services() connects pair pitches, jury votes and Caesar tie-breaks.
-- team_adapters.py translates choose_action's action/to/with fields into the
-  engine's kind/room/target fields. Julia's original action weights are kept;
-  final proposals are filtered against the engine's legal-action menu.
-  Joining existing conversations remains outside the final-week scope.
-- agent_say receives the current conversation, or short Fire Pit context.
-- agent_offscreen_convo returns named strings; the decoder identifies role
-  keys, then the engine checks exact line count and alternating speakers.
-  Hidden dialogue is generated once, heard line by line, never published early.
-- agent_reflect receives only its owner's heard lines, notes and opinions.
-- agent_vote receives only its owner's private data. A local ballot includes
-  only eligible targets and the voter's own pair, so the team helper cannot
-  offer an immune target. Local pair numbers are mapped back to engine pair
-  numbers; ranked order is preserved. Invalid single votes get
-  one adapter retry, then fail explicitly. An immune pair is never recorded
-  as a legal elimination vote. The human ballot receives eligible pairs too.
-- jury votes receive their owner's notes and relationship scores.
-- human_island_action is connected directly to Turanya's real menu.
-- host_choose_twist produces one combined twist/prediction decision per round;
-  a valid decision is reused rather than calling the host twice. Invalid
-  decisions retry once, then pause. Only immunity/none are supported, and
-  Quick never grants immunity. Confessional information is not supplied, so
-  the cut confessional-leak feature stays unavailable.
-- After validating immunity, the engine prints the official protected pair
-  and Caesar's public announcement. Missing text or obvious prediction/secret
-  disclosure gets a safe factual fallback. Only the public announcement field
-  is printed, never the raw decision or private prediction. The text guard is
-  conservative; it does not prove the meaning of arbitrary model prose.
+Changes
+- game.load_services() calls adapters.island_hooks() once.
+- app.start_game() uses game.startup_config() and game.load_services(); it no
+  longer overlays another callback set or maintains a separate player roster.
+- The confirmed rules remain participants-only hearing and initiator-only
+  conversation allowances. The sidebar no longer offers unapproved eavesdropping.
+- team_adapters.py is deleted; no runtime or test imports it.
+- Julia's choose_action continues using personality weights and the engine's
+  legal menu. The adapter also rejects unsupported or illegal proposals.
+- Votes now pass immune_pairs directly to Julia's updated agent_vote(). There
+  is no temporary ballot or pair-number remapping. Single/ranked format and
+  eligible targets are checked; invalid results retry once, then fail clearly.
+- Reflection and voting retain Julia's 40-line context limit and receive only
+  the actor's own notes, confessional and relationship scores.
+- Hidden dialogue retains Julia's valid-prefix/fill behavior. A complete batch
+  uses one call; an incomplete batch uses individual calls for the missing
+  lines. Exact speaker order/count are still checked by the engine. Future
+  lines remain private until spoken, and caller data is copied before passing
+  it to external functions. Hidden generation refuses human participants.
+- A single round_decision callback replaces the shared _round_memory cache.
+  Quick uses host_predict without asking for a twist. Standard obtains twist,
+  prediction and public announcement together. The engine validates the
+  result, stores the prediction in that game's state, and displays immunity.
+  No adapter-level prediction state can leak between games with the same roster.
+- requirements.txt had python-dotenv and streamlit accidentally concatenated;
+  they are now separate dependencies, and clean installation was verified.
 
-Testing
+Files
+Modified: adapters.py, game.py, app.py, requirements.txt,
+          test_team_adapters.py, README.md, BELLA_HANDOFF.txt.
+Added: test_unified_adapters.py, test_web_integration.py.
+Deleted: team_adapters.py.
+The test_team_adapters.py filename is retained for continuity; it now exercises
+adapters.py. It is not a second runtime implementation.
+No agents.py, host.py, human.py, llm.py, personality text or vote switch changed.
+
+Verification
     python -m unittest discover -v
-The existing rule tests explicitly use load_services(connect_team=False).
-They continue checking missing-interface behavior without changing production
-connections. Default load_services() now connects the real published functions.
-New test_team_adapters.py runs the real agents/host/human/llm modules in isolated
-processes with FAKE_AI enabled. It blocks construction of any real AI client
-and disables .env loading for those processes; no account secrets are needed.
-It tests classic and Quick completion in single/ranked modes, actual human
-menus, legal action filtering, hidden batches, reflection, immunity-aware
-ballots, jury private data, combined host decisions, and unresolved-policy pauses.
-The full suite has 82 passing offline tests. This is not a live-model playtest.
-New regressions force human elimination in round 1 and complete round 2 plus
-that human's jury vote. Actual human menus reject immune targets in both single
-and ranked mode. Quick and Standard also complete through the official launcher.
+94 tests pass in an isolated environment with requirements.txt installed.
+Without Streamlit/pandas, the UI test is explicitly skipped and the other 93
+checks still run. Tests use simulated responses, forbid real AI client creation
+and do not require API keys. The UI test uses actual Streamlit forms for Quick
+and Standard, completes each to a winner, and checks saved finished records.
+Other new checks cover exactly one adapter factory call, valid/invalid ballots,
+hidden-dialogue completion, context limits, simultaneous games with identical
+rosters, prediction-only Quick rounds, and shared web/terminal setup.
+This does not establish live-model quality, real token usage, rate-limit
+behavior, browser appearance or the completeness of the end-screen reveal.
 
-Official launcher and shared setup
-    python game.py --help
-The default mode is now Quick Island Hour. Standard selects eight players.
-The launcher and startup_config() default to private_visibility="participants"
-and quota_policy="starter". No policy flags are needed for normal startup.
+Start games
     FAKE_AI=1 python game.py
-runs Quick with simulated model replies. Add --mode standard for eight players.
-README.md documents the same confirmed defaults.
-    python game.py --mode classic
-retains Classic as an explicit fallback, with the connected jury final.
-Turanya can reuse startup_config(mode)
-with new_game(**options), load_services() and step(). No separate test launcher
-is required. Store one state per Streamlit session/game.
-The ranked-vote switch in human.py is unchanged. Both providers share it.
+    FAKE_AI=1 python game.py --mode standard
+    FAKE_AI=1 python -m streamlit run app.py
+For the project virtual environment, replace python with .venv/bin/python.
+Remove FAKE_AI=1 only for an intended real-model playtest using local credentials.
+Do not share keys or commit .env, games or token logs.
+Classic remains an explicit fallback: python game.py --mode classic.
 
-Island Hour API
+Streamlit integration
+    options = game.startup_config(mode)
     services = game.load_services()
-    state = game.new_game(island_mode="quick", private_visibility=..., quota_policy=...)
-    game.step(state, services, player_input)
-or pass the same options to game.run_game().
-Use new_game(**startup_config(mode)) to receive confirmed policy defaults.
-The low-level new_game()/run_game() arguments remain explicit for backward
-compatibility and missing-configuration tests; they do not supply launcher
-defaults by themselves. An explicitly unconfigured low-level call still pauses.
+    state = game.new_game(**options)
+Retain state per session/game, call step() until a human input request, then
+submit the player's answer. Render the allowed view/events, not full state.
+Do not call services.update(adapters.island_hooks()) after load_services().
 
-Confirmed rules
-- Only conversation participants hear private dialogue.
-- Only the initiator spends a conversation allowance.
-- These rules now default in the official launcher and shared startup setup.
-- Alternative policy fixtures in rule tests do not change the agreed defaults.
-
-Still waiting for team decisions
-Which witnessed social events should trigger additional opinion nudges, and
-when (if ever) individual elimination votes are revealed. No automatic nudge
-reads a hidden vote or assumes an unseen event occurred.
-
-Remaining limitations
-- Julia has enabled Justin/Paranoid and Taylor/Strategist on main. The new
-  full Standard tests use those published personalities with simulated replies.
-  The older pure-rule tests still use their original fixtures.
-- Model-generated dialogue quality, real token consumption, rate-limit
-  behavior and a complete live-AI game still need actual playtesting.
-- The published host helper itself has documented fallback choices when model
-  output is invalid; this update preserves that teammate behavior. Engine-level
-  validation does not add a new random prediction.
-- The combined hidden scene sees no participant's separate private memory or
-  opinions, preserving the existing conservative scene-context boundary.
-  A richer multi-character narrator context would need explicit agreement.
-- An eliminated human no longer causes later Island Hour room checks to fail.
-  Elimination does not grant access to remaining contestants' private conversations.
-- No Streamlit interface or end-screen renderer was built here. Full state and
-  save files contain secrets; never render them wholesale to an active player.
-- No group joining, Long mode, countdown timer, swapping, partner selection,
-  scoring, recaps, hidden-human mode, or confessional leak was added.
-- Commit 1a5358f is already published on bella/island-demo-fixes. This default-
-  policy follow-up is prepared locally and has not yet been uploaded.
-
-Review and ownership
-The crash and immune-menu fixes were already in ebb0044 but not in main.
-This revision includes full-flow regression coverage and the missing launcher
-and host-announcement handling. Bella handles the human immune ballot at the
-engine boundary; no duplicate edit to Turanya's human.py is needed.
-Julia's adapters.py remains unchanged. The current loader still selects the
-existing team_adapters.py until the team consolidates the two implementations.
-The two policy defaults follow Bella's explicit confirmation, rather than
-automatically accepting an adapter's suggested settings.
+Remaining work
+- Manual live-AI playtests and presentation rehearsal/backup recording.
+- Review the end-screen reveal and player/producer view separation with the UI
+  owner. This consolidation does not redesign the existing producer controls.
+- Define any additional witnessed opinion nudges and whether individual
+  elimination votes are ever revealed. Hidden information is not treated as
+  witnessed evidence. No extra gameplay features were introduced here.

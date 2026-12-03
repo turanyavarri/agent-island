@@ -1,0 +1,62 @@
+"""Headless Streamlit forms check; optional when UI dependencies are absent."""
+
+import importlib.util
+import unittest
+
+import test_team_adapters as contract_tests
+
+
+@unittest.skipUnless(importlib.util.find_spec("streamlit") and importlib.util.find_spec("pandas"),
+                     "Install requirements.txt to run the Streamlit integration check.")
+class WebIntegrationTests(unittest.TestCase):
+    def test_quick_and_standard_finish_through_the_actual_web_forms(self):
+        contract_tests.TeamAdapterTests.run_contract(self, '''
+        from pathlib import Path
+        from streamlit.testing.v1 import AppTest
+        root = Path(game.__file__).parent
+        for mode in ("quick", "standard"):
+            at = AppTest.from_file(str(root / "app.py"), default_timeout=20).run()
+            assert not at.exception, str(at.exception)
+            at.selectbox[0].set_value(mode)
+            next(b for b in at.button if b.label == "New game").click().run()
+            for turn in range(150):
+                assert not at.exception, str(at.exception)
+                state = at.session_state["state"]
+                assert not at.session_state["error"], at.session_state["error"]
+                assert not state["blocked_reason"], state["blocked_reason"]
+                if state["phase"] == "finished":
+                    break
+                kind = state["waiting_for"]
+                if kind == "name":
+                    at.text_input[0].set_value("Bella")
+                    label = "Join the island"
+                elif kind in ("intro", "speak", "confess", "pitch", "island_line"):
+                    at.text_area[0].set_value("I will support my partner and remember our promises.")
+                    label = {"intro": "Introduce myself", "speak": "Say it", "confess": "Confess",
+                             "pitch": "Make my pitch", "island_line": "Say it"}[kind]
+                elif kind == "island_action":
+                    choices = [b.label for b in at.button]
+                    if state["clock"] == 0 and "Go to the Beach" in choices:
+                        label = "Go to the Beach"
+                    else:
+                        label = next((x for x in choices if x.startswith("Pull ")), None)
+                        if label is None:
+                            label = next(x for x in choices if x in ("Stay put and listen", "Stay in this conversation"))
+                elif kind in ("vote", "jury_vote"):
+                    at.radio[0].set_value(game.eligible_pairs(state, "You")[0] if kind == "vote" else 0)
+                    label = "Cast my vote" if kind == "vote" else "Cast my jury vote"
+                else:
+                    raise AssertionError(f"Unhandled input: {kind}")
+                next(b for b in at.button if b.label == label).click().run()
+            else:
+                raise AssertionError("The interface did not finish within 150 submissions.")
+            assert at.session_state["saved"]
+            assert state["island_policies"] == {"private_visibility": "participants", "quota_policy": "starter"}
+            assert state["winner"]
+        records = [json.loads(p.read_text()) for p in Path("games").glob("*/*.json")]
+        assert len(records) == 2 and all(row["status"] == "finished" for row in records)
+        ''')
+
+
+if __name__ == "__main__":
+    unittest.main()

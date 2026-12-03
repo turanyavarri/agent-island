@@ -16,7 +16,6 @@ import traceback
 import pandas as pd
 import streamlit as st
 
-import adapters
 import game
 import human
 import island
@@ -41,22 +40,14 @@ PHASE_TITLES = {
     "final_result": "Final result",
 }
 
-PLAYERS = {
-    "quick": None,  # the engine's default 6
-    "standard": [HUMAN_NAME, "Charmer", "Villain", "Loyalist", "Observer",
-                 "Chaos Agent", "Paranoid", "Strategist"],
-}
-
-
 # ---------- game setup + engine loop ----------
 
-def start_game(mode, visibility, fake):
-    """One official setup: the same services and settings as play_island.py."""
+def start_game(mode, fake):
+    """Use the same confirmed configuration and adapter set as the terminal."""
     llm.FAKE_AI = fake
+    options = game.startup_config(mode)
     services = game.load_services()
-    services.update(adapters.island_hooks())
-    policies = dict(adapters.SUGGESTED_POLICIES, private_visibility=visibility)
-    state = game.new_game(PLAYERS[mode], island_mode=mode, pick_name=True, **policies)
+    state = game.new_game(**options)
     st.session_state.update(
         state=state, services=services, feed=[], last_phase=None,
         error=None, saved=False, mode=mode, moves=[],
@@ -408,14 +399,10 @@ def show_producer_view():
 with st.sidebar:
     st.title("Agent Island")
     mode = st.selectbox("Mode", ["quick", "standard"], format_func=str.title)
-    visibility = st.selectbox(
-        "Who hears private 1-on-1s?", ["participants", "room"],
-        format_func={"participants": "Only the two people talking",
-                     "room": "Everyone in the same room (eavesdropping)"}.get,
-    )
+    st.caption("Private conversations are heard only by the two participants.")
     fake = st.checkbox("Fake AI (no tokens)", value=llm.FAKE_AI)
     if st.button("New game", type="primary", width="stretch"):
-        start_game(mode, visibility, fake)
+        start_game(mode, fake)
         st.rerun()
     producer = st.toggle("Producer view", value=False)
     show_map = st.toggle("Island map", value=True)

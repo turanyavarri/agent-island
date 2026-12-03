@@ -96,11 +96,9 @@ def load_services(hooks=None, *, connect_team=True):
     }
 
     if connect_team:
-        import agents
-        import host
-        import human
-        from team_adapters import team_services
-        services.update(team_services(agents, host, human))
+        from adapters import island_hooks
+        services.update(island_hooks())
+        services["team_private_visibility"] = DEFAULT_PRIVATE_VISIBILITY
 
     if hooks is not None:
         unknown = set(hooks) - set(future_hooks())
