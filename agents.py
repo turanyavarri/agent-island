@@ -347,15 +347,27 @@ def depth_text(role):
     )
 
 
-if USE_DEPTH:
-    # The guidelines are the same for everyone, so they go into GAME_RULES once,
-    # instead of being copied into every personality. (Hidden scenes and pitches
-    # use SCENE_RULES, which has its own version, so they don't pay for it twice.)
-    GAME_RULES += DEPTH_GUIDELINES
-    PERSONALITIES = {
-        role: text + depth_text(role)
-        for role, text in PERSONALITIES.items()
-    }
+# The original versions, kept so the evaluation can switch depth off and on
+# in the same run (to measure "before" vs "after").
+BASE_GAME_RULES = GAME_RULES
+BASE_PERSONALITIES = dict(PERSONALITIES)
+
+
+def set_depth(on):
+    """Turn the character depth on or off for every function in this file."""
+    global GAME_RULES, PERSONALITIES
+    if on:
+        # The guidelines are the same for everyone, so they go into GAME_RULES once,
+        # instead of being copied into every personality. (Hidden scenes and pitches
+        # use SCENE_RULES, which has its own version, so they don't pay for it twice.)
+        GAME_RULES = BASE_GAME_RULES + DEPTH_GUIDELINES
+        PERSONALITIES = {role: text + depth_text(role) for role, text in BASE_PERSONALITIES.items()}
+    else:
+        GAME_RULES = BASE_GAME_RULES
+        PERSONALITIES = dict(BASE_PERSONALITIES)
+
+
+set_depth(USE_DEPTH)
 
 
 # ---------- casting bios (PUBLIC) ----------
@@ -383,6 +395,32 @@ def player_casting_bio(picks):
     else:
         described = ", ".join(picks[:-1]) + " and " + picks[-1]
     return "Describes themselves as " + described + "."
+
+
+# The casting bio Caesar reads for one contestant (the human's comes from their picks).
+def interview_bio(name, player_picks=None):
+    if name == "You":
+        return player_casting_bio(player_picks)
+    return CASTING_BIOS.get(name, "A mystery. Didn't say much on their casting tape.")
+
+
+# Interview: the contestant answers Caesar's question. This answer IS their intro.
+# Returns 1-2 sentences. Falls back to a normal intro if the AI gives nothing usable.
+def agent_interview_answer(name, question):
+    instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
+    prompt = (
+        "It's opening night. Pairs have not been formed yet, and you're meeting everyone for the first time. "
+        "Caesar, the host, is interviewing each contestant in front of the whole island. He asks you:\n"
+        f"\"{question}\"\n\n"
+        "Answer him in 1-2 sentences, in your own voice. This answer is how everyone meets you, "
+        "so show your personality through HOW you talk. Stay in character, and don't reveal your "
+        "strategy, your secret, or your personality type. "
+        "Reply with only what you say out loud, without your name in front."
+    )
+    reply = clean_line(name, ask_ai(instructions, prompt, max_tokens=LINE_TOKENS))
+    if not reply or reply == "...":
+        return agent_intro(name)
+    return reply
 
 
 # Contestant introduces themselves at the start. Returns 1-2 sentences.
