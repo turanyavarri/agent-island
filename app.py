@@ -18,6 +18,7 @@ import pandas as pd
 import streamlit as st
 
 import game
+import host
 import human
 import island
 import llm
@@ -173,6 +174,13 @@ def inject_css():
 .ai-whisper {{ display: flex; gap: 8px; align-items: center; font-size: .78rem; color: var(--ink); margin: 2px 0 8px; }}
 .ai-bubble {{ background: var(--paper); border: 2px solid var(--line); border-radius: 8px; padding: 2px 7px;
   font-family: 'Pixelify Sans', sans-serif; font-size: .8rem; line-height: 1; }}
+
+/* Caesar's How to Play cards */
+.ai-caesar {{ display: flex; gap: 14px; align-items: flex-start; }}
+.ai-caesar-tile {{ width: 56px; height: 56px; flex: 0 0 56px; font-size: 1.6rem; background: var(--rust);
+  box-shadow: 3px 3px 0 var(--line); }}
+.ai-speech {{ background: var(--paper); border: 2.5px solid var(--line); padding: 12px 14px; font-size: .95rem;
+  line-height: 1.55; color: var(--ink); min-height: 96px; box-shadow: 3px 3px 0 rgba(42,26,12,.35); }}
 
 /* feed + chat (column-reverse keeps the newest line in view) */
 .ai-scroll {{ display: flex; flex-direction: column-reverse; overflow-y: auto; }}
@@ -386,17 +394,49 @@ def show_header():
 
 # ---------- How to Play ----------
 
-def how_to_play_body():
-    if ui_text.HOW_TO_PLAY_IS_DRAFT:
-        st.caption("Draft: Caesar's final script is coming from Julia.")
-    for heading, text in ui_text.HOW_TO_PLAY:
-        st.markdown(f"<div class='ai-h' style='font-size:1.1rem;margin-top:8px'>{esc(heading)}</div>"
-                    f"<p style='font-size:.9rem;margin:0'>{esc(text)}</p>", unsafe_allow_html=True)
+# Julia's script lives in host.py (HOW_TO_PLAY): a list of (title, what Caesar says).
+# Shown one card at a time: before the first game, and from the Rules buttons.
+
+def how_to_play_card(key, on_finish, finish_label):
+    """One How to Play card with Back / Next. key keeps each place's page separate.
+    on_finish runs when the player presses the button on the last card."""
+    cards = host.HOW_TO_PLAY
+    page = min(st.session_state.get(key, 0), len(cards) - 1)
+    scope = "fragment" if key == "rules_page" else "app"  # inside the pop-up, only redraw the pop-up
+    title, words = cards[page]
+    dots = "".join(
+        f"<span style='display:inline-block;width:10px;height:10px;margin-right:5px;border:2px solid #2a1a0c;"
+        f"background:{'#a5512c' if i == page else ('#f1c26a' if i < page else '#fbf4e1')}'></span>"
+        for i in range(len(cards)))
+    st.markdown(
+        f"<div class='ai-kicker'>How to Play · {page + 1} of {len(cards)}</div>"
+        f"<div class='ai-caesar'><div class='ai-tile ai-caesar-tile'>C</div>"
+        f"<div><div class='ai-h' style='margin-bottom:4px'>{esc(title)}</div>"
+        f"<div class='ai-speech'>{esc(words)}</div>"
+        f"<div class='ai-note' style='margin-top:6px'>Caesar, your host</div></div></div>"
+        f"<div style='margin:12px 0 10px'>{dots}</div>", unsafe_allow_html=True)
+
+    back, nxt = st.columns(2)
+    if page > 0 and back.button("Back", key=f"{key}_back", width="stretch"):
+        st.session_state[key] = page - 1
+        st.rerun(scope=scope)
+    if page < len(cards) - 1:
+        if nxt.button("Next", key=f"{key}_next", type="primary", width="stretch"):
+            st.session_state[key] = page + 1
+            st.rerun(scope=scope)
+    elif nxt.button(finish_label, key=f"{key}_done", type="primary", width="stretch"):
+        st.session_state[key] = 0
+        on_finish()
 
 
 @st.dialog("How to Play", width="large")
 def rules_dialog():
-    how_to_play_body()
+    how_to_play_card("rules_page", on_finish=st.rerun, finish_label="Back to the game")
+
+
+def open_rules():
+    st.session_state.rules_page = 0
+    rules_dialog()
 
 
 # ---------- feed ----------
@@ -727,8 +767,8 @@ inject_css()
 
 with st.sidebar:
     st.markdown("<div class='ai-h'>Agent Island</div>", unsafe_allow_html=True)
-    if st.button("How to Play", width="stretch", key="rules_side"):
-        rules_dialog()
+    if st.button("Rules", width="stretch", key="rules_side"):
+        open_rules()
     mode = st.selectbox("Mode", ["quick", "standard"], format_func=str.title)
     fake = st.checkbox("Fake AI (no tokens)", value=llm.FAKE_AI)
     if st.button("New game", type="primary", width="stretch"):
@@ -740,15 +780,21 @@ with st.sidebar:
 
 show_header()
 
+def begin_from_welcome():
+    start_game(mode, fake)
+    st.rerun()
+
+
 if "state" not in st.session_state:
-    with st.container(key="panel_welcome"):
-        card_heading("Before you play", "How to Play")
-        how_to_play_body()
-        st.markdown("<div class='ai-tip' style='margin-top:12px'>Pick a mode in the sidebar, then start.</div>",
-                    unsafe_allow_html=True)
-        if st.button("Start a new game", type="primary"):
-            start_game(mode, fake)
-            st.rerun()
+    _, middle, _ = st.columns([1, 3, 1])
+    with middle:
+        with st.container(key="panel_welcome"):
+            how_to_play_card("welcome_page", on_finish=begin_from_welcome, finish_label="Let's play!")
+        st.write("")
+        if st.button("Skip the intro and start", key="skip_intro"):
+            begin_from_welcome()
+        st.markdown("<div class='ai-sub' style='margin-top:6px'>Pick Quick or Standard in the sidebar first. "
+                    "The Rules button brings these cards back anytime.</div>", unsafe_allow_html=True)
     st.stop()
 
 state = st.session_state.state
@@ -763,6 +809,9 @@ with main_column:
     else:
         show_feed()
 with side_column:
+    _, rules_spot = st.columns([3, 1])
+    if rules_spot.button("Rules", key="rules_game", width="stretch"):
+        open_rules()
     if in_island_hour and not st.session_state.error and not state["blocked_reason"]:
         show_island_side()
     else:
