@@ -1,7 +1,8 @@
-BELLA ENGINE HANDOFF -- DECEMBER 2
+BELLA ENGINE HANDOFF -- CONFIRMED POLICY DEFAULTS
 
-Base: main 6e71a39 plus Bella integration commit ebb0044.
-This revision addresses the team's elimination, immunity and startup feedback.
+Base: bella/island-demo-fixes commit 1a5358f.
+This revision applies the policies explicitly confirmed by Bella on behalf of
+the team: participants-only hearing and initiator-only conversation quotas.
 Scope: connect the team functions now published in agents.py, host.py and
 human.py. Their source files, personalities, and llm.py are unchanged.
 No real AI requests or keys were used to validate this update.
@@ -47,7 +48,7 @@ and disables .env loading for those processes; no account secrets are needed.
 It tests classic and Quick completion in single/ranked modes, actual human
 menus, legal action filtering, hidden batches, reflection, immunity-aware
 ballots, jury private data, combined host decisions, and unresolved-policy pauses.
-The full suite has 80 passing offline tests. This is not a live-model playtest.
+The full suite has 82 passing offline tests. This is not a live-model playtest.
 New regressions force human elimination in round 1 and complete round 2 plus
 that human's jury vote. Actual human menus reject immune targets in both single
 and ranked mode. Quick and Standard also complete through the official launcher.
@@ -55,12 +56,14 @@ and ranked mode. Quick and Standard also complete through the official launcher.
 Official launcher and shared setup
     python game.py --help
 The default mode is now Quick Island Hour. Standard selects eight players.
-The command requires explicit visibility and quota settings, because neither
-policy has been agreed. Without them it prints SETUP REQUIRED before AI setup.
-See README.md for options and an explicitly labelled fake-AI example.
+The launcher and startup_config() default to private_visibility="participants"
+and quota_policy="starter". No policy flags are needed for normal startup.
+    FAKE_AI=1 python game.py
+runs Quick with simulated model replies. Add --mode standard for eight players.
+README.md documents the same confirmed defaults.
     python game.py --mode classic
 retains Classic as an explicit fallback, with the connected jury final.
-Turanya can reuse startup_config(mode, private_visibility=..., quota_policy=...)
+Turanya can reuse startup_config(mode)
 with new_game(**options), load_services() and step(). No separate test launcher
 is required. Store one state per Streamlit session/game.
 The ranked-vote switch in human.py is unchanged. Both providers share it.
@@ -70,20 +73,21 @@ Island Hour API
     state = game.new_game(island_mode="quick", private_visibility=..., quota_policy=...)
     game.step(state, services, player_input)
 or pass the same options to game.run_game().
-No visibility or quota policy is selected automatically. Without both, the
-terminal runner pauses BEFORE any model call. Step-based clients pause before
-Island Hour actions. Settings in tests are test fixtures, not team agreements.
+Use new_game(**startup_config(mode)) to receive confirmed policy defaults.
+The low-level new_game()/run_game() arguments remain explicit for backward
+compatibility and missing-configuration tests; they do not supply launcher
+defaults by themselves. An explicitly unconfigured low-level call still pauses.
+
+Confirmed rules
+- Only conversation participants hear private dialogue.
+- Only the initiator spends a conversation allowance.
+- These rules now default in the official launcher and shared startup setup.
+- Alternative policy fixtures in rule tests do not change the agreed defaults.
 
 Still waiting for team decisions
-1. Private-room visibility: participants only, or everyone in the room?
-   The published dialogue prompts explicitly say participants only. If the
-   team chooses room-wide listening, those prompts must be aligned first;
-   the connected adapter currently blocks that alternative to avoid a mismatch.
-2. Invitation quotas: charge both participants, or only the initiator?
-   Both rule implementations exist; neither is the selected production default.
-3. Which witnessed social events should trigger additional opinion nudges,
-   and when (if ever) individual elimination votes are revealed. No automatic
-   nudge reads a hidden vote or assumes an unseen event occurred.
+Which witnessed social events should trigger additional opinion nudges, and
+when (if ever) individual elimination votes are revealed. No automatic nudge
+reads a hidden vote or assumes an unseen event occurred.
 
 Remaining limitations
 - Julia has enabled Justin/Paranoid and Taylor/Strategist on main. The new
@@ -103,7 +107,8 @@ Remaining limitations
   save files contain secrets; never render them wholesale to an active player.
 - No group joining, Long mode, countdown timer, swapping, partner selection,
   scoring, recaps, hidden-human mode, or confessional leak was added.
-- This update is prepared locally for review; it has not been pushed or merged.
+- Commit 1a5358f is already published on bella/island-demo-fixes. This default-
+  policy follow-up is prepared locally and has not yet been uploaded.
 
 Review and ownership
 The crash and immune-menu fixes were already in ebb0044 but not in main.
@@ -112,4 +117,5 @@ and host-announcement handling. Bella handles the human immune ballot at the
 engine boundary; no duplicate edit to Turanya's human.py is needed.
 Julia's adapters.py remains unchanged. The current loader still selects the
 existing team_adapters.py until the team consolidates the two implementations.
-No unresolved policy is activated by adopting an adapter's suggested settings.
+The two policy defaults follow Bella's explicit confirmation, rather than
+automatically accepting an adapter's suggested settings.

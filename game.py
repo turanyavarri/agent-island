@@ -2,7 +2,7 @@
 
 Run this file to start the terminal game.
 Importing it does not initialize an AI client or start a game.
-Published team functions are connected; unresolved policies remain explicit.
+Published team functions are connected; the launcher uses confirmed team policies.
 """
 
 import inspect
@@ -16,6 +16,8 @@ from pathlib import Path
 
 
 HUMAN_NAME = "You"
+DEFAULT_PRIVATE_VISIBILITY = "participants"
+DEFAULT_QUOTA_POLICY = "starter"
 
 DEFAULT_PLAYERS = [
     HUMAN_NAME,
@@ -1290,8 +1292,9 @@ def run_game(services=None, players=None, *, island_mode=None,
         save_progress(state, services)
 
 
-def startup_config(mode="quick", *, private_visibility=None, quota_policy=None):
-    """Shared terminal/Streamlit setup. Unconfirmed policies have no defaults.
+def startup_config(mode="quick", *, private_visibility=DEFAULT_PRIVATE_VISIBILITY,
+                   quota_policy=DEFAULT_QUOTA_POLICY):
+    """Shared terminal/Streamlit setup with the team's confirmed policy defaults.
 
     Streamlit: options = startup_config(...); state = new_game(**options).
     Terminal: run_game(**startup_config(...)). Both use load_services().
@@ -1311,8 +1314,8 @@ def startup_config(mode="quick", *, private_visibility=None, quota_policy=None):
         from island import MissingAgreement
         if private_visibility is None or quota_policy is None:
             raise MissingAgreement(
-                "Island Hour requires explicit --private-visibility and --quota-policy values. "
-                "Use the rules agreed by your team; no policy defaults have been selected."
+                "Island Hour requires visibility and quota settings. "
+                "Use startup_config() to load the confirmed participants/starter defaults."
             )
         if private_visibility == "room":
             raise MissingAgreement(
@@ -1327,8 +1330,10 @@ def main(argv=None):
     import argparse
     parser = argparse.ArgumentParser(description="Play Agent Island. Quick Island Hour is the default mode.")
     parser.add_argument("--mode", choices=("quick", "standard", "classic"), default="quick")
-    parser.add_argument("--private-visibility", choices=("participants", "room"))
-    parser.add_argument("--quota-policy", choices=("both", "starter"))
+    parser.add_argument("--private-visibility", choices=("participants", "room"),
+                        default=DEFAULT_PRIVATE_VISIBILITY)
+    parser.add_argument("--quota-policy", choices=("both", "starter"),
+                        default=DEFAULT_QUOTA_POLICY)
     args = parser.parse_args(argv)
     from island import MissingAgreement
     try:

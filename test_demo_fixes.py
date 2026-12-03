@@ -23,12 +23,24 @@ class DemoFixTests(unittest.TestCase):
         self.assertEqual(game.startup_config("standard", private_visibility="participants", quota_policy="both")["players"][-2:],
                          ["Paranoid", "Strategist"])
 
-    def test_default_launcher_requires_policies_before_loading_services(self):
-        with patch.object(game, "load_services", side_effect=AssertionError("No AI setup allowed")):
-            with contextlib.redirect_stdout(io.StringIO()) as output:
-                self.assertEqual(game.main([]), 2)
-        self.assertIn("SETUP REQUIRED", output.getvalue())
-        self.assertIn("--quota-policy", output.getvalue())
+    def test_default_launcher_uses_confirmed_team_policies(self):
+        with patch.object(game, "run_game", return_value={"phase": "finished"}) as run:
+            self.assertEqual(game.main([]), 0)
+        options = run.call_args.kwargs
+        self.assertEqual(options["island_mode"], "quick")
+        self.assertEqual(options["private_visibility"], "participants")
+        self.assertEqual(options["quota_policy"], "starter")
+        self.assertEqual(options, game.startup_config())
+
+    def test_shared_setup_standard_uses_the_same_confirmed_policies(self):
+        options = game.startup_config("standard")
+        self.assertEqual(len(options["players"]), 8)
+        self.assertEqual(options["private_visibility"], "participants")
+        self.assertEqual(options["quota_policy"], "starter")
+
+    def test_explicitly_unconfigured_setup_still_fails_clearly(self):
+        with self.assertRaisesRegex(ValueError, "startup_config"):
+            game.startup_config(private_visibility=None, quota_policy=None)
 
     def test_official_launcher_uses_island_hour_and_classic_is_explicit(self):
         with patch.object(game, "run_game", return_value={"phase": "finished"}) as run:
@@ -64,7 +76,7 @@ class DemoFixTests(unittest.TestCase):
             return "I will support my partner."
         for mode in ("quick", "standard"):
             with patch("builtins.input", side_effect=answer), contextlib.redirect_stdout(io.StringIO()):
-                code = game.main(["--mode", mode, "--private-visibility", "participants", "--quota-policy", "starter"])
+                code = game.main([] if mode == "quick" else ["--mode", "standard"])
             assert code == 0, mode
         records = [json.loads(p.read_text()) for p in Path("games").glob("*/*.json")]
         assert len(records) == 2
