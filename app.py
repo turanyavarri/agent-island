@@ -17,6 +17,7 @@ import traceback
 import pandas as pd
 import streamlit as st
 
+import agents
 import game
 import host
 import human
@@ -690,17 +691,39 @@ def text_turn(kind, kicker, title, button, dark=False):
 
 
 def name_turn():
+    """Name + the three casting picks, on one card (picks are optional)."""
     tip = ui_text.TIPS["name"]
     with st.container(key="panel_turn"):
         card_heading("Casting", "Who are you?", "name")
         with st.form("name", border=False):
             name = st.text_input(tip["label"], placeholder=tip["example"], max_chars=human.MAX_NAME_LENGTH)
+            st.markdown(f"<div class='ai-kicker' style='margin-top:10px'>{esc(ui_text.TIPS['casting']['label'])}</div>"
+                        f"{tip_line('casting')}", unsafe_allow_html=True)
+            answers = []
+            for number, (left, right, _, _) in enumerate(ui_text.CASTING_PICKS):
+                answers.append(st.radio(f"{left} or {right}?", [left, right], index=None,
+                                        horizontal=True, key=f"pick_{number}"))
             if st.form_submit_button("Join the island", type="primary", width="stretch"):
                 if human.is_valid_player_name(name):
+                    save_casting_picks(answers)
                     human.set_player_name(name)
                     submit(name.strip())
                 st.warning("Pick a different name: letters only, up to 15 characters, "
                            "and not another contestant's name.")
+
+
+def save_casting_picks(answers):
+    """Store the picks where the interview can read them:
+    state["player_picks"] = ["funny", "a planner", ...] and state["player_bio"] = Caesar's bio line."""
+    picks = []
+    for answer, (left, right, left_words, right_words) in zip(answers, ui_text.CASTING_PICKS):
+        if answer == left:
+            picks.append(left_words)
+        elif answer == right:
+            picks.append(right_words)
+    state = st.session_state.state
+    state["player_picks"] = picks
+    state["player_bio"] = agents.player_casting_bio(picks)
 
 
 def vote_turn():
