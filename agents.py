@@ -447,6 +447,11 @@ def role_for_name(text, candidates):
     for role in candidates:
         if SHOW_NAMES.get(role, role).lower() == text or role.lower() == text:
             return role
+    # Looser second try, for answers like "Hailey (Chaos Agent)" or "hailey:"
+    first_word = re.split(r"[^a-z']+", text)[0] if text else ""
+    for role in candidates:
+        if SHOW_NAMES.get(role, role).lower() == first_word:
+            return role
     return None
 
 
@@ -484,6 +489,8 @@ def agent_say(agent, convo, game):
         where
         + "\n\nThe conversation so far:\n" + so_far
         + "\n\nSay your next line: 1-2 sentences that react to what was just said. "
+        "If someone just talked to you, asked you something, or said your name, answer them directly. "
+        "Otherwise, respond to the last thing someone said instead of starting a new topic. "
         "You can name someone to put them on the spot. "
         "Reply with only what you say out loud, without your name in front."
     )
@@ -521,8 +528,10 @@ SCENE_RULES = (
     "You write dialogue for contestants on the reality show 'Agent Island', a fictional party game. "
     "Contestants are in pairs, and each round everyone votes out one pair until one pair wins. "
     "Bluffing and scheming are part of the game. Keep every contestant in character, and never "
-    "reveal anyone's personality type. Only refer to things that actually happened in the "
-    "conversations shown; gossip is fine if it's clearly a rumor or a guess. Never mention AI."
+    "reveal anyone's personality type. Nobody says their real strategy or secret out loud; "
+    "schemers hide their plans behind friendly talk, even in private. Only refer to things that "
+    "actually happened in the conversations shown. Rumors are fine only if the speaker makes clear "
+    "it's a rumor or a guess (\"I heard...\", \"I bet...\"), never as a fact. Never mention AI."
 )
 
 
@@ -588,6 +597,7 @@ def agent_reflect(name, heard, others, own_notes=None, my_opinions=None):
         + "\n\nBased only on what you actually heard, how did your opinion of each person change? "
         "Use a number from -2 to +2 (0 = no change). Then write one short private note to yourself "
         "(under 20 words) about what you want to remember. "
+        "Use exactly these names as the keys: " + ", ".join(SHOW_NAMES.get(o, o) for o in others) + ". "
         'Reply as JSON: {"opinions": {"<name>": <change>, ...}, "note": "<your note>"}'
     )
     question += notes_text(own_notes)
@@ -736,6 +746,17 @@ def choose_action(agent, game, rng=random):
     return rng.choices([a for _, a in options], [w for w, _ in options])[0]
 
 
+# True if one of the last 2 lines this agent heard mentions them by show name
+# (and wasn't said by them). Used to make agents answer when they're called out.
+def was_called_out(agent, game):
+    my_name = SHOW_NAMES.get(agent, agent).lower()
+    for line in game.get("transcript", [])[-2:]:
+        speaker, _, words = line.partition(":")
+        if speaker.strip().lower() != my_name and re.search(rf"\b{re.escape(my_name)}\b", words.lower()):
+            return True
+    return False
+
+
 # Same idea as choose_action, but only from the engine's legal options:
 #   {"stay": bool, "move_to": [rooms], "start_with": [role keys], "leave": bool, "speak": bool}
 def choose_from_options(agent, game, legal, weights, rng=random):
@@ -752,7 +773,10 @@ def choose_from_options(agent, game, legal, weights, rng=random):
         options.append((weights["leave"] * (1 + dislike), {"action": "leave", "convo": my_convo.get("id")}))
 
     if legal.get("speak"):
-        options.append((weights["say"], {"action": "say"}))
+        # Much more likely to speak up if someone at the Fire Pit just said your name,
+        # so people actually answer each other instead of talking past each other.
+        say_weight = weights["say"] * (5 if was_called_out(agent, game) else 1)
+        options.append((say_weight, {"action": "say"}))
 
     targets = legal.get("start_with") or []
     if targets:
