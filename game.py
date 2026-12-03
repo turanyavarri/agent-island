@@ -27,6 +27,8 @@ DEFAULT_PLAYERS = [
     "Observer",
     "Chaos Agent",
 ]
+QUICK_PLAYERS = [HUMAN_NAME, "Charmer", "Villain", "Loyalist", "Chaos Agent", "Paranoid"]
+STANDARD_PLAYERS = DEFAULT_PLAYERS + ["Paranoid", "Strategist"]
 
 NO_INPUT = object()
 
@@ -100,6 +102,12 @@ def load_services(hooks=None, *, connect_team=True):
         services.update(island_hooks())
         services["team_private_visibility"] = DEFAULT_PRIVATE_VISIBILITY
 
+    import llm
+    fake = getattr(llm, "FAKE_AI", None)
+    services["ai_mode"] = ("fake" if fake else "real") if type(fake) is bool else "unknown"
+    services["model"] = getattr(llm, "MODEL", None)
+    services["provider"] = getattr(llm, "AI_PROVIDER", None)
+
     if hooks is not None:
         unknown = set(hooks) - set(future_hooks())
         if unknown:
@@ -114,7 +122,7 @@ def load_services(hooks=None, *, connect_team=True):
 def new_game(players=None, *, island_mode=None, private_visibility=None,
              quota_policy=None, pick_name=False):
     players = list(
-        DEFAULT_PLAYERS if players is None else players
+        (QUICK_PLAYERS if island_mode == "quick" else DEFAULT_PLAYERS) if players is None else players
     )
 
     if len(players) < 4 or len(players) % 2:
@@ -173,6 +181,11 @@ def new_game(players=None, *, island_mode=None, private_visibility=None,
         "events": [],
         "immune_pairs": [],
         "_host_predictions": [],
+        "action_notices": [],
+        "dialogue_log": [],
+        "recording_version": 1,
+        "ai_mode": "unknown",
+        "provider": None,
     }
 
 
@@ -442,12 +455,15 @@ def checked_text(text):
 
 
 def public_line(state, speaker, text):
-    message = f"{speaker}: {checked_text(text)}"
+    text = checked_text(text)
+    message = f"{speaker}: {text}"
 
     state["transcript"].append(message)
     state["events"].append(message)
     for heard in state.get("_heard", {}).values():
         heard.append(message)
+    from island import record_dialogue
+    record_dialogue(state, speaker, text, "public", state.get("cast", state["players"]))
 
 
 def move_to(state, phase):
@@ -552,6 +568,10 @@ def step(state, services, player_input=NO_INPUT):
     """
     state["events"] = []
     state["blocked_reason"] = None
+    if state.get("ai_mode", "unknown") == "unknown":
+        state["ai_mode"] = services.get("ai_mode", "unknown")
+        state["model"] = services.get("model")
+        state["provider"] = services.get("provider")
 
     names = services["names"]
     phase = state["phase"]
@@ -1299,9 +1319,8 @@ def startup_config(mode="quick", *, private_visibility=DEFAULT_PRIVATE_VISIBILIT
     """
     if mode not in ("quick", "standard", "classic"):
         raise ValueError("Choose Quick, Standard, or Classic mode.")
-    players = DEFAULT_PLAYERS[:]
-    if mode == "standard":
-        players += ["Paranoid", "Strategist"]
+    players = {"quick": QUICK_PLAYERS, "standard": STANDARD_PLAYERS,
+               "classic": DEFAULT_PLAYERS}[mode][:]
     options = {
         "players": players, "island_mode": None if mode == "classic" else mode,
         "private_visibility": private_visibility, "quota_policy": quota_policy,

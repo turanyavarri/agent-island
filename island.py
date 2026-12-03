@@ -145,7 +145,9 @@ def nudge(state, observer, target, delta, reason):
     })
 
 
-def _close(state, convo):
+def _close(state, convo, reason="finished"):
+    if reason != "left":
+        _notice(state, reason, convo["people"], convo["room"])
     state["convos"].remove(convo)
     if convo["room"] != "Fire Pit":
         state["private_log"].append(conversation_view(convo))
@@ -162,7 +164,9 @@ def _leave(state, actor):
         if person != actor:
             nudge(state, person, actor, -1, "left_conversation")
     # The final-week version supports one-to-ones only.
-    _close(state, convo)
+    people = [actor] + [person for person in convo["people"] if person != actor]
+    _notice(state, "leave", people, convo["room"])
+    _close(state, convo, reason="left")
 
 
 def move(state, actor, destination):
@@ -176,6 +180,7 @@ def move(state, actor, destination):
     state["rooms"][origin].remove(actor)
     state["rooms"][destination].append(actor)
     state["moves_left"][actor] -= 1
+    _notice(state, "move", [actor], destination, origin=origin)
     for convo in state["convos"]:
         convo["visible_to_player"] = _visible(state, convo, HUMAN)
     _claim(state, actor)
@@ -221,6 +226,7 @@ def start(state, actor, target):
     for name in charged:
         state["convos_left"][name] -= 1
     nudge(state, target, actor, 1, "started_conversation_with_me")
+    _notice(state, "start", [actor, target], room)
     _claim(state, actor)
     return convo
 
@@ -245,6 +251,45 @@ def _display(actor, names):
     return names.get(actor, actor)
 
 
+def record_dialogue(state, speaker, text, scope, listeners, *, room=None, convo=None):
+    """Record spoken lines and their actual audience for offline evaluation."""
+    row = {"round": state.get("round", 0), "clock": state.get("clock"),
+           "speaker": speaker, "text": text, "scope": scope,
+           "listeners": list(listeners), "room": room}
+    if convo is not None:
+        row.update(convo_id=convo["id"], participants=convo["people"][:])
+    state.setdefault("dialogue_log", []).append(row)
+
+
+def _notice(state, kind, people, room, *, origin=None):
+    """Record observable activity, never conversation content or feelings."""
+    visible = set(people) | set(state["rooms"][room])
+    if origin is not None:
+        visible.update(state["rooms"][origin])
+    state.setdefault("action_notices", []).append({
+        "round": state["round"], "clock": state["clock"], "kind": kind,
+        "people": list(people), "room": room, "origin": origin,
+        "visible_to": [name for name in state["players"] if name in visible],
+    })
+
+
+def notice_text(notice, names):
+    people = [_display(name, names) for name in notice["people"]]
+    room = notice["room"]
+    kind = notice["kind"]
+    if kind == "move":
+        return f"{people[0]} walks from the {notice['origin']} to the {room}."
+    if kind == "start":
+        return f"{people[0]} pulls {people[1]} aside at the {room}."
+    if kind == "leave":
+        return f"{people[0]} leaves the conversation with {people[1]} at the {room}."
+    if kind == "finished":
+        return f"{people[0]} and {people[1]} finish their conversation at the {room}."
+    if kind == "time_up":
+        return f"Island Hour ends; {people[0]} and {people[1]}'s conversation at the {room} stops."
+    raise ValueError("Unknown action notice.")
+
+
 def room_line(state, actor, text, names):
     _action_allowed(state, actor)
     if room_of(state, actor) != "Fire Pit":
@@ -253,6 +298,7 @@ def room_line(state, actor, text, names):
     state["transcript"].append(message)
     for person in state["rooms"]["Fire Pit"]:
         state["_heard"][person].append(message)
+    record_dialogue(state, actor, _text(text), "room", state["rooms"]["Fire Pit"], room="Fire Pit")
     _claim(state, actor)
     return message
 
@@ -282,6 +328,8 @@ def conversation_line(state, convo, actor, text, names):
         state["transcript"].append(message)
     for person in listeners:
         state["_heard"][person].append(message)
+    record_dialogue(state, actor, _text(text), "room" if convo["room"] == "Fire Pit" else "private",
+                    listeners, room=convo["room"], convo=convo)
     if convo["lines_left"] == 0:
         _close(state, convo)
     return message
@@ -304,7 +352,7 @@ def advance_beat(state):
     state["_island"]["actions"] = []
     if state["clock"] == state["settings"]["beats"]:
         for convo in state["convos"][:]:
-            _close(state, convo)
+            _close(state, convo, reason="time_up")
 
 
 def apply_reflection(state, actor, result):

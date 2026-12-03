@@ -93,3 +93,58 @@ Adapter ownership and behavior:
   with additional individual line calls, so this fallback can increase usage.
 - Quick uses the prediction-only host helper. Standard obtains immunity and
   prediction together, validated and stored by the engine per game.
+
+## Tier 1 engine update (latest game rundown)
+
+Quick now uses you, Abel, Selena, Dylan, Hailey and Justin. Standard adds Zayn
+and Taylor. Classic retains its earlier roster as a fallback. The names are
+fictional show labels; no celebrity biography was added to prompts.
+
+Movement, pull-aside, departure and conversation-end notices now originate in
+the engine. The terminal feed and Streamlit history use the same records.
+Visibility follows the existing observation rule: participants and people in
+the relevant room can see the activity; movement can be seen from either the
+origin or destination. Nobody receives remote private dialogue through notices.
+These notices are not additional spoken lines and do not use model calls.
+
+### Code-only evaluation
+
+After playing and saving games:
+
+```bash
+python evaluate.py games --output games/code-evaluation.json
+```
+
+The report stays inside the ignored games folder. It contains counts and event
+references rather than dialogue text. Input errors are listed and return exit
+code 1; successfully evaluated files still appear in the report.
+
+- Votes: AI first choices are compared with the lowest sum of the two targets'
+  relationship scores in that round's snapshot. Own/immune pairs are excluded.
+  Forced choices and all-equal scores are separated from informative decisions;
+  tied minima have a matching uniform-choice baseline. Missing scores are not
+  replaced with zeros. Correlation is not proof of causal influence.
+- Predictions: Caesar's predicted pair is compared with that round's eliminated
+  pair. Duplicate predictions and rounds without an elimination are excluded.
+- Spoilers: role words in Caesar's lines are flagged for manual review, not
+  automatically classified as definite disclosures.
+- Privacy: new saves have a chronological dialogue/audience log. It checks private
+  audience routing and flags five-word phrases later repeated at the Fire Pit
+  by someone who had not heard them. This is a heuristic: common language can
+  create false positives, paraphrases can be missed, and no semantic proof is
+  claimed. Old saves without that log are marked unavailable for privacy checks.
+- The report separates real, fake and unknown model modes. Simulated games are
+  useful for testing the evaluator, not evidence of real agent quality.
+
+### Interview dependency
+
+Julia's casting-bio, interview-question and interview-answer functions are not
+yet published at the inspected base. This update does not invent their names
+or payloads and does not present ordinary introductions as completed interviews.
+To connect the opening, first agree on the public casting-bio representation,
+question mapping and answer signatures. Caesar's question-generation input must
+exclude secret personalities, scores, notes and confessionals. Turanya also needs
+the agreed question/answer state fields for display.
+
+This update does not implement Tier 2 pairing, popularity order, a two-line-per-
+beat scheduler, notebook or reveal metrics. Those remain separate work items.

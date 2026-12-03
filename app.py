@@ -50,7 +50,7 @@ def start_game(mode, fake):
     state = game.new_game(**options)
     st.session_state.update(
         state=state, services=services, feed=[], last_phase=None,
-        error=None, saved=False, mode=mode, moves=[],
+        error=None, saved=False, mode=mode, moves=[], notice_cursor=0,
     )
     run_until_input(NO_INPUT)
 
@@ -61,62 +61,21 @@ ROOM_ICONS = {"Fire Pit": "🔥", "Beach": "🏖️", "Kitchen": "🍳", "Hammoc
 PAIR_COLORS = ["#e4572e", "#17bebb", "#e0a800", "#76b041", "#7d5ba6", "#2e86ab"]
 
 
-def snapshot(state):
-    """Where everyone is right now (only during Island Hour)."""
-    if state.get("phase") != "island_hour" or not state.get("rooms"):
-        return None
-    return {
-        "round": state["round"],
-        "clock": state["clock"],
-        "where": {person: room for room, people in state["rooms"].items() for person in people},
-        "convos": {c["id"]: (c["room"], tuple(c["people"]), c["lines_left"]) for c in state["convos"]},
-        "nudges": len(state.get("_island", {}).get("opinion_events", [])),
-    }
-
-
 def name_of(person):
     return game.show(person, st.session_state.services["names"])
 
 
-def record_moves(before, state):
-    """Compare before/after one engine step and log what people did."""
-    after = snapshot(state)
-    if not before or not after or before["round"] != after["round"]:
-        return
-    time = human.island_clock({"clock": before["clock"], "settings": state["settings"]})
-    my_room = after["where"].get(HUMAN_NAME)
-    moves = st.session_state.moves
-
-    def log(text, rooms, people):
-        # visible = it involves you, or happened in the room you're standing in
-        seen = HUMAN_NAME in people or my_room in rooms
-        moves.append({"time": time, "text": text, "visible": seen, "round": state["round"]})
-
-    moved = set()
-    for person, room in after["where"].items():
-        old = before["where"].get(person)
-        if old and old != room:
-            moved.add(person)
-            log(f"{name_of(person)} walked from the {old} to the {room}", (old, room), (person,))
-
-    for convo_id, (room, people, _) in after["convos"].items():
-        if convo_id not in before["convos"]:
-            a, b = people
-            log(f"{name_of(a)} pulled {name_of(b)} aside at the {room}", (room,), people)
-
-    new_nudges = state.get("_island", {}).get("opinion_events", [])[before["nudges"]:]
-    leavers = {n["target"] for n in new_nudges if n["reason"] == "left_conversation"} | moved
-    for convo_id, (room, people, lines_left) in before["convos"].items():
-        if convo_id not in after["convos"]:
-            a, b = people
-            leaver = next((p for p in people if p in leavers), None)
-            if leaver is None and HUMAN_NAME in people and lines_left > 1:
-                leaver = b if a == HUMAN_NAME else a  # the engine doesn't record an AI leaving you
-            if leaver:
-                other = b if leaver == a else a
-                log(f"{name_of(leaver)} walked out on {name_of(other)}", (room,), people)
-            elif after["clock"] < state["settings"]["beats"]:
-                log(f"{name_of(a)} and {name_of(b)} finished their 1-on-1", (room,), people)
+def record_moves(state):
+    """Use the engine's notice records rather than guessing from snapshots."""
+    notices = state.get("action_notices", [])
+    cursor = st.session_state.get("notice_cursor", 0)
+    for notice in notices[cursor:]:
+        st.session_state.moves.append({
+            "time": human.island_clock({"clock": notice["clock"], "settings": state["settings"]}),
+            "text": island.notice_text(notice, st.session_state.services["names"]),
+            "visible": HUMAN_NAME in notice["visible_to"], "round": notice["round"],
+        })
+    st.session_state.notice_cursor = len(notices)
 
 
 def chip(person, pair_of):
@@ -196,9 +155,8 @@ def run_until_input(answer):
                     round_text = f" (round {state['round']})" if state.get("round") else ""
                     add_to_feed("phase", PHASE_TITLES[phase] + round_text)
 
-            before = snapshot(state)
             game.step(state, services, answer)
-            record_moves(before, state)
+            record_moves(state)
             answer = NO_INPUT
             for event in state["events"]:
                 add_to_feed("line", event)

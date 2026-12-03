@@ -20,6 +20,12 @@ class DemoFixTests(unittest.TestCase):
             self.assertEqual(len(state["players"]), count)
             self.assertEqual(state["island_mode"], mode)
             self.assertEqual(state["phase"], "name")
+            if mode == "quick":
+                self.assertIn("Paranoid", state["players"])
+                self.assertNotIn("Observer", state["players"])
+            else:
+                self.assertEqual(len(set(state["players"])), 8)
+                self.assertIn("Observer", state["players"])
         self.assertEqual(game.startup_config("standard", private_visibility="participants", quota_policy="both")["players"][-2:],
                          ["Paranoid", "Strategist"])
 

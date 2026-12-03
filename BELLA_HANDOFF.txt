@@ -1,80 +1,86 @@
-BELLA / JULIA ADAPTER CONSOLIDATION
+BELLA TIER 1 ENGINE UPDATE
 
-Base: main af0cbe20ce228b3b3e9f824524524e11fcc374e4.
-Julia approved consolidating the overlapping connection code. Her adapters.py
-is now the single integration module for the terminal and the Streamlit app.
-This update is prepared locally and has not been pushed or merged.
+Base: main 642d1cd (includes the adapter consolidation and provider switch).
+Scope: the latest ml_ai (3).pdf, Timeline and Responsibilities pages 22-26.
+This update is local for review, not pushed or merged. No real model calls or
+keys were used. A real Quick playthrough is still a team checkpoint.
 
-Changes
-- game.load_services() calls adapters.island_hooks() once.
-- app.start_game() uses game.startup_config() and game.load_services(); it no
-  longer overlays another callback set or maintains a separate player roster.
-- The confirmed rules remain participants-only hearing and initiator-only
-  conversation allowances. The sidebar no longer offers unapproved eavesdropping.
-- team_adapters.py is deleted; no runtime or test imports it.
-- Julia's choose_action continues using personality weights and the engine's
-  legal menu. The adapter also rejects unsupported or illegal proposals.
-- Votes now pass immune_pairs directly to Julia's updated agent_vote(). There
-  is no temporary ballot or pair-number remapping. Single/ranked format and
-  eligible targets are checked; invalid results retry once, then fail clearly.
-- Reflection and voting retain Julia's 40-line context limit and receive only
-  the actor's own notes, confessional and relationship scores.
-- Hidden dialogue retains Julia's valid-prefix/fill behavior. A complete batch
-  uses one call; an incomplete batch uses individual calls for the missing
-  lines. Exact speaker order/count are still checked by the engine. Future
-  lines remain private until spoken, and caller data is copied before passing
-  it to external functions. Hidden generation refuses human participants.
-- A single round_decision callback replaces the shared _round_memory cache.
-  Quick uses host_predict without asking for a twist. Standard obtains twist,
-  prediction and public announcement together. The engine validates the
-  result, stores the prediction in that game's state, and displays immunity.
-  No adapter-level prediction state can leak between games with the same roster.
-- requirements.txt had python-dotenv and streamlit accidentally concatenated;
-  they are now separate dependencies, and clean installation was verified.
+Completed independently
+1. Quick cast: You, Charmer/Abel, Villain/Selena, Loyalist/Dylan,
+   Chaos Agent/Hailey, Paranoid/Justin. Standard has all seven AI roles exactly
+   once, including Observer/Zayn and Strategist/Taylor. Classic keeps its old
+   fallback roster. No personality text or celebrity backstory changed.
+2. Unified notices for moves, pull-asides, departures, normal conversation
+   completion and end-of-hour cutoff. The terminal and web history consume
+   the engine's structured action_notices rather than inferring separate events.
+   Notices use show names, contain no private words or scores, and are delivered
+   once to involved contestants and relevant room observers. Movement is visible
+   from the origin and destination. This preserves the existing UI visibility
+   boundary; it does not create island-wide remote surveillance.
+3. evaluate.py: standard-library, code-only metrics over saved games. It covers
+   votes vs. same-round scores, prediction accuracy, host role-word candidates,
+   audience-routing checks, and heuristic private-phrase repetition candidates.
+   New dialogue_log records only spoken lines plus actual audiences, in order.
+   Cached future lines are never added to that log. Old records missing data
+   are reported as unavailable/skipped rather than silently treated as passes.
+4. Model mode (real/fake/unknown), provider and model name are recorded for evaluation.
+   Reports include separate mode groups. No API credentials are stored.
+
+Evaluation definitions and limits
+- Pair preference is the sum of the voter's two target scores from that round's
+  opinion_history snapshot. Only legal targets count. Missing scores skip the
+  ballot. Ranked votes use the first choice after validating completeness.
+- The overall least-liked hit rate is reported, but forced choices and rounds
+  with equal target scores are excluded from the informative hit rate. Uniform
+  chance accounts for tied minimum scores. This measures association, not cause.
+- Prediction accuracy matches round ids and that round's original pair numbering.
+  Duplicate predictions and pending eliminations are not double-counted.
+- Role-word matches require review; ordinary speech may use the same words.
+- Privacy audience checks compare participants with actual listeners. A separate
+  five-word repetition test can only flag suspicious cases, not prove leaks.
+  Previously public phrases and legitimate listeners are accounted for. Reports
+  omit dialogue text and include event references for local review instead.
+- Julia's AI-judge role identification, in-character and invented-event checks
+  are not implemented in this code-only script.
+
+How to use
+    python -m unittest discover -v
+    FAKE_AI=1 python game.py
+    FAKE_AI=1 python -m streamlit run app.py
+    python evaluate.py games --output games/code-evaluation.json
+Use .venv/bin/python for the project's virtual environment. Install the existing
+requirements.txt before the optional Streamlit integration check.
+The report is saved under the ignored games folder and must not be confused
+with a playable saved game. The evaluator excludes its selected output path.
+
+Testing
+116 checks cover the original full flows plus roster integrity, observed/hidden
+notices, exactly-once delivery, actual dialogue audiences, no cached future-line
+audit entries, known-answer evaluation rates/ties/baselines, missing old data,
+malformed ballots, duplicate predictions, lexical limits, report CLI behavior,
+and evaluation of an actual saved fake-AI game. The Streamlit forms check plays
+Quick and Standard to a winner with the updated roster and notice history.
+
+Blocked: interview integration
+The inspected host.py/agents.py do not publish the new casting-bio and interview
+functions. No external function names or return formats were guessed, and
+ordinary intros remain the working fallback. Before connecting, Julia needs to
+publish/confirm the public bio fields, all-contestant question return format,
+AI answer signature, and retry/fallback behavior. Turanya needs those shared
+state fields for the casting-picks and question display. Caesar must receive
+only public bios/context, never the secret personality dictionary.
+
+Not in this Tier 1 change
+Caesar-selected pairing, popularity-based order, banning Fire Pit one-to-ones,
+two lines per beat, notebook/reveal extras and feelings in hidden conversations
+are not silently activated. Some are Tier 2 or Maybe in the new plan. The current
+one-line-per-beat rule can still cut off late conversations; notices describe
+that existing outcome rather than claiming a scheduler change.
 
 Files
-Modified: adapters.py, game.py, app.py, requirements.txt,
-          test_team_adapters.py, README.md, BELLA_HANDOFF.txt.
-Added: test_unified_adapters.py, test_web_integration.py.
-Deleted: team_adapters.py.
-The test_team_adapters.py filename is retained for continuity; it now exercises
-adapters.py. It is not a second runtime implementation.
-No agents.py, host.py, human.py, llm.py, personality text or vote switch changed.
-
-Verification
-    python -m unittest discover -v
-94 tests pass in an isolated environment with requirements.txt installed.
-Without Streamlit/pandas, the UI test is explicitly skipped and the other 93
-checks still run. Tests use simulated responses, forbid real AI client creation
-and do not require API keys. The UI test uses actual Streamlit forms for Quick
-and Standard, completes each to a winner, and checks saved finished records.
-Other new checks cover exactly one adapter factory call, valid/invalid ballots,
-hidden-dialogue completion, context limits, simultaneous games with identical
-rosters, prediction-only Quick rounds, and shared web/terminal setup.
-This does not establish live-model quality, real token usage, rate-limit
-behavior, browser appearance or the completeness of the end-screen reveal.
-
-Start games
-    FAKE_AI=1 python game.py
-    FAKE_AI=1 python game.py --mode standard
-    FAKE_AI=1 python -m streamlit run app.py
-For the project virtual environment, replace python with .venv/bin/python.
-Remove FAKE_AI=1 only for an intended real-model playtest using local credentials.
-Do not share keys or commit .env, games or token logs.
-Classic remains an explicit fallback: python game.py --mode classic.
-
-Streamlit integration
-    options = game.startup_config(mode)
-    services = game.load_services()
-    state = game.new_game(**options)
-Retain state per session/game, call step() until a human input request, then
-submit the player's answer. Render the allowed view/events, not full state.
-Do not call services.update(adapters.island_hooks()) after load_services().
-
-Remaining work
-- Manual live-AI playtests and presentation rehearsal/backup recording.
-- Review the end-screen reveal and player/producer view separation with the UI
-  owner. This consolidation does not redesign the existing producer controls.
-- Define any additional witnessed opinion nudges and whether individual
-  elimination votes are ever revealed. Hidden information is not treated as
-  witnessed evidence. No extra gameplay features were introduced here.
+Modified: game.py, island.py, island_engine.py, app.py, test_demo_fixes.py,
+          README.md, BELLA_HANDOFF.txt.
+Added: evaluate.py, test_evaluate.py, test_tier_one.py.
+No AI character, host, player-input, model-connection or save helper source was
+edited. Shared new state keys: action_notices, dialogue_log, recording_version,
+ai_mode, provider and model. None of the raw audit data is added to player/agent views.

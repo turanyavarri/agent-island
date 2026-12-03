@@ -55,7 +55,27 @@ def _batch(state, services, convo, actor):
     return True
 
 
+def flush_notices(state, names):
+    """Deliver each notice once, only to observers allowed to see the activity."""
+    rows = state.get("action_notices", [])
+    cursor = state.get("_notice_cursor", 0)
+    for row in rows[cursor:]:
+        message = "Island: " + island.notice_text(row, names)
+        for person in row["visible_to"]:
+            if person in state.get("_heard", {}):
+                state["_heard"][person].append(message)
+        if island.HUMAN in row["visible_to"]:
+            state["events"].append(message)
+    state["_notice_cursor"] = len(rows)
+
+
 def advance(state, services, player_input, provided):
+    result = _advance(state, services, player_input, provided)
+    flush_notices(state, services["names"])
+    return result
+
+
+def _advance(state, services, player_input, provided):
     policies = state["_island"]
     if policies["private_visibility"] is None or policies["quota_policy"] is None:
         return _blocked(state, "Agree private-room visibility and invitation quotas before enabling Island Hour.")
@@ -65,6 +85,7 @@ def advance(state, services, player_input, provided):
 
     old_clock = state["clock"]
     request = island.next_request(state)
+    flush_notices(state, services["names"])
     if state["clock"] != old_clock:
         state["events"].append("Island time: " + island.clock_text(state))
     kind = request["kind"]
