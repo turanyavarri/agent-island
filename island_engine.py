@@ -1,7 +1,7 @@
 """Bridge Island Hour requests to explicitly configured team adapters.
 
-No real AI adapter is supplied here. Decoder slots prevent guessing the
-unpublished AI response formats. All adapter views exclude other secrets.
+Published team adapters are configured by game.load_services(). Optional
+overrides keep the engine testable. All adapter views exclude other secrets.
 """
 
 import io
@@ -26,7 +26,7 @@ def _call(callback, *arguments):
 
 
 def _show_line(state, message, room):
-    if island.room_of(state, island.HUMAN) == room:
+    if island.HUMAN in state["players"] and island.room_of(state, island.HUMAN) == room:
         state["events"].append(message)
 
 
@@ -59,6 +59,9 @@ def advance(state, services, player_input, provided):
     policies = state["_island"]
     if policies["private_visibility"] is None or policies["quota_policy"] is None:
         return _blocked(state, "Agree private-room visibility and invitation quotas before enabling Island Hour.")
+    supported = services.get("team_private_visibility")
+    if supported is not None and policies["private_visibility"] != supported:
+        return _blocked(state, "Align team dialogue prompts before enabling room-wide private visibility.")
 
     old_clock = state["clock"]
     request = island.next_request(state)
