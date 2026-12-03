@@ -32,19 +32,21 @@ class WebIntegrationTests(unittest.TestCase):
                     label = "Join the island"
                 elif kind in ("intro", "speak", "confess", "pitch", "island_line"):
                     at.text_area[0].set_value("I will support my partner and remember our promises.")
-                    label = {"intro": "Introduce myself", "speak": "Say it", "confess": "Confess",
-                             "pitch": "Make my pitch", "island_line": "Say it"}[kind]
+                    label = {"intro": "Introduce myself", "speak": "Say it", "confess": "Save confession",
+                             "pitch": "Make my pitch", "island_line": "Send"}[kind]
                 elif kind == "island_action":
-                    choices = [b.label for b in at.button]
-                    if state["clock"] == 0 and "Go to the Beach" in choices:
-                        label = "Go to the Beach"
-                    else:
-                        label = next((x for x in choices if x.startswith("Pull ")), None)
-                        if label is None:
-                            label = next(x for x in choices if x in ("Stay put and listen", "Stay in this conversation"))
+                    # buttons live in the room cards: "Walk here" (key walk_<room>), "Talk to X", stay/leave
+                    buttons = list(at.button)
+                    walk = next((b for b in buttons if b.key == "walk_beach"), None)
+                    talk = next((b for b in buttons if b.label.startswith("Talk to ")), None)
+                    stay = next((b for b in buttons if b.label in ("Stay put and listen", "Stay in the conversation")), None)
+                    pick = walk if (state["clock"] == 0 and walk) else (talk or stay)
+                    assert pick is not None, [b.label for b in buttons]
+                    pick.click().run()
+                    continue
                 elif kind in ("vote", "jury_vote"):
                     at.radio[0].set_value(game.eligible_pairs(state, "You")[0] if kind == "vote" else 0)
-                    label = "Cast my vote" if kind == "vote" else "Cast my jury vote"
+                    label = "Cast vote" if kind == "vote" else "Cast jury vote"
                 else:
                     raise AssertionError(f"Unhandled input: {kind}")
                 next(b for b in at.button if b.label == label).click().run()

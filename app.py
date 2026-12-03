@@ -1,16 +1,17 @@
-"""app.py - play Agent Island in the browser.
+"""app.py - play Agent Island in the browser, in a cozy pixel-art style.
 
-Run it:   streamlit run app.py
+Run it:   python -m streamlit run app.py
 Fake AI:  tick "Fake AI" in the sidebar (no tokens), or set FAKE_AI=1 in .env.
 
 The page drives Bella's engine the same way the terminal does: call
 game.step() until the engine says what it's waiting for (state["waiting_for"]),
 show the matching input, then send the player's answer back into step().
 
-Player view = only what you could hear. Producer view (sidebar) shows the
-hidden stuff: where everyone is, every 1-on-1, and the relationship scores.
+Words the player reads (tips, phase lines, How to Play) live in ui_text.py.
+Base colors live in .streamlit/config.toml; the pixel look is CSS below.
 """
 
+import html
 import traceback
 
 import pandas as pd
@@ -20,9 +21,10 @@ import game
 import human
 import island
 import llm
+import ui_text
 from game import HUMAN_NAME, NO_INPUT
 
-st.set_page_config(page_title="Agent Island", layout="wide")
+st.set_page_config(page_title="Agent Island", page_icon="🏝️", layout="wide")
 
 MAX_STEPS_PER_CLICK = 3000  # safety net so a bug can't spin forever
 
@@ -40,6 +42,156 @@ PHASE_TITLES = {
     "final_result": "Final result",
 }
 
+# The progress tabs across the top, and which engine phases light each one up
+PHASE_TABS = [
+    ("Intros", {"name", "opening", "intro"}),
+    ("Pairs", {"pairing", "round_twist"}),
+    ("Island Hour", {"island_hour", "talk"}),
+    ("Confessional", {"confessionals"}),
+    ("Vote", {"vote"}),
+    ("Elimination", {"elimination"}),
+    ("Final", {"final_pitches", "jury_vote", "final_result", "finished"}),
+]
+
+ROOM_STYLE = {  # room -> (css key, background)
+    "Fire Pit": ("firepit", "#f6cfa6"),
+    "Beach": ("beach", "#f3e0a8"),
+    "Kitchen": ("kitchen", "#ead3b4"),
+    "Hammocks": ("hammocks", "#d8e6c3"),
+}
+AVATAR_COLORS = ["#8e4686", "#9c4244", "#25825b", "#495e8d", "#af451b", "#756021", "#3d7d7a", "#6b4f9e"]
+YOU_COLOR = "#447baa"
+
+
+# ---------- the pixel look ----------
+
+def inject_css():
+    rooms_css = "\n".join(
+        f'.st-key-room_{key}, .st-key-room_{key}_mine {{ background: {color}; }}'
+        for key, color in ROOM_STYLE.values()
+    )
+    st.markdown(f"""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Silkscreen:wght@400;700&family=Space+Mono:wght@400;700&display=swap');
+
+:root {{
+  --teal: #25463f; --teal-deep: #142a25; --cream: #f8ebcb; --paper: #fbf4e1;
+  --ink: #392511; --line: #2a1a0c; --rust: #a5512c; --rust-dark: #7e3a1d;
+  --gold: #f1c26a; --cocoa: #3b2414;
+}}
+
+.stApp {{ background: var(--teal); }}
+[data-testid="stHeader"] {{ background: transparent; }}
+.block-container {{ padding-top: 2.2rem; max-width: 1280px; }}
+
+.stApp p, .stApp li, .stApp label, .stApp input, .stApp textarea,
+.stApp [data-testid="stMarkdownContainer"] {{ font-family: 'Space Mono', monospace; }}
+.stApp h1, .stApp h2, .stApp h3, .stApp h4, .pix {{
+  font-family: 'Pixelify Sans', sans-serif !important; color: var(--ink); letter-spacing: .3px;
+}}
+
+/* cream panels with a hard pixel shadow */
+[class*="st-key-panel"] {{
+  background: var(--cream); border: 3px solid var(--line); border-radius: 0;
+  box-shadow: 6px 6px 0 var(--teal-deep); padding: 14px 16px 16px;
+}}
+[class*="st-key-dark"] {{
+  background: var(--cocoa); border: 3px solid var(--line); border-radius: 0;
+  box-shadow: 6px 6px 0 var(--teal-deep); padding: 14px 16px;
+}}
+[class*="st-key-dark"] p, [class*="st-key-dark"] li, [class*="st-key-dark"] label {{ color: #f3e3c3; }}
+[class*="st-key-dark"] textarea {{ background: #2a170c !important; color: #f3e3c3 !important; border-color: var(--gold) !important; }}
+
+/* rooms */
+[class*="st-key-room_"] {{ border: 2px solid var(--line); border-radius: 0; padding: 10px 12px 12px; min-height: 170px; }}
+[class*="st-key-room_"][class*="_mine"] {{ border: 3px solid var(--rust); box-shadow: 0 0 0 2px #f1c26a inset; }}
+{rooms_css}
+
+/* buttons */
+[data-testid="stMain"] button[data-testid^="stBaseButton"], [data-testid="stSidebar"] button[data-testid^="stBaseButton"], [role="dialog"] button[data-testid^="stBaseButton"] {{
+  font-family: 'Pixelify Sans', sans-serif; font-size: 1rem; border-radius: 0;
+  border: 2.5px solid var(--line); box-shadow: 3px 3px 0 var(--line);
+  transition: transform .05s, box-shadow .05s;
+}}
+[data-testid="stMain"] button[data-testid^="stBaseButton"]:hover, [data-testid="stSidebar"] button[data-testid^="stBaseButton"]:hover, [role="dialog"] button[data-testid^="stBaseButton"]:hover {{ transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--line); }}
+[data-testid="stMain"] button[data-testid^="stBaseButton"]:active, [data-testid="stSidebar"] button[data-testid^="stBaseButton"]:active, [role="dialog"] button[data-testid^="stBaseButton"]:active {{ transform: translate(3px, 3px); box-shadow: none; }}
+[data-testid="stMain"] button[data-testid="stBaseButton-primary"], [data-testid="stSidebar"] button[data-testid="stBaseButton-primary"],
+[data-testid="stMain"] button[data-testid="stBaseButton-primaryFormSubmit"] {{ background: var(--rust); color: #fbf1dc; }}
+[data-testid="stMain"] button[data-testid="stBaseButton-secondary"], [data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"],
+[data-testid="stMain"] button[data-testid="stBaseButton-secondaryFormSubmit"], [role="dialog"] button[data-testid="stBaseButton-secondary"] {{ background: var(--paper); color: var(--ink); }}
+[class*="st-key-room_"] button[data-testid^="stBaseButton"] {{ font-size: .9rem; min-height: 2.1rem; padding: 2px 10px; }}
+[data-testid="stMain"] [class*="st-key-dark"] button[data-testid^="stBaseButton"] {{ background: var(--gold); color: var(--ink); }}
+[class*="st-key-dark"] button p {{ color: var(--ink) !important; }}
+[class*="st-key-dark"] textarea::placeholder {{ color: #a48a66 !important; opacity: 1; }}
+[class*="st-key-room_"] button[data-testid^="stBaseButton"] p {{ white-space: normal; overflow: visible; text-overflow: clip;
+  font-size: .82rem; line-height: 1.15; }}
+
+/* text boxes */
+.stApp textarea, .stApp input {{ border-radius: 0 !important; }}
+.stApp [data-baseweb="textarea"], .stApp [data-baseweb="input"] {{
+  border: 2px solid var(--line) !important; border-radius: 0 !important; background: var(--paper);
+}}
+.stApp [data-testid="stForm"] {{ border: none; padding: 0; }}
+
+/* sidebar */
+[data-testid="stSidebar"] {{ background: var(--cream); border-right: 3px solid var(--line); }}
+
+/* header */
+.ai-head {{ display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-bottom: 6px; }}
+.ai-title {{ font-family: 'Silkscreen', monospace; font-weight: 700; font-size: 2.3rem; color: #f6e8c6;
+  text-shadow: 3px 3px 0 var(--teal-deep); line-height: 1; }}
+.ai-sub {{ font-family: 'Space Mono', monospace; color: #e8dcbc; font-size: .9rem; }}
+.ai-tabs {{ display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }}
+.ai-tab {{ font-family: 'Pixelify Sans', sans-serif; font-size: .85rem; padding: 4px 10px; border: 2px solid #f6e8c6; }}
+.ai-tab.done {{ background: #f6e8c6; color: var(--ink); }}
+.ai-tab.now {{ background: var(--rust); color: #fbf1dc; border-color: var(--line); box-shadow: 2px 2px 0 var(--line); }}
+.ai-tab.next {{ color: #cfd9cf; border-style: dashed; border-color: #8fa89c; }}
+.ai-now {{ background: var(--gold); color: var(--ink); border: 3px solid var(--line); box-shadow: 4px 4px 0 var(--teal-deep);
+  padding: 8px 14px; margin: 10px 0 18px; font-family: 'Space Mono', monospace; font-size: .92rem; }}
+.ai-now b {{ font-family: 'Pixelify Sans', sans-serif; font-size: 1rem; margin-right: 6px; }}
+
+/* small bits */
+.ai-kicker {{ font-family: 'Pixelify Sans', sans-serif; font-size: .78rem; letter-spacing: 1.5px;
+  text-transform: uppercase; color: #8a6a43; margin-bottom: 2px; }}
+[class*="st-key-dark"] .ai-kicker {{ color: var(--gold); }}
+.ai-h {{ font-family: 'Pixelify Sans', sans-serif; font-weight: 700; font-size: 1.35rem; color: var(--ink); margin: 0 0 6px; }}
+[class*="st-key-dark"] .ai-h {{ color: var(--gold); }}
+.ai-tip {{ font-size: .82rem; color: #6f5435; margin: 4px 0 6px; }}
+[class*="st-key-dark"] .ai-tip {{ color: #d9c39b; }}
+.ai-room-head {{ display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 8px; }}
+.ai-room-name {{ font-family: 'Pixelify Sans', sans-serif; font-weight: 700; font-size: 1.1rem; color: var(--ink); }}
+.ai-here {{ font-family: 'Pixelify Sans', sans-serif; font-size: .7rem; background: var(--rust); color: #fbf1dc;
+  padding: 2px 6px; border: 2px solid var(--line); }}
+.ai-people {{ display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; min-height: 52px; }}
+.ai-av {{ text-align: center; width: 52px; }}
+.ai-tile {{ width: 34px; height: 34px; margin: 0 auto; border: 2px solid var(--line); color: #fbf1dc;
+  display: flex; align-items: center; justify-content: center; font-family: 'Pixelify Sans', sans-serif;
+  font-size: 1.05rem; box-shadow: 2px 2px 0 rgba(42,26,12,.45); }}
+.ai-tile.me {{ outline: 2px solid var(--gold); outline-offset: 1px; }}
+.ai-nm {{ font-size: .7rem; margin-top: 3px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+.ai-empty {{ font-size: .82rem; color: #7d6446; }}
+.ai-whisper {{ display: flex; gap: 8px; align-items: center; font-size: .78rem; color: var(--ink); margin: 2px 0 8px; }}
+.ai-bubble {{ background: var(--paper); border: 2px solid var(--line); border-radius: 8px; padding: 2px 7px;
+  font-family: 'Pixelify Sans', sans-serif; font-size: .8rem; line-height: 1; }}
+
+/* feed + chat (column-reverse keeps the newest line in view) */
+.ai-scroll {{ display: flex; flex-direction: column-reverse; overflow-y: auto; }}
+.ai-feed-line {{ font-size: .86rem; margin: 0 0 6px; color: var(--ink); line-height: 1.45; }}
+.ai-feed-line b {{ font-family: 'Pixelify Sans', sans-serif; font-size: .95rem; }}
+.ai-feed-line.host b {{ color: var(--rust); }}
+.ai-feed-phase {{ font-family: 'Pixelify Sans', sans-serif; font-size: .8rem; letter-spacing: 1.5px; text-transform: uppercase;
+  color: #fbf1dc; background: var(--teal); display: inline-block; padding: 2px 8px; margin: 8px 0 8px; }}
+.ai-chat {{ background: var(--paper); border: 2px solid #d9bf8f; padding: 10px; min-height: 160px; max-height: 300px; }}
+.ai-msg {{ max-width: 82%; border: 2px solid var(--line); padding: 6px 9px; margin: 0 0 8px; font-size: .85rem;
+  background: #fffaf0; color: var(--ink); }}
+.ai-msg.mine {{ margin-left: auto; background: var(--gold); }}
+.ai-chat-head {{ display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }}
+.ai-whispers li {{ font-size: .82rem; margin-bottom: 6px; }}
+.ai-note {{ font-size: .75rem; opacity: .75; }}
+</style>
+""", unsafe_allow_html=True)
+
+
 # ---------- game setup + engine loop ----------
 
 def start_game(mode, fake):
@@ -53,130 +205,6 @@ def start_game(mode, fake):
         error=None, saved=False, mode=mode, moves=[],
     )
     run_until_input(NO_INPUT)
-
-
-# ---------- island map: who's where, who moved ----------
-
-ROOM_ICONS = {"Fire Pit": "🔥", "Beach": "🏖️", "Kitchen": "🍳", "Hammocks": "🌴"}
-PAIR_COLORS = ["#e4572e", "#17bebb", "#e0a800", "#76b041", "#7d5ba6", "#2e86ab"]
-
-
-def snapshot(state):
-    """Where everyone is right now (only during Island Hour)."""
-    if state.get("phase") != "island_hour" or not state.get("rooms"):
-        return None
-    return {
-        "round": state["round"],
-        "clock": state["clock"],
-        "where": {person: room for room, people in state["rooms"].items() for person in people},
-        "convos": {c["id"]: (c["room"], tuple(c["people"]), c["lines_left"]) for c in state["convos"]},
-        "nudges": len(state.get("_island", {}).get("opinion_events", [])),
-    }
-
-
-def name_of(person):
-    return game.show(person, st.session_state.services["names"])
-
-
-def record_moves(before, state):
-    """Compare before/after one engine step and log what people did."""
-    after = snapshot(state)
-    if not before or not after or before["round"] != after["round"]:
-        return
-    time = human.island_clock({"clock": before["clock"], "settings": state["settings"]})
-    my_room = after["where"].get(HUMAN_NAME)
-    moves = st.session_state.moves
-
-    def log(text, rooms, people):
-        # visible = it involves you, or happened in the room you're standing in
-        seen = HUMAN_NAME in people or my_room in rooms
-        moves.append({"time": time, "text": text, "visible": seen, "round": state["round"]})
-
-    moved = set()
-    for person, room in after["where"].items():
-        old = before["where"].get(person)
-        if old and old != room:
-            moved.add(person)
-            log(f"{name_of(person)} walked from the {old} to the {room}", (old, room), (person,))
-
-    for convo_id, (room, people, _) in after["convos"].items():
-        if convo_id not in before["convos"]:
-            a, b = people
-            log(f"{name_of(a)} pulled {name_of(b)} aside at the {room}", (room,), people)
-
-    new_nudges = state.get("_island", {}).get("opinion_events", [])[before["nudges"]:]
-    leavers = {n["target"] for n in new_nudges if n["reason"] == "left_conversation"} | moved
-    for convo_id, (room, people, lines_left) in before["convos"].items():
-        if convo_id not in after["convos"]:
-            a, b = people
-            leaver = next((p for p in people if p in leavers), None)
-            if leaver is None and HUMAN_NAME in people and lines_left > 1:
-                leaver = b if a == HUMAN_NAME else a  # the engine doesn't record an AI leaving you
-            if leaver:
-                other = b if leaver == a else a
-                log(f"{name_of(leaver)} walked out on {name_of(other)}", (room,), people)
-            elif after["clock"] < state["settings"]["beats"]:
-                log(f"{name_of(a)} and {name_of(b)} finished their 1-on-1", (room,), people)
-
-
-def chip(person, pair_of):
-    color = PAIR_COLORS[pair_of.get(person, 0) % len(PAIR_COLORS)]
-    me = person == HUMAN_NAME
-    weight = "700" if me else "500"
-    ring = f"box-shadow:0 0 0 2px {color};" if me else ""
-    return (f"<span style='display:inline-block;margin:3px 4px 3px 0;padding:3px 10px;"
-            f"border-radius:999px;border:1.5px solid {color};background:{color}22;"
-            f"font-weight:{weight};font-size:0.9rem;{ring}'>{name_of(person)}</span>")
-
-
-def show_island_map(state, producer):
-    my_room = next((r for r, people in state["rooms"].items() if HUMAN_NAME in people), None)
-    pair_of = {person: i for i, pair in enumerate(state["pairs"]) for person in pair}
-    in_convo = {person: c for c in state["convos"] for person in c["people"]}
-
-    cards = []
-    for room in island.ROOMS:
-        people = state["rooms"].get(room, [])
-        mine = room == my_room
-        can_see = producer or mine
-        border = "2.5px solid #17bebb" if mine else "1px solid rgba(128,128,128,0.35)"
-        if not can_see:
-            body = "<div style='opacity:0.55;font-size:0.85rem'>Can't see from here</div>"
-        else:
-            standing = [chip(p, pair_of) for p in people if p not in in_convo]
-            talks = []
-            for convo in state["convos"]:
-                if convo["room"] == room:
-                    a, b = convo["people"]
-                    left = convo.get("lines_left", 0)
-                    talks.append(
-                        "<div style='margin:6px 0;padding:4px 8px;border-radius:10px;"
-                        "border:1px dashed rgba(128,128,128,0.6);font-size:0.85rem'>"
-                        f"1-on-1 &nbsp;{chip(a, pair_of)}⇄ {chip(b, pair_of)}"
-                        f"<span style='opacity:0.6'>{left} lines left</span></div>")
-            body = "".join(talks) + ("".join(standing) or
-                                     ("" if talks else "<span style='opacity:0.55'>empty</span>"))
-        you = " &nbsp;<span style='font-size:0.75rem;opacity:0.7'>(you're here)</span>" if mine else ""
-        cards.append(
-            f"<div style='border:{border};border-radius:14px;padding:10px 12px;min-height:96px'>"
-            f"<div style='font-weight:700;margin-bottom:6px'>{ROOM_ICONS[room]} {room}{you}</div>"
-            f"{body}</div>")
-
-    st.markdown(
-        f"**Island Hour, {island.clock_text(state)}** "
-        "<span style='opacity:0.6;font-size:0.85rem'>· same color = partners</span>",
-        unsafe_allow_html=True)
-    st.markdown(
-        "<div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px'>"
-        + "".join(cards) + "</div>", unsafe_allow_html=True)
-
-    shown = [m for m in st.session_state.moves
-             if m["round"] == state["round"] and (producer or m["visible"])]
-    with st.expander(f"What people did ({len(shown)})", expanded=bool(shown)):
-        if not shown:
-            st.caption("Nobody has moved yet." if producer else "Nothing you could see yet.")
-        for move in reversed(shown[-15:]):
-            st.markdown(f"`{move['time']}` {move['text']}")
 
 
 def add_to_feed(kind, text):
@@ -193,7 +221,7 @@ def run_until_input(answer):
             if phase != st.session_state.last_phase:
                 st.session_state.last_phase = phase
                 if phase in PHASE_TITLES:
-                    round_text = f" (round {state['round']})" if state.get("round") else ""
+                    round_text = f" · round {state['round']}" if state.get("round") else ""
                     add_to_feed("phase", PHASE_TITLES[phase] + round_text)
 
             before = snapshot(state)
@@ -223,208 +251,514 @@ def submit(answer):
     st.rerun()
 
 
+# ---------- who moved where (notices) ----------
+
+def snapshot(state):
+    """Where everyone is right now (only during Island Hour)."""
+    if state.get("phase") != "island_hour" or not state.get("rooms"):
+        return None
+    return {
+        "round": state["round"],
+        "clock": state["clock"],
+        "where": {person: room for room, people in state["rooms"].items() for person in people},
+        "convos": {c["id"]: (c["room"], tuple(c["people"]), c["lines_left"]) for c in state["convos"]},
+        "nudges": len(state.get("_island", {}).get("opinion_events", [])),
+    }
+
+
+def name_of(person):
+    return game.show(person, st.session_state.services["names"])
+
+
+def record_moves(before, state):
+    """Compare before/after one engine step and log what people did."""
+    after = snapshot(state)
+    if not before or not after or before["round"] != after["round"]:
+        return
+    time = human.island_clock({"clock": before["clock"], "settings": state["settings"]})
+    moves = st.session_state.moves
+
+    def log(text):
+        moves.append({"time": time, "text": text, "round": state["round"]})
+
+    moved = set()
+    for person, room in after["where"].items():
+        old = before["where"].get(person)
+        if old and old != room:
+            moved.add(person)
+            log(f"{name_of(person)} walked to the {room}")
+
+    for convo_id, (room, people, _) in after["convos"].items():
+        if convo_id not in before["convos"]:
+            a, b = people
+            log(f"{name_of(a)} pulled {name_of(b)} aside at the {room}")
+
+    new_nudges = state.get("_island", {}).get("opinion_events", [])[before["nudges"]:]
+    leavers = {n["target"] for n in new_nudges if n["reason"] == "left_conversation"} | moved
+    for convo_id, (room, people, lines_left) in before["convos"].items():
+        if convo_id not in after["convos"]:
+            a, b = people
+            leaver = next((p for p in people if p in leavers), None)
+            if leaver is None and HUMAN_NAME in people and lines_left > 1:
+                leaver = b if a == HUMAN_NAME else a  # the engine doesn't record an AI leaving you
+            if leaver:
+                other = b if leaver == a else a
+                log(f"{name_of(leaver)} walked out on {name_of(other)}")
+            elif after["clock"] < state["settings"]["beats"]:
+                log(f"{name_of(a)} and {name_of(b)} finished talking")
+
+
+# ---------- small html helpers ----------
+
+def esc(text):
+    return html.escape(str(text))
+
+
+def avatar_color(person):
+    if person == HUMAN_NAME:
+        return YOU_COLOR
+    players = st.session_state.state["players"] + st.session_state.state.get("eliminated", [])
+    index = players.index(person) if person in players else 0
+    return AVATAR_COLORS[index % len(AVATAR_COLORS)]
+
+
+def avatar(person):
+    name = name_of(person)
+    me = " me" if person == HUMAN_NAME else ""
+    shown = "You" if person == HUMAN_NAME else name
+    return (f"<div class='ai-av'><div class='ai-tile{me}' style='background:{avatar_color(person)}'>"
+            f"{esc(name[:1].upper())}</div><div class='ai-nm'>{esc(shown)}</div></div>")
+
+
+def tip_line(kind):
+    return f"<div class='ai-tip'>{esc(ui_text.TIPS[kind]['tip'])}</div>"
+
+
+def card_heading(kicker, title, tip_kind=None):
+    tip = tip_line(tip_kind) if tip_kind else ""
+    st.markdown(f"<div class='ai-kicker'>{esc(kicker)}</div><div class='ai-h'>{esc(title)}</div>{tip}",
+                unsafe_allow_html=True)
+
+
+# ---------- header ----------
+
+def show_header():
+    state = st.session_state.get("state")
+    phase = state["waiting_for"] if state and state["waiting_for"] == "name" else (state or {}).get("phase")
+    bits = []
+    if state:
+        if state.get("round"):
+            bits.append(f"Round {state['round']}")
+        if phase in PHASE_TITLES:
+            bits.append(PHASE_TITLES[phase])
+        if phase == "island_hour" and state.get("rooms"):
+            bits.append(island.clock_text(state))
+            moves = state.get("moves_left", {}).get(HUMAN_NAME)
+            if moves is not None:
+                bits.append(f"{moves} move{'s' if moves != 1 else ''} left")
+        partner = next((b if a == HUMAN_NAME else a for a, b in state.get("pairs", [])
+                        if HUMAN_NAME in (a, b)), None)
+        if partner:
+            bits.append(f"Partner: {name_of(partner)}")
+
+    tabs = ""
+    if state:
+        current = next((i for i, (_, phases) in enumerate(PHASE_TABS) if phase in phases), -1)
+        for i, (label, _) in enumerate(PHASE_TABS):
+            status = "now" if i == current else ("done" if i < current else "next")
+            arrow = "▶ " if status == "now" else ""
+            tabs += f"<span class='ai-tab {status}'>{arrow}{esc(label)}</span>"
+
+    st.markdown(
+        f"<div class='ai-head'><span class='ai-title'>AGENT ISLAND</span>"
+        f"<span class='ai-sub'>{esc(' · '.join(bits))}</span>"
+        f"<div class='ai-tabs'>{tabs}</div></div>", unsafe_allow_html=True)
+
+    if state:
+        line = ui_text.PHASE_NOW.get(phase)
+        if line:
+            title, _, rest = line.partition(": ")
+            text = f"<b>{esc(title)}:</b>{esc(rest)}" if rest else esc(line)
+            st.markdown(f"<div class='ai-now'>{text}</div>", unsafe_allow_html=True)
+
+
+# ---------- How to Play ----------
+
+def how_to_play_body():
+    if ui_text.HOW_TO_PLAY_IS_DRAFT:
+        st.caption("Draft: Caesar's final script is coming from Julia.")
+    for heading, text in ui_text.HOW_TO_PLAY:
+        st.markdown(f"<div class='ai-h' style='font-size:1.1rem;margin-top:8px'>{esc(heading)}</div>"
+                    f"<p style='font-size:.9rem;margin:0'>{esc(text)}</p>", unsafe_allow_html=True)
+
+
+@st.dialog("How to Play", width="large")
+def rules_dialog():
+    how_to_play_body()
+
+
 # ---------- feed ----------
 
-def show_feed():
-    box = st.container(height=520)
+def feed_html(height):
+    rows = []
     for kind, text in st.session_state.feed:
         if kind == "phase":
-            box.markdown(f"#### {text}")
+            rows.append(f"<div><span class='ai-feed-phase'>{esc(text)}</span></div>")
             continue
         for line in str(text).split("\n"):
             speaker, sep, words = line.partition(": ")
             if sep and len(speaker) <= 24 and "Pair" not in speaker:
-                box.markdown(f"**{speaker}:** {words}")
+                host = " host" if speaker.strip() == "Caesar" else ""
+                rows.append(f"<div class='ai-feed-line{host}'><b>{esc(speaker)}:</b> {esc(words)}</div>")
+            elif line.strip():
+                rows.append(f"<div class='ai-feed-line'>{esc(line)}</div>")
+    body = "".join(rows) or "<div class='ai-empty'>Nothing yet.</div>"
+    return f"<div class='ai-scroll' style='max-height:{height}px'><div>{body}</div></div>"
+
+
+def show_feed(height=460):
+    with st.container(key="panel_feed"):
+        card_heading("Live feed", "What you hear")
+        st.markdown(feed_html(height), unsafe_allow_html=True)
+
+
+# ---------- Island Hour: the map ----------
+
+def show_island():
+    state = st.session_state.state
+    view = island.agent_view(state, HUMAN_NAME) if HUMAN_NAME in state["players"] else None
+    my_room = next((r for r, people in state["rooms"].items() if HUMAN_NAME in people), None)
+    can_act = state["waiting_for"] == "island_action" and view is not None
+    menu = human.island_menu(view) if can_act else []
+    actions = [action for _, action in menu]
+    in_convo = {person: c for c in state["convos"] for person in c["people"]}
+
+    with st.container(key="panel_island"):
+        st.markdown(
+            "<div class='ai-room-head'><span class='ai-h' style='margin:0'>The island</span>"
+            "<span class='ai-tip' style='margin:0'>Walk to a room, then pick someone there to talk to.</span></div>",
+            unsafe_allow_html=True)
+
+        rooms = list(island.ROOMS)
+        for row in (rooms[:2], rooms[2:]):
+            columns = st.columns(2)
+            for column, room in zip(columns, row):
+                with column:
+                    room_card(state, room, room == my_room, actions, in_convo)
+
+        if can_act:
+            stay_and_leave(actions, in_convo.get(HUMAN_NAME))
+
+
+def room_card(state, room, mine, actions, in_convo):
+    key, _ = ROOM_STYLE[room]
+    people = state["rooms"].get(room, [])
+    with st.container(key=f"room_{key}{'_mine' if mine else ''}"):
+        here = "<span class='ai-here'>YOU ARE HERE</span>" if mine else ""
+        talks = ""
+        for convo in state["convos"]:
+            if convo["room"] == room:
+                a, b = convo["people"]
+                if HUMAN_NAME in (a, b):
+                    other = b if a == HUMAN_NAME else a
+                    text = f"You &amp; {esc(name_of(other))} are talking"
+                else:
+                    text = f"{esc(name_of(a))} &amp; {esc(name_of(b))} are whispering"
+                talks += f"<div class='ai-whisper'><span class='ai-bubble'>• • •</span>{text}</div>"
+        faces = "".join(avatar(p) for p in people) or "<span class='ai-empty'>Nobody here</span>"
+        st.markdown(
+            f"<div class='ai-room-head'><span class='ai-room-name'>{esc(room)}</span>{here}</div>"
+            f"<div class='ai-people'>{faces}</div>{talks}", unsafe_allow_html=True)
+
+        if mine:
+            starts = [action for action in actions if action["kind"] == "start"]
+            columns = st.columns(2)
+            for number, action in enumerate(starts):
+                label = f"Talk to {name_of(action['target'])}"
+                if columns[number % 2].button(label, key=f"talk_{action['target']}", width="stretch"):
+                    submit(action)
+            if {"kind": "speak"} in actions:
+                with st.form("fire_pit", clear_on_submit=True, border=False):
+                    tip = ui_text.TIPS["fire_pit"]
+                    text = st.text_input(tip["label"], placeholder=tip["example"], help=tip["tip"])
+                    if st.form_submit_button("Say it out loud", width="stretch"):
+                        if human.is_valid_speech(text):
+                            submit({"kind": "speak", "text": text.strip()})
+                        st.warning("Type what you want to say first.")
+        elif {"kind": "move", "room": room} in actions:
+            if st.button("Walk here", key=f"walk_{key}"):
+                submit({"kind": "move", "room": room})
+
+
+def stay_and_leave(actions, my_convo):
+    buttons = []
+    if {"kind": "leave"} in actions and my_convo:
+        other = next(p for p in my_convo["people"] if p != HUMAN_NAME)
+        buttons.append((f"Walk out on {name_of(other)}", {"kind": "leave"}))
+    if {"kind": "stay"} in actions:
+        buttons.append(("Stay in the conversation" if my_convo else "Stay put and listen", {"kind": "stay"}))
+    columns = st.columns(len(buttons) or 1)
+    for column, (label, action) in zip(columns, buttons):
+        if column.button(label, key=f"act_{action['kind']}", width="stretch"):
+            submit(action)
+
+
+# ---------- Island Hour: the right side ----------
+
+def show_island_side():
+    state = st.session_state.state
+    my_convo = next((c for c in state["convos"] if HUMAN_NAME in c["people"]), None)
+    if my_convo:
+        show_chat(my_convo)
+    else:
+        with st.container(key="panel_turn"):
+            if state["waiting_for"] == "island_action":
+                view = island.agent_view(state, HUMAN_NAME)
+                card_heading("Island Hour", "Your move", "island_action")
+                for line in human.island_situation(view)[1:]:
+                    if line.startswith("Here with you"):
+                        continue
+                    st.markdown(f"<div style='font-size:.85rem'>{esc(line.strip('- '))}</div>",
+                                unsafe_allow_html=True)
             else:
-                box.markdown(line)
+                card_heading("Island Hour", "Watching the island")
+                st.markdown("<div class='ai-tip'>Nothing to do right now.</div>", unsafe_allow_html=True)
+    show_whispers(my_convo)
 
 
-# ---------- inputs, one per thing the engine can wait for ----------
+def show_chat(convo):
+    state = st.session_state.state
+    other = next(p for p in convo["people"] if p != HUMAN_NAME)
+    me = name_of(HUMAN_NAME)
+    where = ("everyone here can hear" if convo["room"] == "Fire Pit" else "just the two of you")
+    bubbles = []
+    for line in convo["lines"]:
+        speaker, _, words = line.partition(": ")
+        mine = " mine" if speaker == me else ""
+        bubbles.append(f"<div class='ai-msg{mine}'>{esc(words)}</div>")
+    body = "".join(bubbles) or "<div class='ai-empty'>Say hello!</div>"
 
-def text_turn(key, prompt, button):
-    with st.form(key, clear_on_submit=True):
-        text = st.text_area(prompt, height=80)
-        if st.form_submit_button(button, type="primary"):
-            if human.is_valid_speech(text):
-                submit(text.strip())
-            st.warning("Say something! You can't skip your turn.")
+    with st.container(key="panel_chat"):
+        st.markdown(
+            f"<div class='ai-chat-head'>{avatar(other)}<div><div class='ai-h' style='margin:0;font-size:1.15rem'>"
+            f"Talking with {esc(name_of(other))}</div><div class='ai-tip' style='margin:0'>"
+            f"{esc(convo['room'])} · {where} · {convo['lines_left']} lines left</div></div></div>"
+            f"<div class='ai-scroll ai-chat'><div>{body}</div></div>", unsafe_allow_html=True)
+        if state["waiting_for"] == "island_line":
+            tip = ui_text.TIPS["island_line"]
+            with st.form("island_line", clear_on_submit=True, border=False):
+                text = st.text_area(tip["label"], placeholder=tip["example"], height=80)
+                st.markdown(tip_line("island_line"), unsafe_allow_html=True)
+                if st.form_submit_button("Send", type="primary", width="stretch"):
+                    if human.is_valid_speech(text):
+                        submit(text.strip())
+                    st.warning("Say something! You can't skip your turn.")
+
+
+def show_whispers(my_convo):
+    state = st.session_state.state
+    items = [f"{esc(name_of(c['people'][0]))} &amp; {esc(name_of(c['people'][1]))} are talking at the {esc(c['room'])}"
+             for c in state["convos"] if c is not my_convo]
+    recent = [m for m in st.session_state.moves if m["round"] == state["round"]][-6:]
+    items += [f"<span class='ai-note'>{esc(m['time'])}</span> {esc(m['text'])}" for m in reversed(recent)]
+    with st.container(key="dark_whispers"):
+        st.markdown("<div class='ai-h' style='font-size:1.1rem'>Whispers around the island</div>",
+                    unsafe_allow_html=True)
+        listed = "".join(f"<li>{item}</li>" for item in items) or "<li>All quiet... for now.</li>"
+        st.markdown(f"<ul class='ai-whispers' style='padding-left:18px;margin:0'>{listed}</ul>"
+                    "<div class='ai-note' style='color:#d9c39b'>What they said is revealed at the end of the game.</div>",
+                    unsafe_allow_html=True)
+
+
+# ---------- every other turn: one card on the right ----------
+
+def text_turn(kind, kicker, title, button, dark=False):
+    tip = ui_text.TIPS[kind]
+    with st.container(key=f"{'dark' if dark else 'panel'}_turn"):
+        card_heading(kicker, title, kind)
+        with st.form(kind, clear_on_submit=True, border=False):
+            text = st.text_area(tip["label"], placeholder=tip["example"], height=110)
+            if st.form_submit_button(button, type="primary", width="stretch"):
+                if human.is_valid_speech(text):
+                    submit(text.strip())
+                st.warning("Say something! You can't skip your turn.")
 
 
 def name_turn():
-    with st.form("name"):
-        name = st.text_input("What's your name on the show?", max_chars=human.MAX_NAME_LENGTH)
-        if st.form_submit_button("Join the island", type="primary"):
-            if human.is_valid_player_name(name):
-                human.set_player_name(name)
-                submit(name.strip())
-            st.warning("Pick a different name: letters only, up to 15 characters, "
-                       "and not another contestant's name.")
-
-
-def island_turn():
-    view = island.agent_view(st.session_state.state, HUMAN_NAME)
-    for line in human.island_situation(view):
-        st.markdown(line.strip("- "))
-
-    menu = human.island_menu(view)
-    speak = [action for _, action in menu if action["kind"] == "speak"]
-    others = [(label, action) for label, action in menu if action["kind"] != "speak"]
-
-    if speak:
-        with st.form("fire_pit", clear_on_submit=True):
-            text = st.text_input("Say something to everyone at the Fire Pit")
-            if st.form_submit_button("Say it out loud"):
-                if human.is_valid_speech(text):
-                    submit({"kind": "speak", "text": text.strip()})
-                st.warning("Type what you want to say first.")
-
-    columns = st.columns(2)
-    for number, (label, action) in enumerate(others):
-        if columns[number % 2].button(label, key=f"act{number}", width="stretch"):
-            submit(action)
+    tip = ui_text.TIPS["name"]
+    with st.container(key="panel_turn"):
+        card_heading("Casting", "Who are you?", "name")
+        with st.form("name", border=False):
+            name = st.text_input(tip["label"], placeholder=tip["example"], max_chars=human.MAX_NAME_LENGTH)
+            if st.form_submit_button("Join the island", type="primary", width="stretch"):
+                if human.is_valid_player_name(name):
+                    human.set_player_name(name)
+                    submit(name.strip())
+                st.warning("Pick a different name: letters only, up to 15 characters, "
+                           "and not another contestant's name.")
 
 
 def vote_turn():
     state = st.session_state.state
     options = game.eligible_pairs(state, HUMAN_NAME)  # skips your pair and immune pairs
-    labels = {p: f"Pair {p}: {human.format_pair(state['pairs'][p])}" for p in options}
-    choice = st.radio("Who should go home?", options, format_func=labels.get)
-    if st.button("Cast my vote", type="primary"):
-        submit([choice] if human.RANKED_VOTES else choice)
+    labels = {p: f"Pair {p} · {human.format_pair(state['pairs'][p])}" for p in options}
+    with st.container(key="panel_turn"):
+        card_heading("Vote phase", "Who goes home?", "vote")
+        choice = st.radio(ui_text.TIPS["vote"]["label"], options, format_func=labels.get)
+        if st.button("Cast vote", type="primary", width="stretch"):
+            submit([choice] if human.RANKED_VOTES else choice)
 
 
 def jury_turn():
     state = st.session_state.state
-    labels = {p: f"Pair {p}: {human.format_pair(state['pairs'][p])}" for p in (0, 1)}
-    choice = st.radio("Which pair should WIN?", (0, 1), format_func=labels.get)
-    if st.button("Cast my jury vote", type="primary"):
-        submit(choice)
+    labels = {p: f"Pair {p} · {human.format_pair(state['pairs'][p])}" for p in (0, 1)}
+    with st.container(key="panel_turn"):
+        card_heading("Jury vote", "Crown the winners", "jury_vote")
+        choice = st.radio(ui_text.TIPS["jury_vote"]["label"], (0, 1), format_func=labels.get)
+        if st.button("Cast jury vote", type="primary", width="stretch"):
+            submit(choice)
 
 
-TEXT_TURNS = {
-    "intro": ("Introduce yourself to the island", "Introduce myself"),
-    "speak": ("Your turn to talk", "Say it"),
-    "confess": ("Your private confessional (only the camera hears this)", "Confess"),
-    "pitch": ("Your finalist pair's pitch to the jury", "Make my pitch"),
-    "island_line": ("Your line in this 1-on-1", "Say it"),
+TEXT_TURNS = {  # kind -> (kicker, title, button, dark panel?)
+    "intro": ("Introductions", "Tell the island who you are", "Introduce myself", False),
+    "speak": ("Group talk", "Your turn to talk", "Say it", False),
+    "confess": ("Private", "Confessional", "Save confession", True),
+    "pitch": ("The final", "Make your pitch", "Make my pitch", False),
+    "island_line": ("Island Hour", "Your line", "Send", False),
 }
 
 
 def show_turn():
     state = st.session_state.state
     if st.session_state.error:
-        st.error("Something crashed. Copy this for the group chat:")
-        st.code(st.session_state.error)
+        with st.container(key="panel_turn"):
+            card_heading("Uh oh", "Something crashed")
+            st.caption("Copy this for the group chat:")
+            st.code(st.session_state.error)
         return
     if state["blocked_reason"]:
-        st.warning(f"Paused: {state['blocked_reason']}")
+        with st.container(key="panel_turn"):
+            card_heading("Paused", "Waiting on the team")
+            st.markdown(esc(state["blocked_reason"]))
         return
     if state["phase"] == "finished":
-        st.success("Game over! Open the producer view to see who everyone really was.")
+        with st.container(key="panel_turn"):
+            card_heading("Game over", "That's a wrap!")
+            st.markdown("<div class='ai-tip'>Turn on the producer view in the sidebar to see who everyone "
+                        "really was and how they felt about you.</div>", unsafe_allow_html=True)
         return
 
     kind = state["waiting_for"]
-    st.subheader("Your turn")
     if kind == "name":
         name_turn()
-    elif kind == "island_action":
-        island_turn()
     elif kind == "vote":
         vote_turn()
     elif kind == "jury_vote":
         jury_turn()
     elif kind in TEXT_TURNS:
-        prompt, button = TEXT_TURNS[kind]
-        text_turn(kind, prompt, button)
+        kicker, title, button, dark = TEXT_TURNS[kind]
+        text_turn(kind, kicker, title, button, dark)
+    elif kind:
+        with st.container(key="panel_turn"):
+            card_heading("Hmm", "Unexpected turn")
+            st.markdown(f"The engine is waiting for '{esc(kind)}', which this page can't answer yet.")
     else:
-        st.info(f"The engine is waiting for '{kind}', which this page can't answer yet.")
+        with st.container(key="panel_turn"):
+            card_heading("Hold on", "The island is talking")
 
 
 # ---------- producer view (hidden info, for testing) ----------
 
 def label(role):
     """Show name plus the hidden role, e.g. 'Selena (Villain)'."""
-    names = st.session_state.services["names"]
-    shown = game.show(role, names)
+    shown = name_of(role)
     return shown if role == HUMAN_NAME else f"{shown} ({role})"
 
 
 def show_producer_view():
     state = st.session_state.state
-    st.subheader("Producer view")
-    st.caption("Hidden from the player. For testing only.")
-
-    if state.get("rooms"):
-        st.markdown(f"**Rooms** ({island.clock_text(state)})")
-        for room in island.ROOMS:
-            people = state["rooms"].get(room, [])
-            st.markdown(f"- {room}: " + (", ".join(label(p) for p in people) or "empty"))
-
-    if state.get("convos"):
-        st.markdown("**1-on-1s happening now**")
-        for convo in state["convos"]:
-            with st.expander(f"{convo['room']}: " + " & ".join(label(p) for p in convo["people"])):
-                for line in convo["lines"] or ["(no lines yet)"]:
-                    st.markdown(line)
-
-    if state.get("opinions"):
-        st.markdown("**Relationship scores** (row = how they feel about each column, -5 to +5)")
-        table = pd.DataFrame({
-            label(observer): {label(target): score for target, score in row.items()}
-            for observer, row in state["opinions"].items()
-        }).T
-        st.dataframe(table, width="stretch")
-
-        history = state.get("opinion_history", [])
-        if history and history[-1].get("changes"):
-            with st.expander(f"Score changes in round {history[-1]['round']}"):
-                for change in history[-1]["changes"]:
-                    st.markdown(
-                        f"{label(change['observer'])} -> {label(change['target'])}: "
-                        f"{change['before']:+d} to {change['after']:+d} ({change['reason'].replace('_', ' ')})"
-                    )
-
-    if state.get("pairs"):
-        st.markdown("**Pairs**")
-        for number, (a, b) in enumerate(state["pairs"]):
-            st.markdown(f"- Pair {number}: {label(a)} & {label(b)}")
-
-    total = llm.token_totals()["TOTAL"]
-    estimate = " (estimated)" if llm.FAKE_AI else ""
-    st.markdown(f"**Tokens so far{estimate}:** {total['total']:,} in {total['calls']} calls")
+    with st.container(key="panel_producer"):
+        card_heading("Producer view · hidden from the player", "Behind the scenes")
+        left, right = st.columns(2)
+        with left:
+            if state.get("convos"):
+                st.markdown("**1-on-1s happening now**")
+                for convo in state["convos"]:
+                    with st.expander(f"{convo['room']}: " + " & ".join(label(p) for p in convo["people"])):
+                        for line in convo["lines"] or ["(no lines yet)"]:
+                            st.markdown(esc(line))
+            if state.get("pairs"):
+                st.markdown("**Pairs**")
+                for number, (a, b) in enumerate(state["pairs"]):
+                    st.markdown(f"- Pair {number}: {label(a)} & {label(b)}")
+            total = llm.token_totals()["TOTAL"]
+            estimate = " (estimated)" if llm.FAKE_AI else f" ({llm.AI_PROVIDER}: {llm.MODEL})"
+            st.markdown(f"**Tokens so far{estimate}:** {total['total']:,} in {total['calls']} calls")
+        with right:
+            if state.get("opinions"):
+                st.markdown("**Relationship scores** (row = how they feel about each column, -5 to +5)")
+                table = pd.DataFrame({
+                    label(observer): {label(target): score for target, score in row.items()}
+                    for observer, row in state["opinions"].items()
+                }).T
+                st.dataframe(table, width="stretch")
+                history = state.get("opinion_history", [])
+                if history and history[-1].get("changes"):
+                    with st.expander(f"Score changes in round {history[-1]['round']}"):
+                        for change in history[-1]["changes"]:
+                            st.markdown(
+                                f"{label(change['observer'])} -> {label(change['target'])}: "
+                                f"{change['before']:+d} to {change['after']:+d} "
+                                f"({change['reason'].replace('_', ' ')})")
 
 
 # ---------- page ----------
 
+inject_css()
+
 with st.sidebar:
-    st.title("Agent Island")
+    st.markdown("<div class='ai-h'>Agent Island</div>", unsafe_allow_html=True)
+    if st.button("How to Play", width="stretch", key="rules_side"):
+        rules_dialog()
     mode = st.selectbox("Mode", ["quick", "standard"], format_func=str.title)
-    st.caption("Private conversations are heard only by the two participants.")
     fake = st.checkbox("Fake AI (no tokens)", value=llm.FAKE_AI)
     if st.button("New game", type="primary", width="stretch"):
         start_game(mode, fake)
         st.rerun()
+    st.divider()
     producer = st.toggle("Producer view", value=False)
-    show_map = st.toggle("Island map", value=True)
+    st.caption("Private conversations are heard only by the two people in them.")
+
+show_header()
 
 if "state" not in st.session_state:
-    st.title("Agent Island")
-    st.write("Pick a mode in the sidebar and press **New game**.")
+    with st.container(key="panel_welcome"):
+        card_heading("Before you play", "How to Play")
+        how_to_play_body()
+        st.markdown("<div class='ai-tip' style='margin-top:12px'>Pick a mode in the sidebar, then start.</div>",
+                    unsafe_allow_html=True)
+        if st.button("Start a new game", type="primary"):
+            start_game(mode, fake)
+            st.rerun()
     st.stop()
 
-if producer:
-    feed_column, turn_column, producer_column = st.columns([5, 4, 4])
-else:
-    feed_column, turn_column = st.columns([3, 2])
+state = st.session_state.state
+in_island_hour = state.get("phase") == "island_hour" and state.get("rooms")
 
-with feed_column:
-    state_now = st.session_state.state
-    if show_map and state_now.get("phase") == "island_hour" and state_now.get("rooms"):
-        show_island_map(state_now, producer)
-    st.subheader("What you hear")
-    show_feed()
-with turn_column:
-    show_turn()
+main_column, side_column = st.columns([3, 2], gap="medium")
+with main_column:
+    if in_island_hour:
+        show_island()
+        st.write("")
+        show_feed(height=260)
+    else:
+        show_feed()
+with side_column:
+    if in_island_hour and not st.session_state.error and not state["blocked_reason"]:
+        show_island_side()
+    else:
+        show_turn()
+
 if producer:
-    with producer_column:
-        show_producer_view()
+    st.write("")
+    show_producer_view()

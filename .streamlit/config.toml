@@ -1,0 +1,7 @@
+# Cozy pixel theme for app.py (the rest of the look is CSS inside app.py)
+[theme]
+base = "light"
+primaryColor = "#a5512c"
+backgroundColor = "#f8ebcb"
+secondaryBackgroundColor = "#fbf4e1"
+textColor = "#392511"
