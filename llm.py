@@ -22,7 +22,10 @@ Reply caps: REPLY_CAPS sets the most output tokens each kind of call may use,
     and dialogue replies are trimmed to whole sentences under REPLY_CHAR_CAP so
     long speeches don't bloat every later prompt. Callers don't need to change.
 
-Provider switch: Groq by default. In .env:
+Provider switch: Claude (Haiku 5.5) by default, which needs ANTHROPIC_API_KEY
+    in .env. To use something else, add to your .env:
+    ANTHROPIC_MODEL=claude-sonnet-5-5           try a different Claude model
+    AI_PROVIDER=groq + GROQ_API_KEY=...         use Groq instead
     AI_PROVIDER=mistral + MISTRAL_API_KEY=...   use Mistral instead
     GROQ_MODEL=openai/gpt-oss-120b              try a different Groq model
     MISTRAL_MODEL=mistral-small-latest          try a different Mistral model
@@ -45,12 +48,16 @@ from dotenv import load_dotenv
 
 load_dotenv()  # reads the API keys, AI_PROVIDER, FAKE_AI, FAKE_SEED from .env
 
-AI_PROVIDER = os.getenv("AI_PROVIDER", "groq").strip().lower()
-if AI_PROVIDER not in ("groq", "mistral"):
-    raise ValueError(f"AI_PROVIDER must be 'groq' or 'mistral', not {AI_PROVIDER!r}")
+AI_PROVIDER = os.getenv("AI_PROVIDER", "anthropic").strip().lower()  # the team uses Claude
+if AI_PROVIDER not in ("groq", "mistral", "anthropic"):
+    raise ValueError(f"AI_PROVIDER must be 'groq', 'mistral' or 'anthropic', not {AI_PROVIDER!r}")
 
 # Model lists: https://console.groq.com/docs/models and https://docs.mistral.ai/getting-started/models/
-DEFAULT_MODELS = {"groq": "openai/gpt-oss-20b", "mistral": "mistral-small-latest"}
+DEFAULT_MODELS = {
+    "groq": "openai/gpt-oss-20b",
+    "mistral": "mistral-small-latest",
+    "anthropic": "claude-haiku-5-5",  # cheapest Claude; try claude-sonnet-5-5 for the final recordings
+}
 MODEL = os.getenv(f"{AI_PROVIDER.upper()}_MODEL") or DEFAULT_MODELS[AI_PROVIDER]
 
 FAKE_AI = os.getenv("FAKE_AI", "").strip().lower() in ("1", "true", "yes", "on")
@@ -64,7 +71,12 @@ def get_client():
     users don't need the mistralai package installed."""
     global _client
     if _client is None:
-        if AI_PROVIDER == "mistral":
+        if AI_PROVIDER == "anthropic":
+            from anthropic import Anthropic
+            if not os.getenv("ANTHROPIC_API_KEY"):
+                raise RuntimeError("AI_PROVIDER=anthropic needs ANTHROPIC_API_KEY in your .env file")
+            _client = Anthropic()  # reads ANTHROPIC_API_KEY
+        elif AI_PROVIDER == "mistral":
             try:
                 from mistralai.client import Mistral  # mistralai 2.x and 3.x
             except ImportError:
@@ -85,6 +97,14 @@ def _call(instructions, question, max_tokens):
         {"role": "system", "content": instructions},
         {"role": "user", "content": question},
     ]
+    if AI_PROVIDER == "anthropic":
+        response = get_client().messages.create(
+            model=MODEL, max_tokens=max_tokens, system=instructions,
+            messages=[{"role": "user", "content": question}],
+        )
+        reply = "".join(getattr(block, "text", "") or "" for block in response.content)
+        usage = response.usage
+        return reply.strip(), usage.input_tokens or 0, usage.output_tokens or 0
     if AI_PROVIDER == "mistral":
         response = get_client().chat.complete(
             model=MODEL, messages=messages, max_tokens=max_tokens,
