@@ -410,6 +410,51 @@ def host_choose_twist(game):
     return {"twist": twist, "target": target, "prediction": prediction, "announcement": announcement.strip()}
 
 
+# ---------- Caesar's How to Play ----------
+# A FIXED script (no AI call): free, instant, and always correct about the rules.
+# Shown at the start, one card at a time, and again from the Rules button.
+# Each card is (title, what Caesar says). Turanya's screen shows them in order.
+# If a feature gets cut before the demo, delete or edit its card here.
+HOW_TO_PLAY = [
+    ("Welcome to Agent Island",
+     "Welcome, welcome, WELCOME to Agent Island, darling! I'm Caesar, your host. "
+     "You're up against a whole cast of contestants, and here's the twist: every one of them is an AI "
+     "with a secret personality. Nobody knows who's who until the very end."),
+    ("Pairs",
+     "First, you'll meet everyone, and I'll ask you a question or two. Then you'll be paired up. "
+     "Your partner is your lifeline: you survive together, you go home together, and you win together. "
+     "Choose your friends wisely, because your partner wasn't your choice."),
+    ("Island Hour",
+     "Every round starts with Island Hour, from six to nine at night. Time moves in turns. "
+     "On each turn you can stay and listen, walk to another spot, pull someone aside for a private chat, "
+     "or say something out loud at the Fire Pit."),
+    ("Who hears what",
+     "The Fire Pit is public: everyone there hears every word. The Beach, the Kitchen and the Hammocks are private. "
+     "If you're not in a conversation, you'll never hear it. Which means, darling, "
+     "people may be talking about you right now."),
+    ("Everyone is keeping score",
+     "Every contestant quietly decides how much they trust everyone else, based on everything they hear. "
+     "Make friends, make deals, or make enemies. Just know that every word counts."),
+    ("Your notebook and confessional",
+     "After Island Hour, jot down who you trust and who you think is going home in your private notebook. "
+     "Then step into the confessional and tell the camera what you really think. Nobody else hears it."),
+    ("The vote",
+     "Then everyone votes a pair off the island. You can't vote for your own pair. "
+     "The pair with the most votes goes home, and if there's a tie, I decide. I do love a tie."),
+    ("The final",
+     "When two pairs are left, each one makes a final pitch, and the contestants you voted out pick the winner. "
+     "So be careful who you burn on the way up!"),
+    ("The reveal",
+     "At the end, I reveal everything: everyone's secret personality, every private conversation you missed, "
+     "and what everyone really thought of you. Ready? Then let's play!"),
+]
+
+
+def how_to_play_text():
+    """The whole script as one block of text (handy for the terminal)."""
+    return "\n\n".join(f"{title.upper()}\n{words}" for title, words in HOW_TO_PLAY)
+
+
 # ---------- Quick test: only runs when you click play on THIS file ----------
 if __name__ == "__main__":
     players = [
