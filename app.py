@@ -237,6 +237,8 @@ def run_until_input(answer):
             st.session_state.error = "The engine ran too many steps without needing you. Probably a loop bug."
     except island.MissingAgreement as error:
         state["blocked_reason"] = str(error)
+    except llm.SetupError as error:
+        st.session_state.error = "SETUP: " + str(error)
     except Exception:
         st.session_state.error = traceback.format_exc()
 
@@ -630,6 +632,13 @@ TEXT_TURNS = {  # kind -> (kicker, title, button, dark panel?)
 
 def show_turn():
     state = st.session_state.state
+    if st.session_state.error and st.session_state.error.startswith("SETUP: "):
+        with st.container(key="panel_turn"):
+            card_heading("Setup needed", "The AI can't connect yet")
+            st.markdown(esc(st.session_state.error[len("SETUP: "):]))
+            st.markdown("<div class='ai-tip'>Fix it, stop Streamlit with Ctrl+C, run it again, and start a new game. "
+                        "Or tick Fake AI in the sidebar to play without the AI.</div>", unsafe_allow_html=True)
+        return
     if st.session_state.error:
         with st.container(key="panel_turn"):
             card_heading("Uh oh", "Something crashed")
