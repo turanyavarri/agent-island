@@ -13,7 +13,12 @@ Functions other files use:
                                                                   when human.RANKED_VOTES is on
     agent_write_notes(name, transcript, pairs, own_notes)      -> 1-2 new memory notes (list of str)
 
-  Island Hour (see the Island Hour plan):
+  Opening night:
+    interview_bio(name, player_picks)                          -> the casting bio Caesar reads (str)
+    agent_interview_answer(name, question)                     -> a contestant's interview answer (str)
+
+  Island Time (players see "Island Time"; the code still calls it island hour):
+    agent_partner_line(agent, convo, game)                     -> one line in the partner strategy chat (str)
     agent_say(agent, convo, game)                              -> one line in a conversation (str)
     agent_offscreen_convo(convo, game)                         -> a whole hidden convo in one call
                                                                   (list like ["Selena: ...", "Hailey: ..."])
@@ -26,13 +31,20 @@ Functions other files use:
     agent_pair_pitch(pair, transcript)                         -> a finalist pair's pitch (str)
     agent_jury_vote(name, transcript, pairs, my_confessional="", my_notes=None, my_opinions=None)
                                                                -> 0 or 1, the pair the juror wants to WIN
+    agent_deliberation_line(agent, convo, game, finalists, pitches, stage)
+                                                               -> one line of jury deliberation (str)
+
+  "Who's the human?" (the secret win):
+    agent_guess_human(name, heard, candidates, round_number, kind)
+                                                               -> one guess, in the format below
+    human_ever_named(guesses)                                  -> True / False / None (see its comment)
 
 my_notes: the agent's own memory notes from earlier rounds. game.py passes them in
 automatically; leave them out and the functions still work. Same for my_opinions.
 
 `name` is always the role key, like "Villain" (not the show name "Selena").
 
-Test it: click play on this file (needs your AI key in .env: GROQ_API_KEY or MISTRAL_API_KEY).
+Test it: click play on this file (needs ANTHROPIC_API_KEY in .env, or FAKE_AI=1 to test for free).
 """
 import random
 import re
@@ -183,7 +195,7 @@ PERSONALITIES = {
         "You never betray someone just to hurt them or prove a point. "
         "You don't take insults personally, and you can work with people "
         "you dislike if doing so improves your odds of winning. "
-        "You'd rather quietly control a vote than publicly take credit for it. "        
+        "You'd rather quietly control a vote than publicly take credit for it. "
     )
 }
 
@@ -589,7 +601,7 @@ def agent_intro(name):
     reply = ask_ai(instructions, question)
     return reply
 
-# Talk phase: reads everything said so far and responds out loud. 
+# Talk phase: reads everything said so far and responds out loud.
 # The caller adds the reply to the transcript.
 def agent_speak(name, transcript, pairs=None, my_notes=None):
     instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
@@ -611,7 +623,7 @@ def agent_speak(name, transcript, pairs=None, my_notes=None):
     reply = ask_ai(instructions, question)
     return reply
 
-# Private confessional: what they REALLY think. 
+# Private confessional: what they REALLY think.
 # Don't add this to the transcript, or the other contestants will hear it.
 def agent_confess(name, transcript, pairs=None, my_notes=None):
     instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
@@ -639,7 +651,8 @@ def agent_confess(name, transcript, pairs=None, my_notes=None):
 # Turns the pairs list into readable lines for the AI, like:
 # Pair 0: Abel & You
 # Pair 1: Selena & Dylan
-# Uses show names so the AI never sees the hidden roles.
+# Uses show names so the AI never sees the hidden roles. Numbered from 0 here because
+# votes come back as these numbers; the screen shows pairs numbered from 1.
 def format_pairs(pairs):
     lines = []
     for i, (a, b) in enumerate(pairs):
@@ -825,8 +838,8 @@ def agent_write_notes(name, transcript, pairs, own_notes):
     return notes[:2]
 
 
-# ---------- Island Hour ----------
-# These read the shared game dictionary (keys agreed in the Island Hour plan):
+# ---------- Island Time (code name: island hour) ----------
+# These read the shared game dictionary (keys agreed with Bella's engine):
 #   game["rooms"]      {"Fire Pit": ["You", "Charmer"], "Beach": [], ...}
 #   game["convos"]     active convo records, like
 #                      {"id": 3, "room": "Beach", "people": ["Villain", "Chaos Agent"],
@@ -840,8 +853,8 @@ def agent_write_notes(name, transcript, pairs, own_notes):
 ROOMS = ["Fire Pit", "Beach", "Kitchen", "Hammocks"]
 PUBLIC_ROOM = "Fire Pit"
 
-# Reply caps (output tokens). gpt-oss also counts its thinking here, so too low a
-# cap gives empty replies. Turanya's per-call-type caps in llm.py can replace these.
+# Reply caps (output tokens) for one spoken line or one JSON reply.
+# Turanya's llm.py also caps each kind of call, and the lower cap wins.
 LINE_TOKENS = 400
 JSON_TOKENS = 600
 
@@ -905,7 +918,7 @@ def agent_say(agent, convo, game):
         + "\n\nSay your next line: 1-2 sentences that react to what was just said. "
         "If someone just talked to you, asked you something, or said your name, answer them directly. "
         "Otherwise, respond naturally to the conversation; a relevant new topic is fine when appropriate. "
-        
+
         "Reply with only what you say out loud, without your name in front."
     )
     question += partner_line(agent, game.get("pairs", []))
@@ -1005,7 +1018,7 @@ def agent_offscreen_convo(convo, game, rng=random):
     return lines
 
 
-# End of Island Hour: ONE call per agent that updates opinions AND writes a memory note.
+# End of Island Time: ONE call per agent that updates opinions AND writes a memory note.
 # heard: only the lines this agent actually heard (Fire Pit lines + its own convos).
 # others: role keys of the contestants to judge (everyone still in, usually).
 # Returns {"opinions": {"Villain": -2, "You": 1}, "note": "..."}, where each number is the
@@ -1091,7 +1104,7 @@ def pull_toward(agent, other, game):
     return max(0.1, 1 + 0.5 * score)
 
 
-# True if these two already had a 1-on-1 this Island Hour (only once per Island Hour).
+# True if these two already had a 1-on-1 this round (each pair of people gets one per Island Time).
 # Checks active convos, plus finished ones in private_log from the same round
 # (the engine needs to store "round" in each convo record for that part).
 def already_talked(a, b, game):
@@ -1108,11 +1121,11 @@ def can_converse(name, game):
     return game.get("cooldown", {}).get(name, 0) <= 0 and convo_of(name, game) is None
 
 
-# Picks what an AI does this beat. Returns one of:
+# Picks what an AI does on its turn this hour. Returns one of:
 #   {"action": "listen"}                  stay and listen (also = keep talking in your convo)
 #   {"action": "say"}                     say something to the room (Fire Pit only)
 #   {"action": "start", "with": "Loyalist"}
-#   {"action": "join", "convo": 3}
+#   {"action": "join", "convo": 3}        (joining was cut; the engine treats it as stay)
 #   {"action": "leave", "convo": 3}
 #   {"action": "move", "to": "Beach"}
 # Only ever picks an action that's allowed right now. The engine still checks it.
@@ -1269,6 +1282,125 @@ def agent_jury_vote(name, transcript, pairs, my_confessional="", my_notes=None, 
         if vote is not None:
             return vote
     return random.choice([0, 1])
+
+
+# ---------- "Who's the human?" and the secret win ----------
+# THE FORMAT (agreed with Bella's engine). Every guess is one dict, kept in one list in the
+# game state, e.g. state["human_guesses"]:
+#   {"round": 1, "guesser": "Villain", "guess": "You", "why": "...", "kind": "confessional"}
+#   round   = the round number (the final guesses use the last round's number)
+#   guesser = role key of the contestant guessing
+#   guess   = role key they named ("You" = the human), or None if the answer was unusable
+#   why     = their one-line reason, in their own words (shown in the reveal)
+#   kind    = "confessional" (each round) or "final" (everyone, jurors included, before the reveal)
+HUMAN = "You"
+
+
+def human_guess_record(round_number, guesser, guess, why="", kind="confessional"):
+    """Build one guess entry in the agreed format."""
+    return {"round": round_number, "guesser": guesser, "guess": guess,
+            "why": (why or "").strip(), "kind": kind}
+
+
+def human_ever_named(guesses, human=HUMAN):
+    """The secret-win check Bella calls at the end of the game.
+    True  = at least one contestant correctly named the human (no secret win).
+    False = every guess is valid and none named the human (secret win!).
+    None  = some guess stayed invalid, so the result is unknown: no secret win.
+    A failed AI call can never hand the human a win."""
+    if any(g.get("guess") == human for g in guesses):
+        return True
+    if not guesses or any(g.get("guess") is None for g in guesses):
+        return None
+    return False
+
+
+def human_wins_secretly(guesses, human=HUMAN):
+    return human_ever_named(guesses, human) is False
+
+
+# One contestant's guess. candidates = every role in the cast (eliminated people too).
+# heard = the lines this contestant actually heard (never the human's notebook, Caesar's
+# coaching or anyone else's guesses). Returns a guess entry; retries once if unusable.
+def agent_guess_human(name, heard, candidates, round_number, kind="confessional", my_notes=None):
+    options = [p for p in candidates if p != name]
+    instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
+    question = (
+        "What you've heard on the show:\n" + "\n".join(heard[-40:])
+        + "\n\nPrivately, to the camera only: one of the contestants is secretly human. "
+        "Based only on what you've actually seen and heard, who do you think it is? "
+        "Choose from: " + names_text(options) + ". "
+        "Give one short sentence of reasoning in your own voice, then end with exactly: "
+        "HUMAN: <name>"
+    )
+    question += notes_text(my_notes)
+    import llm  # fake mode has canned replies with no "HUMAN:", so guess at random to keep the flow testable
+    if llm.FAKE_AI:
+        return human_guess_record(round_number, name, random.choice(options), "(fake mode guess)", kind)
+    for attempt in range(2):  # retried once, then marked invalid
+        reply = ask_ai(instructions, question, max_tokens=LINE_TOKENS)
+        reason, _, picked = reply.rpartition("HUMAN:")
+        guess = role_for_name(picked.strip().strip(".").strip(), options) if picked else None
+        if guess is not None:
+            return human_guess_record(round_number, name, guess, clean_line(name, reason), kind)
+    return human_guess_record(round_number, name, None, "", kind)
+
+
+# ---------- the partner strategy chat (start of each round) ----------
+# Same 4-line, strictly-alternating shape as a 1-on-1, so Bella's pair-chat code can
+# call this for each AI line. convo = {"people": [a, b], "lines": ["Abel: ...", ...]}.
+# Free: it doesn't use either partner's private-chat allowance.
+def agent_partner_line(agent, convo, game):
+    partner = next(p for p in convo["people"] if p != agent)
+    instructions = f"Your name on the show is {SHOW_NAMES[agent]}. " + GAME_RULES + " " + PERSONALITIES[agent]
+    so_far = "\n".join(convo.get("lines", [])[-8:]) or "(Nothing yet. You're starting it.)"
+    question = (
+        f"Before Island Time starts, you and your partner {SHOW_NAMES.get(partner, partner)} get a short "
+        "private strategy chat. Nobody else can hear it. Talk about who you trust, who seems like a threat, "
+        "who to talk to today, and how you might vote. Speak the way your personality really would: "
+        "you can be honest, guarded, warm or calculating with your partner.\n\n"
+        "The chat so far:\n" + so_far
+        + "\n\nSay your next line: 1-2 sentences that react to what your partner just said. "
+        "Only mention things that actually happened. Reply with only what you say out loud, without your name in front."
+    )
+    question += opinion_text(agent, game.get("opinions", {}).get(agent))
+    question += notes_text(game.get("notes", {}).get(agent, [])[-2:])
+    line = clean_line(agent, ask_ai(instructions, question, max_tokens=LINE_TOKENS))
+    return line or "..."
+
+
+# ---------- jury deliberation (at the final, after the pitches) ----------
+# stage "pair": the two people in one jury pair talk privately (4 lines).
+# stage "spokespeople": Caesar's chosen spokesperson from each jury pair debate (4 lines).
+# finalists = the two finalist pairs; pitches = the pitch lines; convo like the partner chat.
+# Pairs don't have to agree: a spokesperson argues for what their pair landed on,
+# disagreement included. The jury vote afterwards stays individual.
+def agent_deliberation_line(agent, convo, game, finalists, pitches, stage="pair"):
+    others = [p for p in convo["people"] if p != agent]
+    instructions = f"Your name on the show is {SHOW_NAMES[agent]}. " + GAME_RULES + " " + PERSONALITIES[agent]
+    if stage == "pair":
+        setup = (f"You were voted out and you're on the jury. Before the jury votes, you and your partner "
+                 f"{names_text(others)} talk privately about which finalist pair should win. "
+                 "You don't have to agree.")
+    else:
+        setup = (f"You were voted out and you're on the jury. Caesar picked you to speak for your jury pair. "
+                 f"You're now debating {names_text(others)}, who speaks for the other jury pair. "
+                 "Argue for what your pair landed on; if you and your partner disagreed, you can say so.")
+    so_far = "\n".join(convo.get("lines", [])[-8:]) or "(Nothing yet. You're starting it.)"
+    question = (
+        setup
+        + "\n\nThe finalists:\n" + format_pairs(finalists)
+        + "\n\nTheir pitches:\n" + "\n".join(pitches)
+        + "\n\nThe conversation so far:\n" + so_far
+        + "\n\nSay your next line: 1-2 sentences. Judge the finalists by what actually happened: "
+        "who treated you well, who betrayed you, who played the best game. "
+        "Reply with only what you say out loud, without your name in front."
+    )
+    question += opinion_text(agent, game.get("opinions", {}).get(agent),
+                             about=[p for pair in finalists for p in pair])
+    question += notes_text(game.get("notes", {}).get(agent, [])[-2:])
+    line = clean_line(agent, ask_ai(instructions, question, max_tokens=LINE_TOKENS))
+    return line or "..."
 
 
 # ---------- Quick test: only runs when you click play on THIS file ----------

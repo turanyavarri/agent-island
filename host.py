@@ -9,9 +9,10 @@ Functions other files use:
     host_open(players)                          -> opening line (str)
     host_announce_pairs(pairs)                  -> reveals the pairs (str)
     host_announce_elimination(pair, transcript) -> reveals who's out (str)
-    host_react(transcript, situation)           -> live reaction to a conversation (str)
+    host_react(transcript, situation)           -> live reaction to a conversation (str), not used yet
     host_break_tie(transcript, pairs, tied, purpose)
                                                 -> {"pair_number": 1, "reason": "..."}
+    host_pick_spokesperson(pair, pair_lines)    -> {"spokesperson": role, "announcement": str}
     host_choose_twist(game)                     -> {"twist", "target", "prediction", "announcement"}
     host_interview_questions(contestants, bios) -> {role: Caesar's question}
     host_pick_pairs(players, transcript, player_picks)
@@ -176,7 +177,7 @@ def host_say(facts, transcript=None, length="2-3 sentences"):
 
 # Reacts to a public conversation between contestants (like an interview moment).
 # Unlike host_say(), this focuses on interaction rather than narration.
-# NOTE: not called by the game loop yet; this is for a future interview feature.
+# Not called by the game yet; kept for a future live-reaction feature.
 def host_react(transcript, situation=None):
     question = (
         "You are participating in a live conversation "
@@ -241,9 +242,9 @@ def host_open(players):
     )
 
 
-# Reveals the pairs after pairing.
-# NOTE: pairing is random for now. When agents start choosing partners,
-# update the first line of the facts below to match.
+# Reveals the pairs when they were drawn at random. This is the backup:
+# normally Caesar picks the pairs himself with host_pick_pairs (below), and his
+# own announcement is used instead.
 def host_announce_pairs(pairs):
     lines = [f"{host_name(a)} and {host_name(b)}" for a, b in pairs]
 
@@ -406,8 +407,37 @@ def host_break_tie(transcript, pairs, tied, purpose):
     }
 
 
+# Jury deliberation: after a jury pair has talked privately, Caesar picks which of the two
+# speaks for them in the spokespeople debate. It can be the human.
+# pair = (role, role); pair_lines = that pair's private deliberation lines, like "Dylan: ...".
+# Returns {"spokesperson": <role key>, "announcement": "<what Caesar says>"}.
+# Caesar never says WHY in terms of secrets, and an unusable answer falls back to random.
+def host_pick_spokesperson(pair, pair_lines):
+    a, b = pair
+    question = (
+        "A JURY PAIR'S PRIVATE DELIBERATION:\n" + "\n".join(pair_lines[-8:])
+        + f"\n\nOFFICIAL GAME INFORMATION:\nThis jury pair is {host_name(a)} and {host_name(b)}. "
+        "One of them will speak for the pair in a short debate with the other jury pair's spokesperson. "
+        "As host, choose whoever will make the more entertaining, passionate case, based only on what they said. "
+        f'Reply as JSON: {{"spokesperson": "<{host_name(a)} or {host_name(b)}>", '
+        '"announcement": "<one sentence you say out loud naming who speaks for the pair>"}'
+    )
+    result = ask_ai_json(HOST_PERSONALITY, question)
+    picked = role_for_name(result.get("spokesperson", ""), [a, b]) if isinstance(result, dict) else None
+    announcement = result.get("announcement") if isinstance(result, dict) else None
+    if picked is None:
+        picked = random.choice([a, b])
+        announcement = None
+    if not isinstance(announcement, str) or not announcement.strip():
+        announcement = f"{host_name(picked)}, darling, you'll speak for your pair. Make it count."
+    return {"spokesperson": picked, "announcement": announcement.strip()}
+
+
 # Picks this round's twist and Caesar's prediction, for the start of a round.
-# The twist menu is cut to two (see the Island Hour plan):
+# (Friday P1: change this so Caesar ranks the pairs by risk, gives immunity to the
+# riskiest pair in round 1 of Standard, and predicts the next one.)
+# The twist menu (the engine passes no confessionals right now, so in practice it's
+# immunity or none):
 #   "immunity": target's pair can't be voted out this round
 #   "leak_confessional": target's last confessional is read to the house
 #   "none"
@@ -525,7 +555,9 @@ def host_interview_questions(contestants, bios, rng=random):
 
 # ---------- Caesar's How to Play ----------
 # Fixed script: no AI call, free, instant, and consistent with game rules.
-# Used for both the opening tutorial and the in-game Rules menu.
+# Used for the opening tutorial. (Friday P1: cut to Caesar's welcome plus 3 grouped
+# cards and use the clock and "Island Time"; the full Rules list now lives in
+# show_words.RULES.)
 # Each card is (title, what Caesar says).
 
 HOW_TO_PLAY = [
