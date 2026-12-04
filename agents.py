@@ -54,7 +54,9 @@ from llm import ask_ai, ask_ai_json, parse_vote
 GAME_RULES = (
     "You are a contestant on the reality show 'Agent Island'. "
     "Contestants are in pairs, and each round everyone votes to eliminate one pair until one pair wins. "
-    "One of the contestants is a real human player. Treat them like anyone else. "
+    "One of the contestants is secretly human, and you don't know who. Treat every contestant the same, "
+    "and form suspicions only from what people actually say and do. You may wonder who it is, "
+    "but never claim to know for sure. "
     "Stay in character. You may bluff, flatter and lie to other contestants if it fits your personality. "
     "Never mention that you are an AI. "
     "Never reveal your personality type, private secrets, or hidden long-term intentions to other contestants. You may discuss immediate tactics and negotiate openly when it fits your personality. "
@@ -91,10 +93,15 @@ PRONOUNS = {
 }
 
 
+# Only the names that could go either way are listed. Listing the whole cast would leak the
+# human: theirs would be the one name missing. Nothing here treats the human differently.
+UNCLEAR_NAMES = ("Loyalist", "Observer", "Strategist")
+
+
 def pronouns_text():
-    listed = ", ".join(f"{SHOW_NAMES[r]} ({p})" for r, p in PRONOUNS.items())
-    return (f"Pronouns: {listed}. For anyone else, like the human player, "
-            "use their name or 'they' unless they've said otherwise.")
+    listed = ", ".join(f"{SHOW_NAMES[r]} ({PRONOUNS[r]})" for r in UNCLEAR_NAMES)
+    return (f"Pronouns for names that could go either way: {listed}. For everyone else, go by "
+            "what they've said, or use their name or 'they' if you're not sure.")
 
 
 GAME_RULES += " " + pronouns_text()
@@ -579,7 +586,8 @@ def agent_interview_answer(name, question):
         "Caesar, the host, is interviewing each contestant in front of the whole island. He asks you:\n"
         f"\"{question}\"\n\n"
         "Answer him in 1-2 sentences, in your own voice. This answer is how everyone meets you, "
-        "so show your personality through HOW you talk. Stay in character, and don't reveal your "
+        "so let your personality show through what you choose to say and HOW you say it. Hint, "
+        "don't explain: never describe yourself (no \"I'm the kind of person who...\"). Stay in character, and don't reveal your "
         "strategy, your secret, or your personality type. "
         "Reply with only what you say out loud, without your name in front."
     )
@@ -1302,21 +1310,26 @@ def human_guess_record(round_number, guesser, guess, why="", kind="confessional"
             "why": (why or "").strip(), "kind": kind}
 
 
-def human_ever_named(guesses, human=HUMAN):
+def human_ever_named(guesses, human=HUMAN, expected=None):
     """The secret-win check Bella calls at the end of the game.
     True  = at least one contestant correctly named the human (no secret win).
     False = every guess is valid and none named the human (secret win!).
-    None  = some guess stayed invalid, so the result is unknown: no secret win.
-    A failed AI call can never hand the human a win."""
+    None  = some guess stayed invalid, or is missing, so the result is unknown: no secret win.
+    expected = how many guesses the game scheduled. If fewer were recorded, one went
+    missing, so it's None. A failed or skipped AI call can never hand the human a win."""
     if any(g.get("guess") == human for g in guesses):
         return True
     if not guesses or any(g.get("guess") is None for g in guesses):
         return None
+    # One record per guesser per chance: a duplicate can't make up for a missing guess
+    unique = {(g.get("round"), g.get("guesser"), g.get("kind")) for g in guesses}
+    if expected is not None and len(unique) < expected:
+        return None
     return False
 
 
-def human_wins_secretly(guesses, human=HUMAN):
-    return human_ever_named(guesses, human) is False
+def human_wins_secretly(guesses, human=HUMAN, expected=None):
+    return human_ever_named(guesses, human, expected) is False
 
 
 # One contestant's guess. candidates = every role in the cast (eliminated people too).
@@ -1339,8 +1352,13 @@ def agent_guess_human(name, heard, candidates, round_number, kind="confessional"
         return human_guess_record(round_number, name, random.choice(options), "(fake mode guess)", kind)
     for attempt in range(2):  # retried once, then marked invalid
         reply = ask_ai(instructions, question, max_tokens=LINE_TOKENS)
+        if "HUMAN:" not in reply:  # no tag = no guess, even if the reply mentions a name
+            continue
         reason, _, picked = reply.rpartition("HUMAN:")
-        guess = role_for_name(picked.strip().strip(".").strip(), options) if picked else None
+        # Exact name only (case and punctuation ignored): this decides the secret win,
+        # so no loose first-word matching like role_for_name does
+        typed = picked.strip().strip(".!\"'*").strip().lower()
+        guess = next((p for p in options if SHOW_NAMES.get(p, p).lower() == typed), None)
         if guess is not None:
             return human_guess_record(round_number, name, guess, clean_line(name, reason), kind)
     return human_guess_record(round_number, name, None, "", kind)
@@ -1375,7 +1393,9 @@ def agent_partner_line(agent, convo, game):
 # finalists = the two finalist pairs; pitches = the pitch lines; convo like the partner chat.
 # Pairs don't have to agree: a spokesperson argues for what their pair landed on,
 # disagreement included. The jury vote afterwards stays individual.
-def agent_deliberation_line(agent, convo, game, finalists, pitches, stage="pair"):
+# pair_talk = for stage "spokespeople", the lines this agent's own jury pair said privately,
+# so the spokesperson remembers what they're speaking for.
+def agent_deliberation_line(agent, convo, game, finalists, pitches, stage="pair", pair_talk=None):
     others = [p for p in convo["people"] if p != agent]
     instructions = f"Your name on the show is {SHOW_NAMES[agent]}. " + GAME_RULES + " " + PERSONALITIES[agent]
     if stage == "pair":
@@ -1386,6 +1406,8 @@ def agent_deliberation_line(agent, convo, game, finalists, pitches, stage="pair"
         setup = (f"You were voted out and you're on the jury. Caesar picked you to speak for your jury pair. "
                  f"You're now debating {names_text(others)}, who speaks for the other jury pair. "
                  "Argue for what your pair landed on; if you and your partner disagreed, you can say so.")
+        if pair_talk:
+            setup += "\n\nWhat you and your partner said privately:\n" + "\n".join(pair_talk[-4:])
     so_far = "\n".join(convo.get("lines", [])[-8:]) or "(Nothing yet. You're starting it.)"
     question = (
         setup

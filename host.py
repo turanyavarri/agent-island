@@ -11,7 +11,7 @@ Functions other files use:
     host_announce_elimination(pair, transcript) -> reveals who's out (str)
     host_react(transcript, situation)           -> live reaction to a conversation (str), not used yet
     host_break_tie(transcript, pairs, tied, purpose)
-                                                -> {"pair_number": 1, "reason": "..."}
+                                                -> {"pair_number": 1, "reason": "..."} (sees each tied pair's whole game)
     host_pick_spokesperson(pair, pair_lines)    -> {"spokesperson": role, "announcement": str}
     host_choose_twist(game)                     -> {"twist", "target", "prediction", "announcement"}
     host_interview_questions(contestants, bios) -> {role: Caesar's question}
@@ -294,8 +294,8 @@ def host_pick_pairs(players, transcript=None, player_picks=None, rng=random):
         "for the most entertaining television. Odd couples, clashing styles, people who will have to "
         "work to trust each other. Base your choices ONLY on the casting tapes and what you heard "
         "tonight; never mention personality types or secrets. Every contestant must be in exactly one pair. "
-        "Then write your announcement: reveal each pair with one playful reason drawn from tonight, "
-        "4-6 sentences in total, ending with a lively send-off into the game. "
+        "Then write your announcement: ONE short line per pair (both names and one playful reason "
+        "from tonight, under 20 words), then one short send-off line. Nothing else. "
         'Reply as JSON: {"pairs": [["<name>", "<name>"], ...], "announcement": "<what you say>"}'
     )
     result = ask_ai_json(HOST_PERSONALITY, question, max_tokens=1200)
@@ -372,16 +372,43 @@ def host_announce_elimination(pair, transcript=None):
 # tied: the tied pair numbers, like [0, 2]. purpose: "eliminate" or "win".
 # Returns {"pair_number": <one of tied>, "reason": "<what Caesar says out loud>"}.
 # Caesar only sees the public transcript, never confessionals.
+# A short whole-game summary for one contestant, so a tie-break isn't based on only
+# the last few lines: how often they spoke, how often others named them, and a few of
+# their lines spread across the game (first, middle, latest). No extra AI call.
+def _whole_game_summary(transcript, player, samples=4):
+    names = {host_name(player).lower(), SHOW_NAMES.get(player, player).lower(), str(player).lower()}
+    own = [line for line in transcript if line.split(":", 1)[0].strip().lower() in names]
+    mentioned = sum(
+        1 for line in transcript
+        if line not in own and any(n in line.lower() for n in names if n != "you")
+    )
+    if len(own) <= samples:
+        picked = own
+    else:
+        step = (len(own) - 1) / (samples - 1)
+        picked = [own[round(i * step)] for i in range(samples)]
+    said = "\n".join(f"    {line}" for line in picked) or "    (Said nothing in public.)"
+    return (f"  {host_name(player)}: lines spoken: {len(own)}, times named by others: {mentioned}. "
+            f"Some of their lines across the game:\n{said}")
+
+
 def host_break_tie(transcript, pairs, tied, purpose):
     tied_text = "\n".join(
         f"Pair {i}: {host_name(pairs[i][0])} & {host_name(pairs[i][1])}" for i in tied
     )
+    summaries = "\n\n".join(
+        f"Pair {i}:\n" + "\n".join(_whole_game_summary(transcript, p) for p in pairs[i])
+        for i in tied
+    )
     goal = "send home" if purpose == "eliminate" else "crown as the winners"
     question = (
-        "RECENT PUBLIC DIALOGUE:\n" + "\n".join(transcript[-12:])
+        "WHOLE GAME SO FAR, FOR EACH TIED PAIR:\n" + summaries
+        + "\n\nRECENT PUBLIC DIALOGUE:\n" + "\n".join(transcript[-12:])
         + f"\n\nOFFICIAL GAME INFORMATION:\nThe vote is tied between:\n{tied_text}\n\n"
-        f"As host, you break the tie: choose which pair to {goal}. Base it only on what "
-        "happened in the public dialogue, and never invent events. "
+        f"As host, you break the tie: choose which pair to {goal}. Weigh their whole game, "
+        "not just the last few lines, and base it only on what happened in public. Line counts are "
+        "context, not a reason on their own. Never invent events. Name the pair by their names, "
+        "never by pair number. "
         'Reply as JSON: {"pair_number": <one of the tied pair numbers>, '
         '"reason": "<2-3 sentences you say out loud that explain your choice and name the pair>"}'
     )
@@ -419,6 +446,7 @@ def host_pick_spokesperson(pair, pair_lines):
         + f"\n\nOFFICIAL GAME INFORMATION:\nThis jury pair is {host_name(a)} and {host_name(b)}. "
         "One of them will speak for the pair in a short debate with the other jury pair's spokesperson. "
         "As host, choose whoever will make the more entertaining, passionate case, based only on what they said. "
+        "Your announcement is public: don't reveal anything they said in private. "
         f'Reply as JSON: {{"spokesperson": "<{host_name(a)} or {host_name(b)}>", '
         '"announcement": "<one sentence you say out loud naming who speaks for the pair>"}'
     )
@@ -526,6 +554,8 @@ def host_interview_questions(contestants, bios, rng=random):
         "Here are their casting tapes:\n" + tapes
         + "\n\nWrite ONE interview question for each contestant: playful, a little pointed, "
         "under 25 words, and tailored to their casting tape. Say their name in the question. "
+        "Never quote or repeat the tape's words; ask about something it suggests instead, "
+        "the way a host who skimmed it would. "
         "Make each question different. Never mention or hint at a personality type, a secret, "
         "or a strategy you couldn't know from the tape. "
         'Reply as JSON: {"questions": {"<contestant name>": "<question>", ...}}'
