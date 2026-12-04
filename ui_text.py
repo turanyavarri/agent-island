@@ -4,7 +4,7 @@ Edit wording here without touching app.py. Nothing in this file calls the AI.
 
 TIPS:        a tip + grey example for each of the 11 player inputs
 PHASE_NOW:   the "what's happening now" line shown at the top of every phase
-HOW_TO_PLAY: Caesar's How to Play (DRAFT: swap in Julia's script when it's ready)
+(Caesar's How to Play is Julia's, in host.py: HOW_TO_PLAY)
 """
 
 # ---------- tips for the 11 player inputs ----------
@@ -81,6 +81,17 @@ TIPS = {
     },
 }
 
+# ---------- casting picks (this-or-that) ----------
+# DRAFT questions: Julia owns the final wording. Each pick is
+# (left button, right button, how the bio says it for left, ... for right).
+# The chosen phrases go into agents.player_casting_bio(), which Caesar reads.
+CASTING_PICKS = [
+    ("Funny", "Serious", "funny", "serious"),
+    ("Planner", "Wing it", "a planner", "someone who wings it"),
+    ("Trusting", "Suspicious", "trusting", "a little suspicious"),
+]
+
+
 # Tier 2 (Friday): the player notebook questions live here once they're built.
 NOTEBOOK_QUESTIONS = [
     "How much do you trust your partner? (1 to 5)",
@@ -112,36 +123,5 @@ PHASE_NOW = {
 
 
 # ---------- Caesar's How to Play ----------
-# DRAFT in Caesar's voice. Replace with Julia's final script (same shape:
-# a list of (heading, text) sections) when it's ready.
-
-HOW_TO_PLAY_IS_DRAFT = True
-
-HOW_TO_PLAY = [
-    ("Welcome, darling!",
-     "I'm Caesar, your host. You're about to join Agent Island, where every other "
-     "contestant is an AI with a secret personality. Charmers, villains, loyalists... "
-     "you'll have to work out who's who."),
-    ("Pairs",
-     "I'll split everyone into pairs. Your partner is your partner for the whole game: "
-     "you go home together, and you win together. Choose your friends wisely!"),
-    ("Island Hour",
-     "Every evening from 6:00 to 9:00 pm, the island comes alive. On each turn you can "
-     "walk to another room, pull someone aside for a private 1-on-1, speak to everyone "
-     "at the Fire Pit, or simply stay and listen. You only hear what's said in your "
-     "room, and private chats are just between the two of you."),
-    ("Every word counts",
-     "The contestants remember what they hear. Charm them and they'll protect you. "
-     "Cross them and they'll remember that too. You'll never see their feelings "
-     "until the very end."),
-    ("Confessionals and the vote",
-     "After Island Hour, everyone tells the camera what they really think. Then the "
-     "whole island votes a pair out. You can't vote for your own pair."),
-    ("The final",
-     "When two pairs remain, each makes a final pitch. The players you voted out "
-     "become the jury, and they choose the winner. So be careful who you burn on "
-     "the way up!"),
-    ("The reveal",
-     "At the end, I'll show you everyone's secret role and every private conversation "
-     "you missed. Yes, including what they said about you. Good luck, darling!"),
-]
+# Julia's final script lives in host.py (HOW_TO_PLAY). app.py shows it one card
+# at a time, so edit the words there, not here.

@@ -66,29 +66,48 @@ _fake_rng = random.Random(os.getenv("FAKE_SEED") or None)
 _client = None  # made on first real call, so FAKE_AI works without an API key
 
 
+class SetupError(RuntimeError):
+    """A problem on this computer (missing package, missing or wrong key) that
+    retrying can't fix, so ask_ai stops the game with a clear message instead."""
+
+
+PACKAGES = {"anthropic": "anthropic", "groq": "groq", "mistral": "mistralai"}
+KEY_NAMES = {"anthropic": "ANTHROPIC_API_KEY", "groq": "GROQ_API_KEY", "mistral": "MISTRAL_API_KEY"}
+
+
+def _setup_hint():
+    if AI_PROVIDER == "anthropic":
+        return ""
+    return (f" (AI_PROVIDER is set to '{AI_PROVIDER}' in your .env or terminal. "
+            "Remove that line to use the team's default, Claude.)")
+
+
 def get_client():
-    """The provider's client, made once. Imported here so FAKE_AI and Groq
-    users don't need the mistralai package installed."""
+    """The provider's client, made once."""
     global _client
     if _client is None:
-        if AI_PROVIDER == "anthropic":
-            from anthropic import Anthropic
-            if not os.getenv("ANTHROPIC_API_KEY"):
-                raise RuntimeError("AI_PROVIDER=anthropic needs ANTHROPIC_API_KEY in your .env file")
-            _client = Anthropic()  # reads ANTHROPIC_API_KEY
-        elif AI_PROVIDER == "mistral":
-            try:
-                from mistralai.client import Mistral  # mistralai 2.x and 3.x
-            except ImportError:
-                from mistralai import Mistral  # mistralai 1.x
-            key = os.getenv("MISTRAL_API_KEY")
-            if not key:
-                raise RuntimeError("AI_PROVIDER=mistral needs MISTRAL_API_KEY in your .env file")
-            _client = Mistral(api_key=key)
-        else:
-            from groq import Groq
-            _client = Groq()  # reads GROQ_API_KEY
+        if not os.getenv(KEY_NAMES[AI_PROVIDER]):
+            raise SetupError(f"Add {KEY_NAMES[AI_PROVIDER]}=... to your .env file.{_setup_hint()}")
+        try:
+            _client = _make_client()
+        except ImportError:
+            raise SetupError(f"The '{PACKAGES[AI_PROVIDER]}' package isn't installed. "
+                             f"Run: pip install -r requirements.txt{_setup_hint()}") from None
     return _client
+
+
+def _make_client():
+    if AI_PROVIDER == "anthropic":
+        from anthropic import Anthropic
+        return Anthropic()  # reads ANTHROPIC_API_KEY
+    if AI_PROVIDER == "mistral":
+        try:
+            from mistralai.client import Mistral  # mistralai 2.x and 3.x
+        except ImportError:
+            from mistralai import Mistral  # mistralai 1.x
+        return Mistral(api_key=os.getenv("MISTRAL_API_KEY"))
+    from groq import Groq
+    return Groq()  # reads GROQ_API_KEY
 
 
 def _call(instructions, question, max_tokens):
@@ -140,6 +159,7 @@ def _rate_limit_wait(error):
 
 
 MAX_TRIES = 4
+EMPTY_REPLY_MAX = 3200            # an empty reply retries with double the cap, up to this
 WAIT_SECONDS = [2, 5, 10]         # how long to wait before try 2, 3 and 4
 RATE_LIMIT_WAITS = [10, 20, 40]   # waits after a rate limit when the provider gives no hint
 MAX_WAIT = 60                     # never wait longer than this at once
@@ -388,8 +408,18 @@ def ask_ai(instructions, question, max_tokens=1000, kind=None):
                        "ok" if reply else "empty")
             if reply:
                 return trim_reply(reply) if kind in TRIM_KINDS else reply
-            print(f"[ask_ai] try {attempt + 1}: empty reply ({kind}, cap {max_tokens})")
+            # Empty usually means a thinking model (gpt-oss) used the whole cap on
+            # thinking. Retrying with the same cap fails again, so give it more room.
+            bigger = min(max_tokens * 2, EMPTY_REPLY_MAX)
+            print(f"[ask_ai] try {attempt + 1}: empty reply ({kind}, cap {max_tokens}), retrying with {bigger}")
+            max_tokens, wait = bigger, 0
+        except SetupError:
+            raise  # missing package or key: retrying won't help, so stop with the message
         except Exception as error:
+            status = getattr(error, "status_code", None) or getattr(getattr(error, "response", None), "status_code", None)
+            if status in (401, 403):
+                raise SetupError(f"Your {KEY_NAMES[AI_PROVIDER]} was rejected. Check it in your .env file "
+                                 f"(no quotes or spaces).{_setup_hint()}") from None
             asked = _rate_limit_wait(error)
             if asked is not None:
                 fallback = RATE_LIMIT_WAITS[min(attempt, len(RATE_LIMIT_WAITS) - 1)]

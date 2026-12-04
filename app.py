@@ -17,7 +17,9 @@ import traceback
 import pandas as pd
 import streamlit as st
 
+import agents
 import game
+import host
 import human
 import island
 import llm
@@ -174,6 +176,15 @@ def inject_css():
 .ai-bubble {{ background: var(--paper); border: 2px solid var(--line); border-radius: 8px; padding: 2px 7px;
   font-family: 'Pixelify Sans', sans-serif; font-size: .8rem; line-height: 1; }}
 
+.ai-typing {{ display: flex; gap: 8px; align-items: center; font-size: .8rem; color: #7d6446; margin: 2px 0 4px; }}
+
+/* Caesar's How to Play cards */
+.ai-caesar {{ display: flex; gap: 14px; align-items: flex-start; }}
+.ai-caesar-tile {{ width: 56px; height: 56px; flex: 0 0 56px; font-size: 1.6rem; background: var(--rust);
+  box-shadow: 3px 3px 0 var(--line); }}
+.ai-speech {{ background: var(--paper); border: 2.5px solid var(--line); padding: 12px 14px; font-size: .95rem;
+  line-height: 1.55; color: var(--ink); min-height: 96px; box-shadow: 3px 3px 0 rgba(42,26,12,.35); }}
+
 /* feed + chat (column-reverse keeps the newest line in view) */
 .ai-scroll {{ display: flex; flex-direction: column-reverse; overflow-y: auto; }}
 .ai-feed-line {{ font-size: .86rem; margin: 0 0 6px; color: var(--ink); line-height: 1.45; }}
@@ -202,7 +213,7 @@ def start_game(mode, fake):
     state = game.new_game(**options)
     st.session_state.update(
         state=state, services=services, feed=[], last_phase=None,
-        error=None, saved=False, mode=mode, moves=[], notice_cursor=0,
+        error=None, saved=False, mode=mode, moves=[], notice_cursor=0, shown=0,
     )
     run_until_input(NO_INPUT)
 
@@ -236,6 +247,8 @@ def run_until_input(answer):
             st.session_state.error = "The engine ran too many steps without needing you. Probably a loop bug."
     except island.MissingAgreement as error:
         state["blocked_reason"] = str(error)
+    except llm.SetupError as error:
+        st.session_state.error = "SETUP: " + str(error)
     except Exception:
         st.session_state.error = traceback.format_exc()
 
@@ -245,6 +258,7 @@ def run_until_input(answer):
 
 
 def submit(answer):
+    st.session_state.shown = len(st.session_state.feed)  # you answered: show everything before it
     with st.spinner("The island is talking..."):
         run_until_input(answer)
     st.rerun()
@@ -347,24 +361,86 @@ def show_header():
 
 # ---------- How to Play ----------
 
-def how_to_play_body():
-    if ui_text.HOW_TO_PLAY_IS_DRAFT:
-        st.caption("Draft: Caesar's final script is coming from Julia.")
-    for heading, text in ui_text.HOW_TO_PLAY:
-        st.markdown(f"<div class='ai-h' style='font-size:1.1rem;margin-top:8px'>{esc(heading)}</div>"
-                    f"<p style='font-size:.9rem;margin:0'>{esc(text)}</p>", unsafe_allow_html=True)
+# Julia's script lives in host.py (HOW_TO_PLAY): a list of (title, what Caesar says).
+# Shown one card at a time: before the first game, and from the Rules buttons.
+
+def how_to_play_card(key, on_finish, finish_label):
+    """One How to Play card with Back / Next. key keeps each place's page separate.
+    on_finish runs when the player presses the button on the last card."""
+    cards = host.HOW_TO_PLAY
+    page = min(st.session_state.get(key, 0), len(cards) - 1)
+    scope = "fragment" if key == "rules_page" else "app"  # inside the pop-up, only redraw the pop-up
+    title, words = cards[page]
+    dots = "".join(
+        f"<span style='display:inline-block;width:10px;height:10px;margin-right:5px;border:2px solid #2a1a0c;"
+        f"background:{'#a5512c' if i == page else ('#f1c26a' if i < page else '#fbf4e1')}'></span>"
+        for i in range(len(cards)))
+    st.markdown(
+        f"<div class='ai-kicker'>How to Play · {page + 1} of {len(cards)}</div>"
+        f"<div class='ai-caesar'><div class='ai-tile ai-caesar-tile'>C</div>"
+        f"<div><div class='ai-h' style='margin-bottom:4px'>{esc(title)}</div>"
+        f"<div class='ai-speech'>{esc(words)}</div>"
+        f"<div class='ai-note' style='margin-top:6px'>Caesar, your host</div></div></div>"
+        f"<div style='margin:12px 0 10px'>{dots}</div>", unsafe_allow_html=True)
+
+    back, nxt = st.columns(2)
+    if page > 0 and back.button("Back", key=f"{key}_back", width="stretch"):
+        st.session_state[key] = page - 1
+        st.rerun(scope=scope)
+    if page < len(cards) - 1:
+        if nxt.button("Next", key=f"{key}_next", type="primary", width="stretch"):
+            st.session_state[key] = page + 1
+            st.rerun(scope=scope)
+    elif nxt.button(finish_label, key=f"{key}_done", type="primary", width="stretch"):
+        st.session_state[key] = 0
+        on_finish()
 
 
 @st.dialog("How to Play", width="large")
 def rules_dialog():
-    how_to_play_body()
+    how_to_play_card("rules_page", on_finish=st.rerun, finish_label="Back to the game")
+
+
+def open_rules():
+    st.session_state.rules_page = 0
+    rules_dialog()
 
 
 # ---------- feed ----------
 
+# ---------- pacing ----------
+# New feed lines appear one at a time instead of all at once. st.session_state.shown
+# counts how many feed entries are visible. A fragment with run_every reveals the
+# next one on a timer, without rerunning the whole page. The player's input stays
+# usable the whole time; answering early shows the rest instantly.
+
+PACE_SECONDS = {"Normal": 1.8, "Fast": 0.8}  # "Click Next" and "All at once" use no timer
+PACE_OPTIONS = ["Normal", "Fast", "Click Next", "All at once"]
+
+
+def reveal_next():
+    """Show the next feed entry (phase headers come along with the line after them)."""
+    feed = st.session_state.feed
+    shown = st.session_state.shown
+    while shown < len(feed) and feed[shown][0] == "phase":
+        shown += 1
+    st.session_state.shown = min(shown + 1, len(feed))
+
+
+def next_speaker():
+    feed = st.session_state.feed
+    for kind, text in feed[st.session_state.shown:]:
+        if kind == "line":
+            speaker, sep, _ = str(text).partition(": ")
+            if sep and len(speaker) <= 24 and "Pair" not in speaker:
+                return speaker.strip()
+            return None
+    return None
+
+
 def feed_html(height):
     rows = []
-    for kind, text in st.session_state.feed:
+    for kind, text in st.session_state.feed[:st.session_state.shown]:
         if kind == "phase":
             rows.append(f"<div><span class='ai-feed-phase'>{esc(text)}</span></div>")
             continue
@@ -375,14 +451,44 @@ def feed_html(height):
                 rows.append(f"<div class='ai-feed-line{host}'><b>{esc(speaker)}:</b> {esc(words)}</div>")
             elif line.strip():
                 rows.append(f"<div class='ai-feed-line'>{esc(line)}</div>")
+    if st.session_state.shown < len(st.session_state.feed):
+        who = next_speaker()
+        typing = f"{esc(who)} is talking" if who else "Something's happening"
+        rows.append(f"<div class='ai-typing'><span class='ai-bubble'>• • •</span>{typing}</div>")
     body = "".join(rows) or "<div class='ai-empty'>Nothing yet.</div>"
     return f"<div class='ai-scroll' style='max-height:{height}px'><div>{body}</div></div>"
 
 
+def feed_body(height):
+    pace = st.session_state.get("pace", "Normal")
+    full_run = st.session_state.pop("full_run", False)
+    if pace == "All at once":
+        st.session_state.shown = len(st.session_state.feed)
+    elif pace in PACE_SECONDS and not full_run:
+        reveal_next()  # a timer tick
+
+    st.markdown(feed_html(height), unsafe_allow_html=True)
+
+    left = len(st.session_state.feed) - st.session_state.shown
+    if left > 0:
+        nxt, skip = st.columns(2)
+        if pace == "Click Next" and nxt.button("Next line", key="feed_next", type="primary", width="stretch"):
+            reveal_next()
+            st.rerun(scope="fragment")
+        if skip.button(f"Skip ({left} more)", key="feed_skip", width="stretch"):
+            st.session_state.shown = len(st.session_state.feed)
+            st.rerun(scope="fragment")
+    elif not full_run and pace in PACE_SECONDS:
+        st.rerun(scope="app")  # caught up: one full redraw stops the timer
+
+
 def show_feed(height=460):
+    pending = st.session_state.shown < len(st.session_state.feed)
+    every = PACE_SECONDS.get(st.session_state.get("pace")) if pending else None
+    st.session_state.full_run = True  # the first run of the fragment belongs to this page draw
     with st.container(key="panel_feed"):
         card_heading("Live feed", "What you hear")
-        st.markdown(feed_html(height), unsafe_allow_html=True)
+        st.fragment(run_every=every)(feed_body)(height)
 
 
 # ---------- Island Hour: the map ----------
@@ -548,17 +654,39 @@ def text_turn(kind, kicker, title, button, dark=False):
 
 
 def name_turn():
+    """Name + the three casting picks, on one card (picks are optional)."""
     tip = ui_text.TIPS["name"]
     with st.container(key="panel_turn"):
         card_heading("Casting", "Who are you?", "name")
         with st.form("name", border=False):
             name = st.text_input(tip["label"], placeholder=tip["example"], max_chars=human.MAX_NAME_LENGTH)
+            st.markdown(f"<div class='ai-kicker' style='margin-top:10px'>{esc(ui_text.TIPS['casting']['label'])}</div>"
+                        f"{tip_line('casting')}", unsafe_allow_html=True)
+            answers = []
+            for number, (left, right, _, _) in enumerate(ui_text.CASTING_PICKS):
+                answers.append(st.radio(f"{left} or {right}?", [left, right], index=None,
+                                        horizontal=True, key=f"pick_{number}"))
             if st.form_submit_button("Join the island", type="primary", width="stretch"):
                 if human.is_valid_player_name(name):
+                    save_casting_picks(answers)
                     human.set_player_name(name)
                     submit(name.strip())
                 st.warning("Pick a different name: letters only, up to 15 characters, "
                            "and not another contestant's name.")
+
+
+def save_casting_picks(answers):
+    """Store the picks where the interview can read them:
+    state["player_picks"] = ["funny", "a planner", ...] and state["player_bio"] = Caesar's bio line."""
+    picks = []
+    for answer, (left, right, left_words, right_words) in zip(answers, ui_text.CASTING_PICKS):
+        if answer == left:
+            picks.append(left_words)
+        elif answer == right:
+            picks.append(right_words)
+    state = st.session_state.state
+    state["player_picks"] = picks
+    state["player_bio"] = agents.player_casting_bio(picks)
 
 
 def vote_turn():
@@ -593,6 +721,13 @@ TEXT_TURNS = {  # kind -> (kicker, title, button, dark panel?)
 
 def show_turn():
     state = st.session_state.state
+    if st.session_state.error and st.session_state.error.startswith("SETUP: "):
+        with st.container(key="panel_turn"):
+            card_heading("Setup needed", "The AI can't connect yet")
+            st.markdown(esc(st.session_state.error[len("SETUP: "):]))
+            st.markdown("<div class='ai-tip'>Fix it, stop Streamlit with Ctrl+C, run it again, and start a new game. "
+                        "Or tick Fake AI in the sidebar to play without the AI.</div>", unsafe_allow_html=True)
+        return
     if st.session_state.error:
         with st.container(key="panel_turn"):
             card_heading("Uh oh", "Something crashed")
@@ -681,28 +816,36 @@ inject_css()
 
 with st.sidebar:
     st.markdown("<div class='ai-h'>Agent Island</div>", unsafe_allow_html=True)
-    if st.button("How to Play", width="stretch", key="rules_side"):
-        rules_dialog()
+    if st.button("Rules", width="stretch", key="rules_side"):
+        open_rules()
     mode = st.selectbox("Mode", ["quick", "standard"], format_func=str.title)
     fake = st.checkbox("Fake AI (no tokens)", value=llm.FAKE_AI)
     if st.button("New game", type="primary", width="stretch"):
         start_game(mode, fake)
         st.rerun()
     st.divider()
+    st.selectbox("Line speed", PACE_OPTIONS, key="pace",
+                 help="How new lines appear. Your input works the whole time; answering shows the rest at once.")
     producer = st.toggle("Producer view", value=False)
     st.caption("Private conversations are heard only by the two people in them.")
 
 show_header()
 
+def begin_from_welcome():
+    start_game(mode, fake)
+    st.rerun()
+
+
 if "state" not in st.session_state:
-    with st.container(key="panel_welcome"):
-        card_heading("Before you play", "How to Play")
-        how_to_play_body()
-        st.markdown("<div class='ai-tip' style='margin-top:12px'>Pick a mode in the sidebar, then start.</div>",
-                    unsafe_allow_html=True)
-        if st.button("Start a new game", type="primary"):
-            start_game(mode, fake)
-            st.rerun()
+    _, middle, _ = st.columns([1, 3, 1])
+    with middle:
+        with st.container(key="panel_welcome"):
+            how_to_play_card("welcome_page", on_finish=begin_from_welcome, finish_label="Let's play!")
+        st.write("")
+        if st.button("Skip the intro and start", key="skip_intro"):
+            begin_from_welcome()
+        st.markdown("<div class='ai-sub' style='margin-top:6px'>Pick Quick or Standard in the sidebar first. "
+                    "The Rules button brings these cards back anytime.</div>", unsafe_allow_html=True)
     st.stop()
 
 state = st.session_state.state
@@ -717,6 +860,9 @@ with main_column:
     else:
         show_feed()
 with side_column:
+    _, rules_spot = st.columns([3, 1])
+    if rules_spot.button("Rules", key="rules_game", width="stretch"):
+        open_rules()
     if in_island_hour and not st.session_state.error and not state["blocked_reason"]:
         show_island_side()
     else:
