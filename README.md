@@ -78,7 +78,7 @@ the actual published teammate functions and the official Quick/Standard launcher
 It does not require an API key or call a real model. Live-model quality, rate
 limits, token usage and the web interface require separate playtesting.
 
-The suite contains 135 checks. The Streamlit forms check runs when `streamlit`
+The suite contains 144 checks. The Streamlit forms check runs when `streamlit`
 and `pandas` are installed; otherwise it is explicitly skipped. With the full
 requirements installed, both Quick and Standard are exercised through the
 actual Streamlit forms to a winner and a saved record. No browser rendering
@@ -136,15 +136,31 @@ code 1; successfully evaluated files still appear in the report.
 - The report separates real, fake and unknown model modes. Simulated games are
   useful for testing the evaluator, not evidence of real agent quality.
 
-### Interview dependency
+### Opening interviews: connected
 
-Julia's casting-bio, interview-question and interview-answer functions are not
-yet published at the inspected base. This update does not invent their names
-or payloads and does not present ordinary introductions as completed interviews.
-To connect the opening, first agree on the public casting-bio representation,
-question mapping and answer signatures. Caesar's question-generation input must
-exclude secret personalities, scores, notes and confessionals. Turanya also needs
-the agreed question/answer state fields for display.
+The intro phase now uses Julia's published interview functions. Turanya's
+existing casting form stores up to three optional phrase choices in
+`state["player_picks"]`. The engine builds public bios using
+`agents.interview_bio(name, player_picks)` and calls
+`host.host_interview_questions(players, bios)` once. Only roster keys and public
+bios are passed to that callback; private notes, opinions, confessionals and
+personality prompts are never passed by the engine.
+
+Each question is published as a Caesar line in its own engine step. AI answers
+come from `agents.agent_interview_answer(name, question)`; the human answers in
+the existing intro input. The answer replaces the old introduction, then the
+engine proceeds to pairing. The answer card displays the human's actual question.
+The published host helper fills missing questions with its existing backups,
+and the AI-answer helper falls back to its existing introduction only if needed.
+
+Saved fields are `player_picks`, `player_bio`, `interview_bios`,
+`interview_questions`, `interview_asked`, and `intro_answers`. Cached questions
+and published-question tracking prevent repeated calls or duplicate questions
+while waiting for input. Skipped picks (including the current terminal flow)
+use the published mystery bio; no extra mandatory screen was introduced.
+`connect_team=False` keeps legacy rule tests and explicit offline integrations
+on their old intro callback. A partially supplied interview interface blocks
+rather than silently pretending an interview occurred.
 
 ### Tier 2 engine update
 
@@ -158,6 +174,6 @@ public speeches on earlier beats, but cannot host one-to-one conversations.
 
 Notebook storage and post-game popularity/read/prediction comparison helpers
 are implemented; the optional notebook UI and reveal rendering are not connected.
-Caesar-selected pairing and interviews still await published teammate interfaces.
+Caesar-selected pairing still awaits a published teammate interface.
 See [TIER_TWO_HANDOFF.md](TIER_TWO_HANDOFF.md) for the adjustable popularity formula,
 helper APIs, integration boundaries and remaining work.

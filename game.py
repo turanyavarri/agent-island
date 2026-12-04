@@ -36,6 +36,9 @@ NO_INPUT = object()
 def future_hooks():
     """Placeholders to connect after agreeing on team interfaces."""
     return {
+        "interview_bio": None,
+        "interview_questions": None,
+        "interview_answer": None,
         "pair_pitch": None,
         "jury_vote": None,
         "break_tie": None,
@@ -100,6 +103,11 @@ def load_services(hooks=None, *, connect_team=True):
     if connect_team:
         from adapters import island_hooks
         services.update(island_hooks())
+        from agents import interview_bio, agent_interview_answer
+        from host import host_interview_questions
+        services.update(interview_bio=interview_bio,
+                        interview_questions=host_interview_questions,
+                        interview_answer=agent_interview_answer)
         services["team_private_visibility"] = DEFAULT_PRIVATE_VISIBILITY
 
     import llm
@@ -163,6 +171,11 @@ def new_game(players=None, *, island_mode=None, private_visibility=None,
         "island_policies": {"private_visibility": private_visibility, "quota_policy": quota_policy},
         "round": 0,
         "cast": players[:],
+        "player_picks": [],
+        "interview_bios": {},
+        "interview_questions": {},
+        "interview_asked": [],
+        "intro_answers": {},
         "players": players,
         "pairs": [],
         "transcript": [],
@@ -562,6 +575,54 @@ def announce_immunity(state, names, pair_number, announcement=None):
     public_line(state, "Caesar", text)
 
 
+def advance_interview(state, services, player_input):
+    """Published interview API: public bios -> one question batch -> Q/A turns.
+
+    The host callback gets only role keys and public bios, never the game state.
+    Each question is published once in its own step before requesting an answer.
+    Questions and answers remain in the saved state and public transcript.
+    """
+    required = ("interview_bio", "interview_questions", "interview_answer")
+    if any(not callable(services.get(key)) for key in required):
+        return block(state, "Waiting for the complete published interview interface.")
+    if not state.get("interview_questions"):
+        picks = state.get("player_picks", [])
+        if (not isinstance(picks, list) or len(picks) > 3 or
+                any(not isinstance(pick, str) or not pick.strip() or len(pick) > 100 for pick in picks)):
+            raise ValueError("Casting picks must contain up to three non-empty phrases.")
+        roster = state["players"][:]
+        with redirect_stdout(io.StringIO()):
+            bios = {name: checked_text(services["interview_bio"](name, picks[:])) for name in roster}
+            questions = services["interview_questions"](roster[:], dict(bios))
+        if not isinstance(questions, dict) or set(questions) != set(roster):
+            raise ValueError("Interview questions must map every active role key to one question.")
+        questions = {name: checked_text(questions[name]) for name in roster}
+        state["interview_bios"] = bios
+        state["player_bio"] = bios[HUMAN_NAME]
+        state["interview_questions"] = questions
+    name = state["players"][state["turn_index"]]
+    question = state["interview_questions"][name]
+    asked = state.setdefault("interview_asked", [])
+    if name not in asked:
+        public_line(state, "Caesar", question)
+        asked.append(name)
+        return state
+    if name == HUMAN_NAME:
+        if need_input(state, "intro", player_input):
+            return state
+        answer = checked_text(player_input)
+    else:
+        with redirect_stdout(io.StringIO()):
+            answer = checked_text(services["interview_answer"](name, question))
+    public_line(state, show(name, services["names"]), answer)
+    state.setdefault("intro_answers", {})[name] = answer
+    state["waiting_for"] = None
+    state["turn_index"] += 1
+    if state["turn_index"] == len(state["players"]):
+        move_to(state, "pairing")
+    return state
+
+
 def step(state, services, player_input=NO_INPUT):
     """Advance one action or wait for input or a missing adapter.
 
@@ -619,6 +680,10 @@ def step(state, services, player_input=NO_INPUT):
         )
 
         move_to(state, "intro")
+
+    elif phase == "intro" and any(services.get(key) is not None for key in
+                                   ("interview_bio", "interview_questions", "interview_answer")):
+        advance_interview(state, services, player_input)
 
     elif phase in (
         "intro",
@@ -1194,7 +1259,7 @@ def read_player_input(state, services):
         )
 
     prompts = {
-        "intro": "Introduce yourself: ",
+        "intro": "Your answer to Caesar: " if state.get("interview_questions") else "Introduce yourself: ",
         "speak": "Your turn to talk: ",
         "confess": "Your private confessional: ",
         "pitch": "Make your finalist pair's pitch: ",

@@ -643,10 +643,17 @@ def show_whispers(my_convo):
 
 def text_turn(kind, kicker, title, button, dark=False):
     tip = ui_text.TIPS[kind]
+    question = (st.session_state.state.get("interview_questions", {}).get(HUMAN_NAME)
+                if kind == "intro" else None)
+    if question:
+        kicker, title, button = "Opening interview", "Caesar has a question for you", "Answer Caesar"
     with st.container(key=f"{'dark' if dark else 'panel'}_turn"):
         card_heading(kicker, title, kind)
+        if question:
+            st.markdown(f"**Caesar:** {esc(question)}")
         with st.form(kind, clear_on_submit=True, border=False):
-            text = st.text_area(tip["label"], placeholder=tip["example"], height=110)
+            text = st.text_area("Your answer" if question else tip["label"],
+                                placeholder=tip["example"], height=110)
             if st.form_submit_button(button, type="primary", width="stretch"):
                 if human.is_valid_speech(text):
                     submit(text.strip())

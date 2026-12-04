@@ -1,0 +1,175 @@
+"""Interview engine and published-interface checks; no paid model calls."""
+from copy import deepcopy
+import importlib.util
+import unittest
+
+import game
+import test_engine as engine_tests
+import test_team_adapters as contracts
+
+
+def fixture():
+    state = game.new_game()
+    state.update(phase="intro", player_picks=["funny", "a planner", "trusting"])
+    state["notes"] = {"Villain": ["PRIVATE-NOTE"]}
+    state["confessionals"] = {"Villain": "PRIVATE-CONFESSION"}
+    services = engine_tests.services()
+    calls = []
+    def questions(players, bios):
+        calls.append((players[:], dict(bios)))
+        return {person: f"{person}, what should everyone know about you?" for person in players}
+    services.update(interview_bio=lambda person, picks: "Public tape: " + ", ".join(picks),
+                    interview_questions=questions,
+                    interview_answer=lambda person, question: "My interview answer.",
+                    intro=lambda person: (_ for _ in ()).throw(AssertionError("Old intro must not run.")))
+    return state, services, calls
+
+
+def finish_intro(state, services):
+    for _ in range(40):
+        if state["phase"] == "pairing":
+            return
+        game.step(state, services, "My human answer." if state["waiting_for"] else game.NO_INPUT)
+    raise AssertionError("Interview did not finish.")
+
+
+class InterviewTests(unittest.TestCase):
+    def test_one_question_batch_public_qa_and_no_duplicate_intros(self):
+        state, services, calls = fixture()
+        finish_intro(state, services)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(state["transcript"]), 2 * len(state["players"]))
+        self.assertEqual(state["interview_asked"], state["players"])
+        self.assertEqual(set(state["intro_answers"]), set(state["players"]))
+        for index, person in enumerate(state["players"]):
+            self.assertEqual(state["transcript"][2 * index], "Caesar: " + state["interview_questions"][person])
+            self.assertEqual(state["transcript"][2 * index + 1],
+                             game.show(person, services["names"]) + ": " + state["intro_answers"][person])
+        self.assertEqual(len(state["dialogue_log"]), 2 * len(state["players"]))
+        self.assertTrue(all(row["scope"] == "public" and row["listeners"] == state["cast"]
+                            for row in state["dialogue_log"]))
+        self.assertEqual(state["phase"], "pairing")
+
+    def test_human_waiting_and_saved_reentry_do_not_repeat_host_calls(self):
+        state, services, calls = fixture()
+        game.step(state, services)
+        self.assertEqual(len(state["transcript"]), 1)
+        self.assertIsNone(state["waiting_for"])
+        for _ in range(3):
+            game.step(state, services)
+            self.assertEqual(state["waiting_for"], "intro")
+        state = deepcopy(state)
+        game.step(state, services, "My human answer.")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(state["transcript"]), 2)
+        self.assertEqual(state["intro_answers"]["You"], "My human answer.")
+        self.assertIsNone(state["waiting_for"])
+
+    def test_host_receives_only_public_bios_and_picks(self):
+        state, services, calls = fixture()
+        game.step(state, services)
+        roster, bios = calls[0]
+        self.assertEqual(roster, state["players"])
+        self.assertEqual(set(bios), set(roster))
+        self.assertIn("funny, a planner, trusting", bios["You"])
+        self.assertNotIn("PRIVATE", repr(calls))
+        self.assertEqual(state["player_bio"], bios["You"])
+
+    def test_missing_interface_blocks_instead_of_silently_skipping_interviews(self):
+        state, services, calls = fixture()
+        services["interview_answer"] = None
+        game.step(state, services)
+        self.assertIn("interview interface", state["blocked_reason"])
+        self.assertEqual(calls, [])
+        self.assertEqual(state["transcript"], [])
+
+    def test_invalid_picks_or_questions_are_not_published(self):
+        for picks in ("funny", ["a"] * 4, [True], [""]):
+            state, services, calls = fixture()
+            state["player_picks"] = picks
+            with self.assertRaises(ValueError):
+                game.step(state, services)
+            self.assertEqual(calls, [])
+        for questions in ({}, {"You": "Question?"}, "not a dictionary"):
+            state, services, calls = fixture()
+            services["interview_questions"] = lambda *args: questions
+            with self.assertRaises(ValueError):
+                game.step(state, services)
+            self.assertEqual(state["transcript"], [])
+
+    def test_questions_and_answers_are_in_save_snapshot(self):
+        state, services, calls = fixture()
+        finish_intro(state, services)
+        records = []
+        services["save_game"] = lambda data, folder: records.append(deepcopy(data)) or "saved.json"
+        game.save_progress(state, services)
+        self.assertEqual(records[0]["player_picks"], state["player_picks"])
+        self.assertEqual(records[0]["interview_questions"], state["interview_questions"])
+        self.assertEqual(records[0]["intro_answers"], state["intro_answers"])
+
+    def test_skipped_picks_use_the_existing_public_mystery_bio(self):
+        contracts.TeamAdapterTests.run_contract(self, '''
+        state = game.new_game()
+        state["phase"] = "intro"
+        services = game.load_services()
+        assert services["interview_questions"] is host.host_interview_questions
+        assert services["interview_answer"] is agents.agent_interview_answer
+        assert services["interview_bio"] is agents.interview_bio
+        calls = []
+        def host_json(instructions, prompt, **kwargs):
+            calls.append(prompt)
+            assert "PRIVATE-SECRET" not in prompt
+            assert "A mystery" in prompt
+            assert agents.CASTING_BIOS["Villain"] in prompt
+            return {"questions": {"Abel": "Abel, what makes you a good teammate?"}}
+        state["notes"] = {"Villain": ["PRIVATE-SECRET"]}
+        with patch.object(host, "ask_ai_json", host_json):
+            for _ in range(40):
+                if state["phase"] == "pairing":
+                    break
+                game.step(state, services, "I am Bella." if state["waiting_for"] else game.NO_INPUT)
+        assert state["phase"] == "pairing"
+        assert len(calls) == 1
+        assert set(state["interview_questions"]) == set(state["players"])
+        assert state["interview_questions"]["Charmer"] == "Abel, what makes you a good teammate?"
+        assert len(state["intro_answers"]) == len(state["players"])
+        ''')
+
+    def test_published_ai_answer_falls_back_to_intro_only_when_needed(self):
+        contracts.TeamAdapterTests.run_contract(self, '''
+        with patch.object(agents, "ask_ai", return_value=""), patch.object(agents, "agent_intro", return_value="Fallback answer.") as fallback:
+            assert agents.agent_interview_answer("Charmer", "Abel, who are you?") == "Fallback answer."
+            fallback.assert_called_once_with("Charmer")
+        ''')
+
+    @unittest.skipUnless(importlib.util.find_spec("streamlit") and importlib.util.find_spec("pandas"),
+                         "Install requirements.txt for the real forms check.")
+    def test_three_web_picks_reach_the_host_and_question_is_on_answer_card(self):
+        contracts.TeamAdapterTests.run_contract(self, '''
+        from streamlit.testing.v1 import AppTest
+        from pathlib import Path
+        calls = []
+        def questions(players, bios):
+            calls.append(dict(bios))
+            return {person: f"{agents.SHOW_NAMES.get(person, person)}, what matters to you?" for person in players}
+        with patch.object(host, "host_interview_questions", questions):
+            at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
+            next(b for b in at.button if b.label == "New game").click().run()
+            at.text_input[0].set_value("Bella")
+            for radio, value in zip(at.radio, ("Funny", "Planner", "Trusting")):
+                radio.set_value(value)
+            next(b for b in at.button if b.label == "Join the island").click().run()
+            assert not at.exception, str(at.exception)
+            state = at.session_state["state"]
+            assert state["waiting_for"] == "intro"
+            assert state["player_picks"] == ["funny", "a planner", "trusting"]
+            assert len(calls) == 1 and "funny, a planner and trusting" in calls[0]["You"]
+            assert any(state["interview_questions"]["You"] in item.value for item in at.markdown)
+            assert at.text_area[0].label == "Your answer"
+            at.text_area[0].set_value("Trust matters to me.")
+            next(b for b in at.button if b.label == "Answer Caesar").click().run()
+            assert not at.exception, str(at.exception)
+            state = at.session_state["state"]
+            assert state["intro_answers"]["You"] == "Trust matters to me."
+            assert len(calls) == 1
+        ''')

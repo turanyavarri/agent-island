@@ -113,7 +113,7 @@ remain stored; this helper does not expose them before the end of the game.
 
 - Caesar-selected pairing: latest main still has no published pairing
   selection callback/schema. Existing random pairing remains in place.
-- Interviews/casting bios: teammate writing/API not yet published.
+- Interviews/casting bios: now connected; see the interview follow-up below.
 - Spotlight and private feelings in shared hidden-dialogue prompts are not
   enabled. The latter still requires a privacy design decision.
 
@@ -132,3 +132,15 @@ Verification: 135 automated tests passed, including actual headless Streamlit
 forms for Quick and Standard with simulated model services. No live AI was
 called. Eight dedicated wrap-up regressions cover both game lengths, all action
 rejections, human replies, simultaneous chats, and exact four-line completion.
+
+## Interview follow-up (base 678bf02)
+
+Published functions are now wired to the intro phase. The existing web picks
+screen supplies player_picks, and the answer card displays the actual question.
+The engine calls host_interview_questions(players, bios) once using only
+interview_bio(name, player_picks) outputs. It publishes each Caesar question
+once, then the corresponding human or agent_interview_answer response. There
+is no second introduction. Public questions, answers and casting bios are saved.
+The terminal uses its existing human input with an empty-picks mystery bio.
+Nine interview tests plus all previous tests pass: 144 total. The optional
+notebook form/reveal screens and Caesar-selected pairing remain separate work.

@@ -32,7 +32,7 @@ class WebIntegrationTests(unittest.TestCase):
                     label = "Join the island"
                 elif kind in ("intro", "speak", "confess", "pitch", "island_line"):
                     at.text_area[0].set_value("I will support my partner and remember our promises.")
-                    label = {"intro": "Introduce myself", "speak": "Say it", "confess": "Save confession",
+                    label = {"intro": "Answer Caesar", "speak": "Say it", "confess": "Save confession",
                              "pitch": "Make my pitch", "island_line": "Send"}[kind]
                 elif kind == "island_action":
                     # buttons live in the room cards: "Walk here" (key walk_<room>), "Talk to X", stay/leave

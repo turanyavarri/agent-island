@@ -62,14 +62,14 @@ malformed ballots, duplicate predictions, lexical limits, report CLI behavior,
 and evaluation of an actual saved fake-AI game. The Streamlit forms check plays
 Quick and Standard to a winner with the updated roster and notice history.
 
-Blocked: interview integration
-The inspected host.py/agents.py do not publish the new casting-bio and interview
-functions. No external function names or return formats were guessed, and
-ordinary intros remain the working fallback. Before connecting, Julia needs to
-publish/confirm the public bio fields, all-contestant question return format,
-AI answer signature, and retry/fallback behavior. Turanya needs those shared
-state fields for the casting-picks and question display. Caesar must receive
-only public bios/context, never the secret personality dictionary.
+Interview integration: completed on base 678bf02
+The existing name-and-casting screen supplies player_picks. game.load_services()
+connects the published interview_bio, host_interview_questions, and
+agent_interview_answer functions. Questions are generated once from public bios;
+each Caesar question and contestant answer is public and saved. Answers replace
+old intros. The human card now shows their actual question and "Answer Caesar".
+The terminal asks for the answer using its existing input and skips casting picks
+with the published mystery bio. No model, personality or host source was edited.
 
 Tier 2 follow-up
 Popularity-weighted ordering, private-only one-to-ones, two lines per beat and
@@ -77,7 +77,7 @@ final-beat freezing are now connected. The team confirmed the freeze rule in
 the uploaded meeting recordings: the last beat allows no actions and finishes
 existing conversations. Notebook storage and reveal calculations are ready as
 engine-owned helpers; their UI integration is still pending. Caesar-selected
-pairing and interviews still await teammate APIs. Shared hidden-dialogue prompts
+pairing still awaits a teammate API. Shared hidden-dialogue prompts
 still omit private feelings. See TIER_TWO_HANDOFF.md for details and file changes.
 
 Files
@@ -87,3 +87,9 @@ Added: evaluate.py, test_evaluate.py, test_tier_one.py.
 No AI character, host, player-input, model-connection or save helper source was
 edited. Shared new state keys: action_notices, dialogue_log, recording_version,
 ai_mode, provider and model. None of the raw audit data is added to player/agent views.
+
+Interview follow-up files: game.py, app.py, test_web_integration.py, README.md,
+BELLA_HANDOFF.txt, TIER_TWO_HANDOFF.md; added test_interview.py.
+Verification: 144 automated tests, including nine interview regressions and
+headless Quick/Standard web games. No paid/live model calls.
+apply_interview_update.py is an installer, not project source; do not commit it.
