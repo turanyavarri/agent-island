@@ -14,6 +14,8 @@ Functions other files use:
                                                 -> {"pair_number": 1, "reason": "..."}
     host_choose_twist(game)                     -> {"twist", "target", "prediction", "announcement"}
     host_interview_questions(contestants, bios) -> {role: Caesar's question}
+    host_pick_pairs(players, transcript, player_picks)
+                                                -> {"pairs": [...], "announcement": str} or None
     host_predict(transcript, pairs, immune_pairs=None)
                                                 -> Caesar's secret prediction (pair number)
 """
@@ -21,7 +23,7 @@ Functions other files use:
 import random
 
 from llm import ask_ai, ask_ai_json
-from agents import SHOW_NAMES, format_pairs, role_for_name, pronouns_text
+from agents import SHOW_NAMES, format_pairs, role_for_name, pronouns_text, interview_bio
 
 
 # The host's personality: an original host inspired by Caesar Flickerman.
@@ -264,6 +266,61 @@ def host_announce_pairs(pairs):
         "End with a lively transition toward gameplay.",
         length="4-6 sentences"
     )
+
+
+# ---------- Caesar picks the pairs ----------
+# After the interviews, Caesar pairs everyone up for maximum drama and says why.
+# He only sees PUBLIC things: casting bios and what people said out loud, never
+# the secret personalities. One AI call does both the picking and the announcement.
+#
+# players:      everyone in the game, like ["You", "Charmer", "Villain", ...]
+# transcript:   the public lines so far (the interviews/intros)
+# player_picks: the human's this-or-that picks, for their casting bio (optional)
+# Returns {"pairs": [("Charmer", "You"), ...], "announcement": "..."},
+# or None if the AI's answer isn't a valid pairing. Then the engine should fall back
+# to random pairs and host_announce_pairs, exactly like before.
+def host_pick_pairs(players, transcript=None, player_picks=None, rng=random):
+    if len(players) % 2 or len(set(players)) != len(players):
+        return None
+    order = players[:]
+    rng.shuffle(order)  # mix up the order he reads them in, so he doesn't always pair the first two
+    tapes = "\n".join(f"- {host_name(p)}: {interview_bio(p, player_picks)}" for p in order)
+    heard = "\n".join((transcript or [])[-20:]) or "(No interviews yet.)"
+    question = (
+        "You've just interviewed every contestant on opening night. Their casting tapes:\n" + tapes
+        + "\n\nWhat they said in their interviews:\n" + heard
+        + f"\n\nNow YOU decide the pairs: split all {len(players)} contestants into {len(players) // 2} pairs, "
+        "for the most entertaining television. Odd couples, clashing styles, people who will have to "
+        "work to trust each other. Base your choices ONLY on the casting tapes and what you heard "
+        "tonight; never mention personality types or secrets. Every contestant must be in exactly one pair. "
+        "Then write your announcement: reveal each pair with one playful reason drawn from tonight, "
+        "4-6 sentences in total, ending with a lively send-off into the game. "
+        'Reply as JSON: {"pairs": [["<name>", "<name>"], ...], "announcement": "<what you say>"}'
+    )
+    result = ask_ai_json(HOST_PERSONALITY, question, max_tokens=1200)
+    if not isinstance(result, dict) or not isinstance(result.get("pairs"), list):
+        return None
+
+    pairs, used = [], set()
+    for pair in result["pairs"]:
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            return None
+        a, b = (role_for_name(name, players) or _human_from(name, players) for name in pair)
+        if a is None or b is None or a == b or a in used or b in used:
+            return None
+        used.update((a, b))
+        pairs.append((a, b))
+    announcement = result.get("announcement")
+    if used != set(players) or not isinstance(announcement, str) or not announcement.strip():
+        return None
+    return {"pairs": pairs, "announcement": announcement.strip()}
+
+
+def _human_from(name, players):
+    """The AI may call the human 'our human contestant' if they have no name yet."""
+    if "You" in players and str(name).strip().lower() in ("you", "our human contestant", host_name("You").lower()):
+        return "You"
+    return None
 
 
 # Elimination reveal. pair = a tuple like ("Villain", "Loyalist")
