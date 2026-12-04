@@ -111,8 +111,7 @@ remain stored; this helper does not expose them before the end of the game.
 
 ## Still pending; do not present as implemented
 
-- Caesar-selected pairing: latest main still has no published pairing
-  selection callback/schema. Existing random pairing remains in place.
+- Caesar-selected pairing is connected in the final engine follow-up below.
 - Interviews/casting bios: now connected; see the interview follow-up below.
 - Spotlight and private feelings in shared hidden-dialogue prompts are not
   enabled. The latter still requires a privacy design decision.
@@ -143,4 +142,21 @@ once, then the corresponding human or agent_interview_answer response. There
 is no second introduction. Public questions, answers and casting bios are saved.
 The terminal uses its existing human input with an empty-picks mystery bio.
 Nine interview tests plus all previous tests pass: 144 total. The optional
-notebook form/reveal screens and Caesar-selected pairing remain separate work.
+notebook form/reveal screens remain separate UI work; the pairing follow-up is
+now complete below.
+
+## Final engine follow-up
+
+I connected Julia's host_pick_pairs(players, transcript, player_picks) function,
+published in c688f53. The shared choose_pairs adapter receives only public data.
+I validate the pairs before assigning them and reuse the returned announcement
+without another host call. Invalid output uses the existing random fallback.
+I store pairing_status and keep the assigned pairs stable during retries.
+
+I also compute reveal_data automatically after the winner is decided and the
+phase is finished. The existing save path includes these computed results.
+I keep private reads and rankings out of all in-game agent views.
+
+My final check adds test_final_audit.py. The suite now contains 156 checks.
+The notebook form/sidebar and reveal screens remain Turanya's work; the data
+and validation functions they need are implemented.
