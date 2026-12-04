@@ -585,178 +585,67 @@ def host_interview_questions(contestants, bios, rng=random):
 
 # ---------- Caesar's How to Play ----------
 # Fixed script: no AI call, free, instant, and consistent with game rules.
-# Used for the opening tutorial. (Friday P1: cut to Caesar's welcome plus 3 grouped
-# cards and use the clock and "Island Time"; the full Rules list now lives in
-# show_words.RULES.)
-# Each card is (title, what Caesar says).
+# Caesar's welcome plus the grouped cards, nothing more: every other rule shows up as a
+# one-line tip (show_words.TIPS) the first time its screen appears, and the full list
+# is show_words.RULES behind the Rules button. Quick gets 3 cards, Standard gets 4
+# (the immunity card). Words: "contestants", never "AI"; "Island Time", never "Island Hour".
+# Immunity: say WHEN, never the rule Caesar uses to pick (that's revealed at the end).
 
-HOW_TO_PLAY = [
-    ("Welcome to Agent Island",
-     "Ladies, gentlemen, and exceptionally convincing liars... "
-     "WELCOME to Agent Island! I'm Caesar, your host, and darling, "
-     "have we got a show for you!\n\n"
-     "You're the only human among a cast of AI contestants, each "
-     "with a secret personality, hidden motives, and a strategy "
-     "of their own. They don't know which contestant is human, "
-     "and you don't know their secret roles.\n\n"
-     "Make friends. Make enemies. Make promises you may or may "
-     "not keep. Whatever it takes to survive.\n\n"
-     "But remember: on this island, everyone has an agenda."),
+def how_to_play(*, standard):
+    """The cards for this mode, as a list of (title, what Caesar says).
+    standard: True for Standard, False for Quick. Required and named, like rules_for()."""
+    clock = "Noon to 6 pm" if standard else "Noon to 4 pm"
+    rounds = "Two rounds of scheming, then the final." if standard else "One round of scheming, then the final."
+    sign_off = "\n\nEverything else, I'll explain when it happens. Enjoy the island, darlings."
+    cards = [
+        ("Welcome to Agent Island",
+         "Ladies, gentlemen, and exceptionally convincing liars... WELCOME to Agent Island!\n\n"
+         "I'm Caesar, your host, and darling, have we got a show for you.\n\n"
+         "Everyone on this island has a personality of their own, hidden motives, and something to prove.\n\n"
+         "Make friends. Make enemies. Make promises you may or may not keep."),
 
-    ("Casting & Pairing",
-     "First, you'll make your casting picks, meet your fellow "
-     "contestants, and sit down for a little interview with me.\n\n"
-     "Based on what I learn about everyone, I'll assign the pairs. "
-     "You can't choose your partner, and your pairing lasts "
-     "the entire game.\n\n"
-     "You survive together, get eliminated together, and win "
-     "together. You're free to form other alliances, but your "
-     "partner's fate is tied to yours.\n\n"
-     "Will I give you your perfect match or your worst nightmare? "
-     "Well, darling, where's the fun in telling you that?"),
+        ("Two ways to win, darling",
+         "You're the only human on this island. Everyone knows there's a human among them, "
+         "but nobody knows who.\n\n"
+         "WIN OVER THE JURY\n"
+         "Survive the votes with your partner, then convince the jury that you deserve to win.\n\n"
+         "KEEP YOUR SECRET\n"
+         "The other contestants will privately guess who the human is throughout the game. "
+         "If none of them correctly identifies you, the victory is yours alone, whatever the "
+         "jury decides, even if you've been voted out.\n\n"
+         "Who says you have to survive to win?"),
 
-    ("Immunity — Standard Mode",
-     "In Standard mode, before each Island Hour, I may award "
-     "immunity to one pair... or no pair at all.\n\n"
-     "An immune pair cannot be voted out that round. Nobody "
-     "can vote against them, no matter how much they might "
-     "want to.\n\n"
-     "Immunity lasts for that round only and is not available "
-     "in Quick mode.\n\n"
-     "Nothing shakes up a good elimination plan quite like "
-     "a little intervention from yours truly."),
-
-    ("Island Hour: What You Can Do",
-     "Every round begins with Island Hour, from 6 PM to 9 PM. "
-     "Time advances in turns as everyone moves around the "
-     "island, socializes, and schemes.\n\n"
-     "On your turn, you can:\n"
-     "- Stay and listen.\n"
-     "- Move to another location.\n"
-     "- Start a private chat with someone in your room.\n"
-     "- Leave an ongoing private chat.\n"
-     "- Speak publicly at the Fire Pit.\n\n"
-     "Available actions depend on your location and whether "
-     "you're already in a conversation.\n\n"
-     "The final beat is for wrapping up existing chats only. "
-     "No new actions or movement are allowed in that last beat.\n\n"
-     "Spend your time wisely. The island doesn't stop moving "
-     "just because you're thinking."),
-
-    ("Locations & Conversation Privacy",
-     "There are four places to socialize on Agent Island:\n\n"
-     "FIRE PIT — Public group conversations. Everyone present "
-     "can hear what is said.\n\n"
-     "BEACH — Private one-on-one conversations.\n"
-     "KITCHEN — Private one-on-one conversations.\n"
-     "HAMMOCKS — Private one-on-one conversations.\n\n"
-     "Only the participants in a private chat can hear it. "
-     "You cannot join someone else's private conversation.\n\n"
-     "So while you're enjoying a lovely evening at the Fire Pit, "
-     "your name might be coming up somewhere else entirely."),
-
-    ("Private Chats",
-     "Want to make a secret deal, confront a rival, or find out "
-     "where someone's loyalties really lie? Pull them aside.\n\n"
-     "To start a private chat, you must both be in the same "
-     "private location and available to talk. Only the person "
-     "starting the chat uses a conversation allowance.\n\n"
-     "Private chats last up to four lines, with two lines "
-     "per beat. You can leave early or move to another room "
-     "to end the conversation.\n\n"
-     "Leaving early slightly lowers the other contestant's "
-     "opinion of you. After a chat ends, both participants "
-     "must wait one beat before starting another.\n\n"
-     "A word of advice, darling: walking away can say just "
-     "as much as staying."),
-
-    ("Trust, Alliances & Rivalries",
-     "Your fellow contestants aren't just talking. They're "
-     "listening, remembering, and forming opinions about "
-     "you and each other.\n\n"
-     "Every AI has its own private feelings about the other "
-     "contestants. Those feelings evolve based on what they "
-     "personally hear and experience.\n\n"
-     "Your promises, accusations, friendships, and betrayals "
-     "can influence future conversations, alliances, and votes. "
-     "Different personalities may react very differently "
-     "to the exact same thing.\n\n"
-     "And just because someone smiles at you doesn't mean "
-     "they're on your side."),
-
-    ("Your Notebook & Predictions",
-     "After Island Hour, take a moment to gather your thoughts "
-     "in your private notebook.\n\n"
-     "Record who you trust, what you suspect, and who you "
-     "think will be eliminated. Nobody else can read your "
-     "answers.\n\n"
-     "I'll be making elimination predictions of my own. "
-     "At the end of the game, we'll compare our predictions "
-     "and see who read the island better.\n\n"
-     "Think you know my contestants better than I do? "
-     "Oh, darling, I welcome the challenge."),
-
-    ("The Confessional",
-     "Now, away from the smiling faces and questionable "
-     "promises, it's time to tell the camera what you "
-     "REALLY think.\n\n"
-     "Share your suspicions, frustrations, alliances, "
-     "or secret plans in your private confessional. "
-     "Other contestants cannot hear it.\n\n"
-     "The AI contestants have confessionals of their own, "
-     "so what they say in public may be very different "
-     "from what they actually believe.\n\n"
-     "Go on. Give us something worth watching."),
-
-    ("Voting & Elimination",
-     "It's time to decide whose island adventure ends tonight.\n\n"
-     "Each contestant casts one vote for the pair they "
-     "want to eliminate.\n\n"
-     "You cannot vote for:\n"
-     "- Your own pair.\n"
-     "- A pair with immunity that round.\n\n"
-     "The pair with the most votes is eliminated. Both "
-     "partners leave the competition together. If there's "
-     "a tie, I make the deciding call.\n\n"
-     "But don't celebrate too quickly. The people you send "
-     "home may be the very people who decide whether you win."),
-
-    ("The Final & Jury",
-     "When only two pairs remain, it's time for our grand finale!\n\n"
-     "Each finalist pair makes a final pitch explaining "
-     "why they deserve to win.\n\n"
-     "The eliminated contestants become the jury. Each "
-     "juror casts one vote for the pair they want to WIN. "
-     "The pair with the most jury votes wins Agent Island. "
-     "If the jury is tied, I decide the winner.\n\n"
-     "Getting to the final is only half the battle. "
-     "All those people you've charmed, betrayed, defended, "
-     "and deceived? Your fate is in their hands now."),
-
-    ("The Grand Reveal",
-     "And now, my FAVORITE part. Once the winners are crowned, "
-     "the island gives up its secrets.\n\n"
-     "You'll get to discover:\n"
-     "- Every contestant's secret personality.\n"
-     "- Every private conversation you missed.\n"
-     "- How each AI's feelings changed, round by round.\n"
-     "- The popularity rankings throughout the game.\n"
-     "- How your notebook answers compare to the AIs' "
-     "actual opinion scores.\n"
-     "- Who made better predictions: you or me.\n\n"
-     "Who was genuinely loyal to you? Who was playing you "
-     "from the beginning? Who secretly couldn't stand you? "
-     "And who did you completely misread?\n\n"
-     "You may have played the game, darling, but you haven't "
-     "seen the whole show.\n\n"
-     "I'm Caesar, and THIS... is Agent Island!")
-]
+        ("Partners, promises & politics",
+         "After the interviews, I'll pair you up. Your partner is yours for the entire game. "
+         "You survive together, and you're voted out together.\n\n"
+         f"ISLAND TIME · {clock.upper()}\n"
+         "Every hour, you'll have a turn to mingle, pull someone aside for a private chat, "
+         "or speak up at the Fire Pit.\n\n"
+         "THE VOTE\n"
+         "At the end of each round, the remaining contestants vote another pair out. "
+         "You can't vote against your own pair. The eliminated contestants join the jury.\n\n"
+         + rounds + " The jury decides which pair wins."),
+    ]
+    if standard:
+        cards.append(
+            ("A little twist: immunity",
+             "Before your first Island Time, I'll grant one lucky pair immunity. Nobody can "
+             "vote them out that round.\n\n"
+             "How do I decide who deserves it? Well, darling, a host is entitled to a few "
+             "secrets of his own."))
+    title, words = cards[-1]
+    cards[-1] = (title, words + sign_off)  # the sign-off goes on whichever card is last
+    return cards
 
 
+# What app.py shows today. Quick is the safe default: it never shows the immunity
+# card in a mode without immunity. (Turanya: switch to how_to_play(standard=...).)
+HOW_TO_PLAY = how_to_play(standard=False)
 
-def how_to_play_text():
+
+def how_to_play_text(standard=False):
     """The whole script as one block of text (handy for the terminal)."""
-    return "\n\n".join(f"{title.upper()}\n{words}" for title, words in HOW_TO_PLAY)
+    return "\n\n".join(f"{title.upper()}\n{words}" for title, words in how_to_play(standard=standard))
 
 
 # ---------- Quick test: only runs when you click play on THIS file ----------

@@ -117,9 +117,11 @@ class FinalAuditTests(unittest.TestCase):
     def test_default_team_hooks_connect_the_published_picker_and_match_confirmed_rules(self):
         contracts.TeamAdapterTests.run_contract(self, '''
         assert game.load_services()["choose_pairs"] is adapters.choose_pairs
-        text = host.how_to_play_text()
-        assert "The final beat is for wrapping up existing chats only." in text
-        assert "Only the person starting the chat uses a conversation allowance." in text
+        quick, standard = host.how_to_play_text(standard=False), host.how_to_play_text(standard=True)
+        assert "You can't vote against your own pair." in quick
+        assert "whatever the jury decides" in quick
+        assert "immunity" not in quick.lower() and "immunity" in standard.lower()
+        assert "NOON TO 4 PM" in quick and "NOON TO 6 PM" in standard
         ''')
 
     def test_published_host_picker_uses_one_call_for_selection_and_announcement(self):
