@@ -169,13 +169,16 @@ Lexical disclosure checks are treated as indicators for manual review rather tha
 
 Character distinguishability, gameplay behavior, and system correctness are evaluated separately.
 
+
 ## Contributors
 
 Agent Island was developed collaboratively by three AI Fellows in Rutgers University's IEEE ML/AI Club.
 
-- **Julia** — Creative direction, collaborative gameplay and systems design, psychological AI character development, AI host engineering, prompt engineering, research and character evaluation, and technical integration.
-- **Bella** — Game engine development, gameplay mechanics, social dynamics, state management, automated testing, and gameplay evaluation.
-- **Turanya** — Original game concept, collaborative gameplay design, Island Time concept, Streamlit development, player interaction, model integration, and user experience.
+- **Bella** — Game engine architecture and development, gameplay mechanics, relationship and popularity systems, state management, information privacy, system reliability, automated testing, and gameplay evaluation.
+
+- **Julia** — Multi-agent AI engineering, psychological character modeling, AI host development, LLM orchestration, experimental design and character evaluation, creative direction, collaborative gameplay and systems design, UX collaboration, primary playtesting, and technical integration.
+
+- **Turanya** — Original game concept, collaborative gameplay design, Island Time concept, UI/UX design, Streamlit architecture and development, player interaction, model integration, and application integration.
 
 ## Project Status
 
