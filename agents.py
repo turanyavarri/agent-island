@@ -909,6 +909,26 @@ def clean_line(name, text):
     return text
 
 
+# Backstop for Hailey's repeated pet names: remove repeated forms of address
+# when punctuation identifies them in the supplied conversation history.
+# This is a targeted heuristic, not a guarantee; no extra AI call is needed.
+PET_NAMES = ("babe", "bestie", "hun", "sweetie", "girlie")
+
+
+def drop_repeat_pet_names(agent, line, earlier_lines):
+    if agent != "Chaos Agent":
+        return line
+    me = SHOW_NAMES.get(agent, agent) + ":"
+    said = " ".join(l[len(me):] for l in earlier_lines if l.startswith(me)).lower()
+    for pet in PET_NAMES:
+        if not re.search(rf"\b{pet}\b", said):
+            continue
+        line = re.sub(rf"\s*,\s*\b{pet}\b(?=\s*[,.!?;:]|$)", "", line, flags=re.I)  # "quiet, babe, ok" / "ok, babe!"
+        line = re.sub(rf"(^|[.!?]\s+)\b{pet}\b\s*,\s*(\w)",
+                      lambda m: m.group(1) + m.group(2).upper(), line, flags=re.I)  # "Babe, that's..."
+    return re.sub(r"\s{2,}", " ", line).strip()
+
+
 # One line from one agent in a conversation.
 # convo: a convo record (see above). For Fire Pit talk outside a convo, the engine can
 #   pass {"room": "Fire Pit", "people": <everyone in the room>, "lines": <recent lines there>}.
@@ -944,6 +964,7 @@ def agent_say(agent, convo, game):
     question += notes_text(game.get("notes", {}).get(agent, [])[-2:])
 
     line = clean_line(agent, ask_ai(instructions, question, max_tokens=LINE_TOKENS))
+    line = drop_repeat_pet_names(agent, line, convo.get("lines", []))
     return line or "..."
 
 
@@ -1031,6 +1052,7 @@ def agent_offscreen_convo(convo, game, rng=random):
                 continue
             for person in people:  # drop any name the AI put in front, even the wrong one
                 text = clean_line(person, text)
+            text = drop_repeat_pet_names(speaker, text, convo.get("lines", []) + lines)
             if text:
                 lines.append(f"{SHOW_NAMES[speaker]}: {text}")
     return lines
@@ -1395,6 +1417,7 @@ def agent_partner_line(agent, convo, game):
     question += opinion_text(agent, game.get("opinions", {}).get(agent))
     question += notes_text(game.get("notes", {}).get(agent, [])[-2:])
     line = clean_line(agent, ask_ai(instructions, question, max_tokens=LINE_TOKENS))
+    line = drop_repeat_pet_names(agent, line, convo.get("lines", []))
     return line or "..."
 
 
@@ -1433,6 +1456,7 @@ def agent_deliberation_line(agent, convo, game, finalists, pitches, stage="pair"
                              about=[p for pair in finalists for p in pair])
     question += notes_text(game.get("notes", {}).get(agent, [])[-2:])
     line = clean_line(agent, ask_ai(instructions, question, max_tokens=LINE_TOKENS))
+    line = drop_repeat_pet_names(agent, line, convo.get("lines", []))
     return line or "..."
 
 
