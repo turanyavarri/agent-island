@@ -413,6 +413,58 @@ def rules_for(seen_tips, *, standard, features=None):
     return shown
 
 
+# ---------- input cards (labels, tips and examples) ----------
+# Separate from TIPS, whose string values unlock Rules topics.
+INPUT_TIPS = {
+    "name": {"label": "Your name on the show", "tip": "Everyone on the island, Caesar included, will call you this. Letters only, up to 15.", "example": INPUT_PLACEHOLDERS["name"]},
+    "casting": {"label": "Casting picks", "tip": "Three optional this-or-that picks. Caesar turns them into your casting bio, so there are no wrong answers.", "example": None},
+    "intro": {"label": "Your answer", "tip": TIPS["interviews"], "example": INPUT_PLACEHOLDERS["interview"]},
+    "island_action": {"label": "Your move", "tip": "Choose from the actions available to you this hour.", "example": None},
+    "fire_pit": {"label": "Say it to everyone at the Fire Pit", "tip": "Everyone at the Fire Pit hears this. Good for alliances, accusations, or stirring the pot.", "example": INPUT_PLACEHOLDERS["fire_pit"]},
+    "island_line": {"label": "Your message", "tip": "Only the two of you hear this. Ask what they really think, make a deal, or test their loyalty.", "example": INPUT_PLACEHOLDERS["private_chat"]},
+    "speak": {"label": "Your turn to talk", "tip": "Everyone hears this. Keep it to one or two sentences.", "example": "I'll say it: Selena has been way too quiet."},
+    # Compatibility for the older interface; do not expose a human confessional in the new flow.
+    "confess": {"label": "Your confession", "tip": "Only the audience hears this. The other contestants never see it.", "example": "I don't trust Selena at all."},
+    "vote": {"label": "Who should go home?", "tip": TIPS["vote"], "example": None},
+    "pitch": {"label": "Your pitch to the jury", "tip": TIPS["final_pitch"], "example": INPUT_PLACEHOLDERS["final_pitch"]},
+    "jury_vote": {"label": "Which pair should win?", "tip": TIPS["jury_vote"], "example": None},
+}
+
+CASTING_PICKS = [
+    ("Funny", "Serious", "funny", "serious"),
+    ("Planner", "Wing it", "a planner", "someone who wings it"),
+    ("Trusting", "Suspicious", "trusting", "a little suspicious"),
+]
+
+NOTEBOOK_QUESTIONS = [
+    "How much do you trust your partner? (1 to 5)",
+    "Who do you trust most?",
+    "Who do you trust least?",
+    "Who do you want to get to know next round?",
+    "Which pair do you think goes home tonight?",
+]
+
+# Engine phase keys are intentionally unchanged.
+PHASE_NOW = {
+    "name": "Pick the name everyone on the island will call you.",
+    "opening": "Caesar is welcoming everyone to Agent Island.",
+    "intro": "Interviews: " + PHASE_INTROS["interviews"],
+    "pairing": "Pairs: " + TIPS["pairing"],
+    "round_twist": "Caesar is preparing the next round.",
+    "partner_chat": PHASE_INTROS["partner_chat"],
+    "island_hour": "Island Time: " + TIPS["island_time"],
+    "talk": "Group talk: everyone takes turns speaking to the whole island.",
+    "confessionals": "Confessionals: " + TIPS["confessionals"],
+    "vote": "The vote: " + TIPS["vote"],
+    "elimination": "Elimination: Caesar reveals who's leaving the island.",
+    "final_pitches": "The final: " + PHASE_INTROS["final_pitches"],
+    "deliberation": PHASE_INTROS["deliberation"],
+    "jury_vote": "Jury vote: the eliminated contestants decide which pair wins.",
+    "final_result": "Caesar is revealing the winners.",
+    "finished": "Game over. Time to find out who everyone really was.",
+}
+
+
 if __name__ == "__main__":
     print(clock_label(2, 6), "|", clock_label(3, 4), "last call:", is_last_call(3, 4))
     print(allowance_text(1, 0))

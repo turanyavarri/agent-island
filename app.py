@@ -7,7 +7,7 @@ The page drives Bella's engine the same way the terminal does: call
 game.step() until the engine says what it's waiting for (state["waiting_for"]),
 show the matching input, then send the player's answer back into step().
 
-Words the player reads (tips, phase lines, How to Play) live in ui_text.py.
+Words the player reads (tips, phase lines, How to Play) live in show_words.py.
 Base colors live in .streamlit/config.toml; the pixel look is CSS below.
 """
 
@@ -23,7 +23,7 @@ import host
 import human
 import island
 import llm
-import ui_text
+import show_words
 from game import HUMAN_NAME, NO_INPUT
 
 st.set_page_config(page_title="Agent Island", page_icon="🏝️", layout="wide")
@@ -308,7 +308,7 @@ def avatar(person):
 
 
 def tip_line(kind):
-    return f"<div class='ai-tip'>{esc(ui_text.TIPS[kind]['tip'])}</div>"
+    return f"<div class='ai-tip'>{esc(show_words.INPUT_TIPS[kind]['tip'])}</div>"
 
 
 def card_heading(kicker, title, tip_kind=None):
@@ -352,7 +352,7 @@ def show_header():
         f"<div class='ai-tabs'>{tabs}</div></div>", unsafe_allow_html=True)
 
     if state:
-        line = ui_text.PHASE_NOW.get(phase)
+        line = show_words.PHASE_NOW.get(phase)
         if line:
             title, _, rest = line.partition(": ")
             text = f"<b>{esc(title)}:</b>{esc(rest)}" if rest else esc(line)
@@ -548,7 +548,7 @@ def room_card(state, room, mine, actions, in_convo):
                     submit(action)
             if {"kind": "speak"} in actions:
                 with st.form("fire_pit", clear_on_submit=True, border=False):
-                    tip = ui_text.TIPS["fire_pit"]
+                    tip = show_words.INPUT_TIPS["fire_pit"]
                     text = st.text_input(tip["label"], placeholder=tip["example"], help=tip["tip"])
                     if st.form_submit_button("Say it out loud", width="stretch"):
                         if human.is_valid_speech(text):
@@ -614,7 +614,7 @@ def show_chat(convo):
             f"{esc(convo['room'])} · {where} · {convo['lines_left']} lines left</div></div></div>"
             f"<div class='ai-scroll ai-chat'><div>{body}</div></div>", unsafe_allow_html=True)
         if state["waiting_for"] == "island_line":
-            tip = ui_text.TIPS["island_line"]
+            tip = show_words.INPUT_TIPS["island_line"]
             with st.form("island_line", clear_on_submit=True, border=False):
                 text = st.text_area(tip["label"], placeholder=tip["example"], height=80)
                 st.markdown(tip_line("island_line"), unsafe_allow_html=True)
@@ -642,7 +642,7 @@ def show_whispers(my_convo):
 # ---------- every other turn: one card on the right ----------
 
 def text_turn(kind, kicker, title, button, dark=False):
-    tip = ui_text.TIPS[kind]
+    tip = show_words.INPUT_TIPS[kind]
     question = (st.session_state.state.get("interview_questions", {}).get(HUMAN_NAME)
                 if kind == "intro" else None)
     if question:
@@ -662,15 +662,15 @@ def text_turn(kind, kicker, title, button, dark=False):
 
 def name_turn():
     """Name + the three casting picks, on one card (picks are optional)."""
-    tip = ui_text.TIPS["name"]
+    tip = show_words.INPUT_TIPS["name"]
     with st.container(key="panel_turn"):
         card_heading("Casting", "Who are you?", "name")
         with st.form("name", border=False):
             name = st.text_input(tip["label"], placeholder=tip["example"], max_chars=human.MAX_NAME_LENGTH)
-            st.markdown(f"<div class='ai-kicker' style='margin-top:10px'>{esc(ui_text.TIPS['casting']['label'])}</div>"
+            st.markdown(f"<div class='ai-kicker' style='margin-top:10px'>{esc(show_words.INPUT_TIPS['casting']['label'])}</div>"
                         f"{tip_line('casting')}", unsafe_allow_html=True)
             answers = []
-            for number, (left, right, _, _) in enumerate(ui_text.CASTING_PICKS):
+            for number, (left, right, _, _) in enumerate(show_words.CASTING_PICKS):
                 answers.append(st.radio(f"{left} or {right}?", [left, right], index=None,
                                         horizontal=True, key=f"pick_{number}"))
             if st.form_submit_button("Join the island", type="primary", width="stretch"):
@@ -686,7 +686,7 @@ def save_casting_picks(answers):
     """Store the picks where the interview can read them:
     state["player_picks"] = ["funny", "a planner", ...] and state["player_bio"] = Caesar's bio line."""
     picks = []
-    for answer, (left, right, left_words, right_words) in zip(answers, ui_text.CASTING_PICKS):
+    for answer, (left, right, left_words, right_words) in zip(answers, show_words.CASTING_PICKS):
         if answer == left:
             picks.append(left_words)
         elif answer == right:
@@ -702,7 +702,7 @@ def vote_turn():
     labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p])}" for p in options}  # shown from 1
     with st.container(key="panel_turn"):
         card_heading("Vote phase", "Who goes home?", "vote")
-        choice = st.radio(ui_text.TIPS["vote"]["label"], options, format_func=labels.get)
+        choice = st.radio(show_words.INPUT_TIPS["vote"]["label"], options, format_func=labels.get)
         if st.button("Cast vote", type="primary", width="stretch"):
             submit([choice] if human.RANKED_VOTES else choice)
 
@@ -712,7 +712,7 @@ def jury_turn():
     labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p])}" for p in (0, 1)}  # shown from 1
     with st.container(key="panel_turn"):
         card_heading("Jury vote", "Crown the winners", "jury_vote")
-        choice = st.radio(ui_text.TIPS["jury_vote"]["label"], (0, 1), format_func=labels.get)
+        choice = st.radio(show_words.INPUT_TIPS["jury_vote"]["label"], (0, 1), format_func=labels.get)
         if st.button("Cast jury vote", type="primary", width="stretch"):
             submit(choice)
 
