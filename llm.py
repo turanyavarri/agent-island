@@ -99,15 +99,15 @@ def get_client():
 def _make_client():
     if AI_PROVIDER == "anthropic":
         from anthropic import Anthropic
-        return Anthropic()  # reads ANTHROPIC_API_KEY
+        return Anthropic(timeout=CALL_TIMEOUT, max_retries=0)  # reads ANTHROPIC_API_KEY
     if AI_PROVIDER == "mistral":
         try:
             from mistralai.client import Mistral  # mistralai 2.x and 3.x
         except ImportError:
             from mistralai import Mistral  # mistralai 1.x
-        return Mistral(api_key=os.getenv("MISTRAL_API_KEY"))
+        return Mistral(api_key=os.getenv("MISTRAL_API_KEY"), timeout_ms=CALL_TIMEOUT * 1000)
     from groq import Groq
-    return Groq()  # reads GROQ_API_KEY
+    return Groq(timeout=CALL_TIMEOUT, max_retries=0)  # reads GROQ_API_KEY
 
 
 def _call(instructions, question, max_tokens):
@@ -157,6 +157,11 @@ def _rate_limit_wait(error):
     except (TypeError, ValueError):
         return 0.0  # rate limited, but no hint: use our own wait
 
+
+# A stuck AI call gives up after CALL_TIMEOUT seconds and ask_ai tries again.
+# The SDKs' own retries are off (max_retries=0) because ask_ai already retries
+# MAX_TRIES times; with both on, one stuck call could freeze the game ~12 minutes.
+CALL_TIMEOUT = 60
 
 MAX_TRIES = 4
 EMPTY_REPLY_MAX = 3200            # an empty reply retries with double the cap, up to this

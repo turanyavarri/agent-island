@@ -1,6 +1,6 @@
 groq
 python-dotenv
-streamlit
+streamlit>=1.46
 pandas
 mistralai
 anthropic
