@@ -89,11 +89,11 @@ def _advance(state, services, player_input, provided):
     if state["clock"] != old_clock:
         state["events"].append("Island time: " + island.clock_text(state))
         if island.is_freeze_beat(state):
-            state["events"].append("Final beat: no new actions. Finishing existing conversations.")
+            state["events"].append("Last call: no new actions. Existing conversations are wrapping up.")
     kind = request["kind"]
     if kind == "done":
         state.update(phase="confessionals", turn_index=0, waiting_for=None)
-        state["events"].append("Island Hour ended. Private reflections are complete.")
+        state["events"].append("Island Time has ended. Private reflections are complete.")
         return state
 
     actor = request["actor"]

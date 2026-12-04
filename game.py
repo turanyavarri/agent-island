@@ -1496,7 +1496,7 @@ def startup_config(mode="quick", *, private_visibility=DEFAULT_PRIVATE_VISIBILIT
 def main(argv=None):
     """Official Island Hour launcher; Classic is an explicit fallback."""
     import argparse
-    parser = argparse.ArgumentParser(description="Play Agent Island. Quick Island Hour is the default mode.")
+    parser = argparse.ArgumentParser(description="Play Agent Island. Quick is the default mode.")
     parser.add_argument("--mode", choices=("quick", "standard", "classic"), default="quick")
     parser.add_argument("--private-visibility", choices=("participants", "room"),
                         default=DEFAULT_PRIVATE_VISIBILITY)

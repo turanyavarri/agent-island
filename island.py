@@ -299,7 +299,7 @@ def notice_text(notice, names):
     if kind == "finished":
         return f"{people[0]} and {people[1]} finish their conversation at the {room}."
     if kind == "time_up":
-        return f"Island Hour ends; {people[0]} and {people[1]}'s conversation at the {room} stops."
+        return f"Island Time ends; {people[0]} and {people[1]}'s conversation at the {room} stops."
     raise ValueError("Unknown action notice.")
 
 
