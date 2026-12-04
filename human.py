@@ -198,10 +198,10 @@ def my_convo(view):
 
 
 def island_clock(view):
-    """'7:30 pm' from the view's clock (Island Hour runs 6:00 to 9:00 pm)."""
+    """'2 pm' from the view's clock (Island Time runs from 12 pm, one hour per step)."""
+    from show_words import hour_text
     beats = view.get("settings", {}).get("beats") or 1
-    minutes = 18 * 60 + min(view.get("clock", 0), beats) * 180 // beats
-    return f"{(minutes // 60) % 12 or 12}:{minutes % 60:02d} pm"
+    return hour_text(12 + min(view.get("clock", 0), beats))
 
 
 def island_menu(view):
@@ -236,7 +236,7 @@ def island_situation(view):
     """A few lines telling the player where they are and what they can still do."""
     room = my_room(view)
     here = [show_name(p) for p in view.get("rooms", {}).get(room, []) if p != HUMAN_NAME]
-    lines = [f"--- Island Hour, {island_clock(view)} | You're at the {room} ---",
+    lines = [f"--- Island Time, {island_clock(view)} | You're at the {room} ---",
              "Here with you: " + (", ".join(here) if here else "nobody")]
     convo = my_convo(view)
     if convo:

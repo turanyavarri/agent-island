@@ -134,9 +134,9 @@ def stay(state, actor):
 
 
 def clock_text(state):
-    beats = state["settings"]["beats"]
-    minutes = 18 * 60 + min(state["clock"], beats) * 180 // beats
-    return f"{(minutes // 60) % 12 or 12}:{minutes % 60:02d} pm"
+    """Island Time: 12 pm start, one hour per step (12 to 4 pm Quick, 12 to 6 pm Standard)."""
+    from show_words import hour_text
+    return hour_text(12 + min(state["clock"], state["settings"]["beats"]))
 
 
 def nudge(state, observer, target, delta, reason):

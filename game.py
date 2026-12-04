@@ -218,9 +218,19 @@ def show(name, names):
 
 
 def format_pairs(pairs, names):
+    # Player-facing, so pairs are numbered from 1 (the code still counts from 0)
     return "\n".join(
-        f"Pair {i}: {show(a, names)} & {show(b, names)}"
+        f"Pair {i + 1}: {show(a, names)} & {show(b, names)}"
         for i, (a, b) in enumerate(pairs)
+    )
+
+
+def totals_text(totals, pairs, names):
+    """Vote totals in words, one line per pair: 'Pair 1 (Abel & Dylan): 2 votes'."""
+    from show_words import vote_line
+    return "\n".join(
+        vote_line(i + 1, f"{show(pairs[i][0], names)} & {show(pairs[i][1], names)}", totals.get(i, 0))
+        for i in range(len(pairs))
     )
 
 
@@ -992,7 +1002,11 @@ def step(state, services, player_input=NO_INPUT):
             len(state["pairs"]),
         )
 
-        if result["ranked"] and len(result["tied"]) > 1:
+        # Any tie (ranked or single-vote) goes to Caesar, never a coin flip.
+        # (Only a setup with no host at all, like some tests, still picks at random.)
+        if len(result["tied"]) > 1 and services.get("break_tie") is None:
+            out = random.choice(result["tied"])
+        elif len(result["tied"]) > 1:
             out = host_tie_break(
                 state,
                 services,
@@ -1004,7 +1018,7 @@ def step(state, services, player_input=NO_INPUT):
                 return state
 
         else:
-            out = random.choice(result["tied"])
+            out = result["tied"][0]
 
         before = state["pairs"][:]
         pair = before[out]
@@ -1021,13 +1035,8 @@ def step(state, services, player_input=NO_INPUT):
         )
 
         state["events"].append(
-            f"Vote totals: {result['totals']}"
+            "Vote totals:\n" + totals_text(result["totals"], state["pairs"], names)
         )
-
-        if len(result["tied"]) > 1:
-            state["events"].append(
-                "Single-vote tie resolved randomly for this version."
-            )
 
         eliminate_pair(state, out)
 
@@ -1260,7 +1269,7 @@ def step(state, services, player_input=NO_INPUT):
         pair = state["winner"]
 
         state["events"].append(
-            f"Jury totals: {totals}"
+            "Jury totals:\n" + totals_text(totals, state["pairs"], names)
         )
 
         public_line(

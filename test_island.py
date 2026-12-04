@@ -60,12 +60,12 @@ class IslandTests(unittest.TestCase):
         self.assertEqual(state["events"], [])
 
     def test_final_week_lengths_and_clock(self):
-        for mode, beats in (("quick", 4), ("standard", 6)):
+        for mode, beats, end in (("quick", 4, "4 pm"), ("standard", 6, "6 pm")):
             state = fixture(mode)
-            self.assertEqual(island.clock_text(state), "6:00 pm")
+            self.assertEqual(island.clock_text(state), "12 pm")
             for _ in range(beats):
                 next_beat(state)
-            self.assertEqual(island.clock_text(state), "9:00 pm")
+            self.assertEqual(island.clock_text(state), end)
             with self.assertRaises(ValueError):
                 island.stay(state, "You")
         with self.assertRaises(ValueError):

@@ -34,7 +34,7 @@ PHASE_TITLES = {
     "opening": "Opening",
     "intro": "Introductions",
     "pairing": "Pairs",
-    "island_hour": "Island Hour",
+    "island_hour": "Island Time",
     "talk": "Group talk",
     "confessionals": "Confessionals",
     "vote": "Vote",
@@ -48,7 +48,7 @@ PHASE_TITLES = {
 PHASE_TABS = [
     ("Intros", {"name", "opening", "intro"}),
     ("Pairs", {"pairing", "round_twist"}),
-    ("Island Hour", {"island_hour", "talk"}),
+    ("Island Time", {"island_hour", "talk"}),
     ("Confessional", {"confessionals"}),
     ("Vote", {"vote"}),
     ("Elimination", {"elimination"}),
@@ -583,14 +583,14 @@ def show_island_side():
         with st.container(key="panel_turn"):
             if state["waiting_for"] == "island_action":
                 view = island.agent_view(state, HUMAN_NAME)
-                card_heading("Island Hour", "Your move", "island_action")
+                card_heading("Island Time", "Your move", "island_action")
                 for line in human.island_situation(view)[1:]:
                     if line.startswith("Here with you"):
                         continue
                     st.markdown(f"<div style='font-size:.85rem'>{esc(line.strip('- '))}</div>",
                                 unsafe_allow_html=True)
             else:
-                card_heading("Island Hour", "Watching the island")
+                card_heading("Island Time", "Watching the island")
                 st.markdown("<div class='ai-tip'>Nothing to do right now.</div>", unsafe_allow_html=True)
     show_whispers(my_convo)
 
@@ -699,7 +699,7 @@ def save_casting_picks(answers):
 def vote_turn():
     state = st.session_state.state
     options = game.eligible_pairs(state, HUMAN_NAME)  # skips your pair and immune pairs
-    labels = {p: f"Pair {p} · {human.format_pair(state['pairs'][p])}" for p in options}
+    labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p])}" for p in options}  # shown from 1
     with st.container(key="panel_turn"):
         card_heading("Vote phase", "Who goes home?", "vote")
         choice = st.radio(ui_text.TIPS["vote"]["label"], options, format_func=labels.get)
@@ -709,7 +709,7 @@ def vote_turn():
 
 def jury_turn():
     state = st.session_state.state
-    labels = {p: f"Pair {p} · {human.format_pair(state['pairs'][p])}" for p in (0, 1)}
+    labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p])}" for p in (0, 1)}  # shown from 1
     with st.container(key="panel_turn"):
         card_heading("Jury vote", "Crown the winners", "jury_vote")
         choice = st.radio(ui_text.TIPS["jury_vote"]["label"], (0, 1), format_func=labels.get)
@@ -722,7 +722,7 @@ TEXT_TURNS = {  # kind -> (kicker, title, button, dark panel?)
     "speak": ("Group talk", "Your turn to talk", "Say it", False),
     "confess": ("Private", "Confessional", "Save confession", True),
     "pitch": ("The final", "Make your pitch", "Make my pitch", False),
-    "island_line": ("Island Hour", "Your line", "Send", False),
+    "island_line": ("Island Time", "Your line", "Send", False),
 }
 
 
@@ -795,7 +795,7 @@ def show_producer_view():
             if state.get("pairs"):
                 st.markdown("**Pairs**")
                 for number, (a, b) in enumerate(state["pairs"]):
-                    st.markdown(f"- Pair {number}: {label(a)} & {label(b)}")
+                    st.markdown(f"- Pair {number + 1}: {label(a)} & {label(b)}")
             total = llm.token_totals()["TOTAL"]
             estimate = " (estimated)" if llm.FAKE_AI else f" ({llm.AI_PROVIDER}: {llm.MODEL})"
             st.markdown(f"**Tokens so far{estimate}:** {total['total']:,} in {total['calls']} calls")
