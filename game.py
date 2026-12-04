@@ -892,7 +892,7 @@ def step(state, services, player_input=NO_INPUT):
     elif phase == "round_twist":
         combined = services.get("round_decision")
         if combined is not None:
-            view = {key: deepcopy(state[key]) for key in ("players", "pairs", "transcript", "settings")}
+            view = {key: deepcopy(state[key]) for key in ("players", "pairs", "transcript", "settings", "round")}
             for _ in range(2):
                 try:
                     with redirect_stdout(io.StringIO()):
@@ -916,6 +916,11 @@ def step(state, services, player_input=NO_INPUT):
                 apply_immunity(state, immune)
                 announce_immunity(state, names, immune, result.get("announcement"))
             record_host_prediction(state, prediction)
+            if result.get("ranking"):  # Caesar's risk ranking, for the reveal's "You vs Caesar" tab
+                state.setdefault("caesar_rankings", {})[str(state["round"])] = {
+                    "ranking": list(result["ranking"]),   # pair numbers, most at risk first
+                    "pairs": deepcopy(state["pairs"]),    # the pairs those numbers meant that round
+                }
             state["_round_decision_ready"] = state["round"]
             move_to(state, "prediction")
             return state

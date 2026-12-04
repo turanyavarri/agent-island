@@ -165,13 +165,14 @@ def decode_island_vote(raw):
 def round_decision(view):
     """Return one decision; the engine validates and stores it in its own state."""
     public = {key: deepcopy(view[key]) for key in ("players", "pairs", "transcript", "settings")}
+    public["round"] = view.get("round", 1)  # Caesar gives immunity in round 1 only
     if not public["settings"]["twists"]:
         return {"kind": "none", "prediction": host.host_predict(public["transcript"], public["pairs"])}
     raw = host.host_choose_twist(public)
     if not isinstance(raw, dict) or raw.get("twist") not in ("none", "immunity"):
         raise ValueError("Only no twist or immunity is enabled for the demo.")
     result = {"kind": raw["twist"], "prediction": raw.get("prediction"),
-              "announcement": raw.get("announcement", "")}
+              "announcement": raw.get("announcement", ""), "ranking": raw.get("ranking", [])}
     if result["kind"] == "immunity":
         target = raw.get("target")
         result["pair_number"] = next((i for i, pair in enumerate(public["pairs"]) if target in pair), None)

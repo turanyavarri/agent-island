@@ -461,70 +461,84 @@ def host_pick_spokesperson(pair, pair_lines):
     return {"spokesperson": picked, "announcement": announcement.strip()}
 
 
-# Picks this round's twist and Caesar's prediction, for the start of a round.
-# (Friday P1: change this so Caesar ranks the pairs by risk, gives immunity to the
-# riskiest pair in round 1 of Standard, and predicts the next one.)
-# The twist menu (the engine passes no confessionals right now, so in practice it's
-# immunity or none):
-#   "immunity": target's pair can't be voted out this round
-#   "leak_confessional": target's last confessional is read to the house
-#   "none"
-# game: the shared game dictionary (uses players, pairs, confessionals, transcript).
-# Returns {"twist": "...", "target": <role key or None>, "prediction": <pair number>,
-#          "announcement": "<what Caesar says>"}
-# Every field is checked: an unusable twist becomes "none", a bad prediction is random.
-# Caesar never sees confessional text here, only who has one; the engine reads it out.
-# The prediction is SECRET (revealed on the end screen), so it isn't in the announcement.
-TWISTS = ["none", "immunity", "leak_confessional"]
+# Caesar's immunity, at the start of a round in Standard (only called when twists are on).
+# Round 1: he ranks every pair from most to least likely to go home, based on what he's
+# seen, gives immunity to the pair most at risk, and secretly predicts the next one goes
+# home instead. His announcement teases it but never states his rule (the reveal's
+# "You vs Caesar" tab shows his whole ranking). Round 2 and later: no immunity, just
+# his secret prediction.
+# game: the shared game dictionary (uses players, pairs, transcript, round).
+# Returns {"twist": "immunity" or "none", "target": <role in the immune pair or None>,
+#          "prediction": <pair number>, "announcement": "<what Caesar says>",
+#          "ranking": [pair numbers, most at risk first]}
+# Every field is checked: a bad or partial ranking is filled in at random, so round 1
+# of Standard ALWAYS gets immunity, never "no twist".
+TWISTS = ["none", "immunity", "leak_confessional"]  # leak_confessional is cut; kept so old saves load
+
+
+def _clean_ranking(raw, count):
+    """Pair numbers in Caesar's order, then any he left out (shuffled), each once."""
+    ranking = []
+    for value in raw if isinstance(raw, list) else []:
+        try:
+            number = int(str(value).strip())
+        except ValueError:
+            continue
+        if 0 <= number < count and number not in ranking:
+            ranking.append(number)
+    missing = [i for i in range(count) if i not in ranking]
+    random.shuffle(missing)
+    return ranking + missing
 
 
 def host_choose_twist(game):
-    players = game.get("players", [])
     pairs = game.get("pairs", [])
-    can_leak = [p for p in players if game.get("confessionals", {}).get(p)]
+    transcript = game.get("transcript", [])
+    if not pairs:
+        return {"twist": "none", "target": None, "prediction": None, "announcement": "", "ranking": []}
+    if game.get("round", 1) > 1:  # immunity is round 1 only
+        prediction = host_predict(transcript, pairs)
+        return {"twist": "none", "target": None, "prediction": prediction, "announcement": "",
+                "ranking": []}
 
+    summaries = "\n\n".join(
+        f"Pair {i}:\n" + "\n".join(_whole_game_summary(transcript, p) for p in pair)
+        for i, pair in enumerate(pairs)
+    )
     question = (
-        "RECENT PUBLIC DIALOGUE:\n" + "\n".join(game.get("transcript", [])[-12:])
+        "WHAT EACH PAIR HAS DONE SO FAR:\n" + summaries
+        + "\n\nRECENT PUBLIC DIALOGUE:\n" + "\n".join(transcript[-12:])
         + "\n\nOFFICIAL GAME INFORMATION:\nThe pairs are:\n" + format_pairs(pairs)
-        + "\n\nA new round is starting. Choose ONE twist (or none):\n"
-        "- immunity: one contestant's pair can't be voted out this round\n"
-        + ("- leak_confessional: one contestant's private confessional is read to everyone. "
-           "Who has one: " + ", ".join(host_name(p) for p in can_leak) + "\n" if can_leak else "")
-        + "- none\n\n"
-        "Also secretly predict which pair number goes home this round (not an immune pair). "
-        "Your announcement is what you say out loud to introduce the twist (2-3 sentences); "
-        "don't mention your prediction. "
-        'Reply as JSON: {"twist": "...", "target": "<contestant name, or null>", '
-        '"prediction": <pair number>, "announcement": "..."}'
+        + "\n\nA new round is starting, and tonight one pair gets immunity. Privately rank EVERY "
+        "pair from most likely to be voted out to least likely, based only on what has happened "
+        "in public. The pair most at risk gets immunity.\n\n"
+        "Then write your announcement (2-3 sentences, out loud): reveal the immune pair by their "
+        "names with flair, and tease that you have your reasons. Never say why you chose them, "
+        "never say they were in danger, never mention your ranking, and never use pair numbers. "
+        'Reply as JSON: {"ranking": [<pair numbers, most at risk first>], "announcement": "..."}'
     )
     result = ask_ai_json(HOST_PERSONALITY, question)
     if not isinstance(result, dict):
         result = {}
 
-    twist = str(result.get("twist", "none")).strip().lower()
-    target = role_for_name(result.get("target", ""), players) if result.get("target") else None
-    if twist not in TWISTS or twist == "none" or target is None:
-        twist, target = "none", None
-    if twist == "leak_confessional" and target not in can_leak:
-        twist, target = "none", None
-
-    immune_pair = None
-    if twist == "immunity":
-        immune_pair = next((i for i, pair in enumerate(pairs) if target in pair), None)
-
-    allowed = [i for i in range(len(pairs)) if i != immune_pair]
-    try:
-        prediction = int(str(result.get("prediction")).strip())
-    except ValueError:
-        prediction = None
-    if prediction not in allowed:
-        prediction = random.choice(allowed) if allowed else None
-
+    raw_ranking = result.get("ranking")
+    ranking = _clean_ranking(raw_ranking, len(pairs))
+    repaired = not isinstance(raw_ranking, list) or [str(v).strip() for v in raw_ranking] != [str(n) for n in ranking]
+    immune = ranking[0]
+    prediction = ranking[1] if len(ranking) > 1 else None  # next most at risk = his secret pick
+    a, b = pairs[immune]
     announcement = result.get("announcement")
-    if twist == "none" or not isinstance(announcement, str) or not announcement.strip():
-        announcement = "" if twist == "none" else f"A twist tonight, darlings, and it involves {host_name(target)}!"
-
-    return {"twist": twist, "target": target, "prediction": prediction, "announcement": announcement.strip()}
+    # Use Caesar's own words only if they match what the code actually does: his ranking
+    # needed no repair, he names both immune contestants, and he doesn't give his rule away.
+    said = announcement.lower() if isinstance(announcement, str) else ""
+    gives_rule_away = any(w in said for w in ("danger", "at risk", "risk", "vulnerable", "going home",
+                                              "go home", "most likely", "ranking", "ranked", "predict"))
+    if (repaired or gives_rule_away or host_name(a).lower() not in said
+            or host_name(b).lower() not in said):
+        announcement = (f"Darlings, tonight {host_name(a)} and {host_name(b)} are untouchable! "
+                        "Why them? A host never tells.")
+    return {"twist": "immunity", "target": a, "prediction": prediction,
+            "announcement": announcement.strip(), "ranking": ranking}
 
 
 # ---------- Interviews ----------
