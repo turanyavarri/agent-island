@@ -178,9 +178,16 @@ def round_decision(view):
     return result
 
 
+def choose_pairs(view):
+    """Use the published host picker with public interviews and casting picks."""
+    return host.host_pick_pairs(view["players"][:], view["transcript"][:],
+                                player_picks=view.get("player_picks", [])[:])
+
+
 def island_hooks():
     """One stateless callback set, shared by terminal and web entry points."""
     return {
+        "choose_pairs": choose_pairs,
         "pair_pitch": agents.agent_pair_pitch,
         "jury_vote": agents.agent_jury_vote,
         "break_tie": host.host_break_tie,

@@ -576,6 +576,8 @@ HOW_TO_PLAY = [
      "- Speak publicly at the Fire Pit.\n\n"
      "Available actions depend on your location and whether "
      "you're already in a conversation.\n\n"
+     "The final beat is for wrapping up existing chats only. "
+     "No new actions or movement are allowed in that last beat.\n\n"
      "Spend your time wisely. The island doesn't stop moving "
      "just because you're thinking."),
 
@@ -595,7 +597,8 @@ HOW_TO_PLAY = [
      "Want to make a secret deal, confront a rival, or find out "
      "where someone's loyalties really lie? Pull them aside.\n\n"
      "To start a private chat, you must both be in the same "
-     "private location and available to talk.\n\n"
+     "private location and available to talk. Only the person "
+     "starting the chat uses a conversation allowance.\n\n"
      "Private chats last up to four lines, with two lines "
      "per beat. You can leave early or move to another room "
      "to end the conversation.\n\n"

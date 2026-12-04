@@ -77,7 +77,7 @@ final-beat freezing are now connected. The team confirmed the freeze rule in
 the uploaded meeting recordings: the last beat allows no actions and finishes
 existing conversations. Notebook storage and reveal calculations are ready as
 engine-owned helpers; their UI integration is still pending. Caesar-selected
-pairing still awaits a teammate API. Shared hidden-dialogue prompts
+pairing is now connected to the published host_pick_pairs function. Shared hidden-dialogue prompts
 still omit private feelings. See TIER_TWO_HANDOFF.md for details and file changes.
 
 Files
@@ -93,3 +93,11 @@ BELLA_HANDOFF.txt, TIER_TWO_HANDOFF.md; added test_interview.py.
 Verification: 144 automated tests, including nine interview regressions and
 headless Quick/Standard web games. No paid/live model calls.
 apply_interview_update.py is an installer, not project source; do not commit it.
+
+Final engine check
+I connected host_pick_pairs through the shared adapter set and validated full
+roster coverage, public-only context, one-call announcements, random fallback,
+and stable pairs across retries. I compute reveal_data at game completion and
+include it in saves. I aligned the rules cards with the recorded freeze and
+quota decisions. 156 automated checks cover the combined implementation.
+See BELLA_FINAL_CHECK.txt for my final checklist and remaining UI dependencies.

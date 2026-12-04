@@ -36,6 +36,7 @@ NO_INPUT = object()
 def future_hooks():
     """Placeholders to connect after agreeing on team interfaces."""
     return {
+        "choose_pairs": None,
         "interview_bio": None,
         "interview_questions": None,
         "interview_answer": None,
@@ -178,6 +179,8 @@ def new_game(players=None, *, island_mode=None, private_visibility=None,
         "intro_answers": {},
         "players": players,
         "pairs": [],
+        "pairing_status": None,
+        "pairing_announcement": None,
         "transcript": [],
         "confessionals": {},
         "notes": {},
@@ -188,6 +191,7 @@ def new_game(players=None, *, island_mode=None, private_visibility=None,
         "final_pitches": {},
         "jury_votes": {},
         "winner": None,
+        "reveal_data": None,
         "scores": {},
         "turn_index": 0,
         "waiting_for": None,
@@ -237,6 +241,66 @@ def make_pairs(players):
         (shuffled[i], shuffled[i + 1])
         for i in range(0, len(shuffled), 2)
     ]
+
+
+def checked_pairing(result, players):
+    """Validate the engine-owned pairing adapter contract, not a guessed AI API.
+
+    An adapter returns {'pairs': [[role, role], ...], 'announcement': public_text}.
+    This matches the published host_pick_pairs return format.
+    Every active role must occur exactly once, with no invented contestants.
+    """
+    if not isinstance(result, dict):
+        raise ValueError("A pairing adapter must return pairs and a public announcement.")
+    pairs = result.get("pairs")
+    if not isinstance(pairs, (list, tuple)) or len(pairs) * 2 != len(players):
+        raise ValueError("The pairing must cover the entire active roster.")
+    flattened, checked = [], []
+    for pair in pairs:
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            raise ValueError("Each pair must contain exactly two role keys.")
+        if any(not isinstance(name, str) or name not in players for name in pair):
+            raise ValueError("Pairs may contain only active role keys.")
+        checked.append(tuple(pair))
+        flattened.extend(pair)
+    if len(set(flattened)) != len(players) or set(flattened) != set(players):
+        raise ValueError("Every active contestant must appear exactly once.")
+    return checked, checked_text(result.get("announcement"))
+
+
+def prepare_pairing(state, services):
+    """Choose pairs once; invalid adapter output falls back to random pairing.
+
+    choose_pairs is connected to the published host_pick_pairs function through
+    the shared adapters module. Only public data reaches that adapter.
+    """
+    if state.get("pairing_status") is not None:
+        return
+    callback = services.get("choose_pairs")
+    pairs, announcement = None, None
+    reason = "adapter_not_connected"
+    if callback is not None:
+        view = {
+            "players": state["players"][:], "transcript": state["transcript"][:],
+            "player_picks": state.get("player_picks", [])[:],
+            "bios": deepcopy(state.get("interview_bios", {})),
+            "questions": deepcopy(state.get("interview_questions", {})),
+            "answers": deepcopy(state.get("intro_answers", {})),
+            "names": {name: show(name, services["names"]) for name in state["players"]},
+        }
+        try:
+            with redirect_stdout(io.StringIO()):
+                result = callback(view)
+            pairs, announcement = checked_pairing(result, state["players"])
+        except (ValueError, TypeError):
+            reason = "invalid_adapter_output"
+    if pairs is None:
+        pairs = make_pairs(state["players"])
+        state["pairing_status"] = {"source": "random", "reason": reason}
+    else:
+        state["pairing_status"] = {"source": "host", "reason": None}
+    state["pairs"] = pairs
+    state["pairing_announcement"] = announcement
 
 
 def find_my_pair(name, pairs):
@@ -803,12 +867,12 @@ def step(state, services, player_input=NO_INPUT):
                 )
 
     elif phase == "pairing":
-        state["pairs"] = make_pairs(state["players"])
+        prepare_pairing(state, services)
 
         public_line(
             state,
             "Caesar",
-            services["host_pairs"](state["pairs"][:]),
+            state["pairing_announcement"] or services["host_pairs"](state["pairs"][:]),
         )
 
         state["events"].append(
@@ -1200,6 +1264,8 @@ def step(state, services, player_input=NO_INPUT):
         )
 
         move_to(state, "finished")
+        from reveal import build_reveal
+        state["reveal_data"] = build_reveal(state)
 
     else:
         raise ValueError("Unknown game phase.")

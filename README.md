@@ -78,7 +78,7 @@ the actual published teammate functions and the official Quick/Standard launcher
 It does not require an API key or call a real model. Live-model quality, rate
 limits, token usage and the web interface require separate playtesting.
 
-The suite contains 144 checks. The Streamlit forms check runs when `streamlit`
+The suite contains 156 checks. The Streamlit forms check runs when `streamlit`
 and `pandas` are installed; otherwise it is explicitly skipped. With the full
 requirements installed, both Quick and Standard are exercised through the
 actual Streamlit forms to a winner and a saved record. No browser rendering
@@ -174,6 +174,22 @@ public speeches on earlier beats, but cannot host one-to-one conversations.
 
 Notebook storage and post-game popularity/read/prediction comparison helpers
 are implemented; the optional notebook UI and reveal rendering are not connected.
-Caesar-selected pairing still awaits a published teammate interface.
+Caesar-selected pairing is now connected through the published host_pick_pairs function.
 See [TIER_TWO_HANDOFF.md](TIER_TWO_HANDOFF.md) for the adjustable popularity formula,
 helper APIs, integration boundaries and remaining work.
+
+### Final engine check
+
+I connected `host.host_pick_pairs` through the shared adapter set. The picker
+receives only active role keys, public transcript and public casting picks.
+I validate complete, unique roster coverage and reuse its public announcement;
+invalid output falls back to random pairs and the existing announcement helper.
+I retain the selected pairs if announcing them needs a retry, so they do not
+change between retries. `pairing_status` records which route was used.
+
+I now compute `state["reveal_data"]` after the game reaches `finished`, and the
+existing save helper includes it in the record. It contains per-round popularity,
+notebook comparisons and both prediction scoreboards. The notebook form/sidebar
+and reveal rendering remain Turanya's integration work. I also aligned the rules
+cards with the confirmed freeze beat and initiator-only conversation allowance.
+See BELLA_FINAL_CHECK.txt for the final ownership-based checklist.

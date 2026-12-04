@@ -1,0 +1,69 @@
+My final engine check
+
+I checked the latest ml_ai (4).pdf against main dc205e8, then incorporated
+Julia's newly published host_pick_pairs function from c688f53.
+The early PDF status tables are outdated: they still describe Quick's old
+cast, missing notices and missing interview integration. I checked the code
+rather than treating those old status labels as current bugs.
+
+My Tier 1 tasks
+- I fixed continued play after the human is eliminated.
+- I connected Caesar's public immunity announcement.
+- I exclude immune pairs and a voter's own pair from valid vote choices.
+- I use Justin instead of Zayn in Quick; Standard retains all seven AI roles.
+- I record movement, pull-aside, departure and conversation-end notices in the
+  engine and deliver them according to the existing visibility rules.
+- I connected public casting bios, one batch of interview questions, AI/human
+  answers and saved interview records. Answers replace ordinary introductions.
+- I provide the shared official Quick/Standard setup for terminal and Streamlit.
+- I implemented code-only evaluation over saved records, with explicit limits
+  on lexical spoiler/privacy heuristics and no claim of model-quality proof.
+
+My Tier 2 tasks
+- I connected host_pick_pairs through the shared adapters module. I pass only
+  the public interviews and casting picks, validate every contestant appears
+  exactly once, and use the returned announcement without another host call.
+  Invalid pairing output falls back to the existing random pairing flow.
+- I preserve assigned pairs when an announcement needs a retry, so the same
+  game does not silently reshuffle on a second attempt.
+- I weight turn order by incoming opinions from the other active AIs, excluding
+  eliminated observers. Weight = minimum_weight + popularity_scale *
+  (score - lowest_score), with both defaults set to 1. I sample without
+  replacement once per normal beat. Scores are not exposed during play.
+- I allow one-to-ones only in private rooms and deliver two alternating lines
+  per beat, four lines total. Only the initiator spends a chat allowance.
+- I reserve Quick beat 4 / Standard beat 6 for wrapping up existing chats.
+  No new actions are requested or accepted in that final freeze beat.
+- I implemented private notebook validation/storage, including skips and the
+  original partner/pair snapshot. The UI can call save_player_notebook after
+  Island Hour, before the first confessional. The public interface is documented.
+- I compute per-round popularity rankings, notebook reads versus real scores,
+  and player/Caesar prediction scoreboards. I now store them as reveal_data
+  only after the game finishes, and the saved record includes them.
+
+My demo setup
+- I use the same startup_config in terminal and Streamlit.
+- I checked that a new game does not inherit earlier picks, questions, answers,
+  conversations, notebook entries, notices, or pairing results.
+- My terminal launch is: .venv/bin/python game.py --mode quick
+- My web launch is: .venv/bin/python -m streamlit run app.py
+- I keep real keys, virtual environments, generated game records and standalone
+  update scripts out of project commits. I do not delete them to reset a demo.
+
+What still needs my teammates
+- Turanya still needs to connect the optional notebook form/My Notebook sidebar
+  and render the reveal extras. My storage, validation and computed data are ready.
+- The group's real-AI playthroughs, recordings and rehearsals remain group work.
+  My automated fake-service checks do not establish real-model quality or cost.
+- Spotlight, shared private feelings in hidden dialogue, and vague relationship
+  hints are optional scope. I have not silently enabled them or counted them as
+  unfinished mandatory engine tasks.
+
+Validation
+I ran 156 automated checks, including real headless Streamlit forms for Quick
+and Standard, published interview and pairing interfaces with simulated model
+responses, invalid pairing fallback, private context boundaries, clean starts,
+and final reveal saving. They do not use paid model calls or API keys.
+
+My code changes are prepared for review and application. I have not treated a
+cloud working copy as if it had already changed my Mac or GitHub main.
