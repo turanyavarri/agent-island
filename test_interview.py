@@ -2,6 +2,7 @@
 from copy import deepcopy
 import importlib.util
 import unittest
+from unittest.mock import patch
 
 import game
 import test_engine as engine_tests
@@ -34,14 +35,24 @@ def finish_intro(state, services):
 
 
 class InterviewTests(unittest.TestCase):
+    def test_interview_order_is_shuffled(self):
+        orders = set()
+        for _ in range(20):
+            state, services, _ = fixture()
+            game.step(state, services)
+            orders.add(state["interview_order"][0])
+        self.assertGreater(len(orders), 1)
+
     def test_one_question_batch_public_qa_and_no_duplicate_intros(self):
         state, services, calls = fixture()
         finish_intro(state, services)
         self.assertEqual(len(calls), 1)
         self.assertEqual(len(state["transcript"]), 2 * len(state["players"]))
-        self.assertEqual(state["interview_asked"], state["players"])
+        order = state["interview_order"]  # shuffled, so the human isn't always first
+        self.assertEqual(sorted(order), sorted(state["players"]))
+        self.assertEqual(state["interview_asked"], order)
         self.assertEqual(set(state["intro_answers"]), set(state["players"]))
-        for index, person in enumerate(state["players"]):
+        for index, person in enumerate(order):
             self.assertEqual(state["transcript"][2 * index], "Caesar: " + state["interview_questions"][person])
             self.assertEqual(state["transcript"][2 * index + 1],
                              game.show(person, services["names"]) + ": " + state["intro_answers"][person])
@@ -52,7 +63,8 @@ class InterviewTests(unittest.TestCase):
 
     def test_human_waiting_and_saved_reentry_do_not_repeat_host_calls(self):
         state, services, calls = fixture()
-        game.step(state, services)
+        with patch.object(game.random, "sample", lambda seq, k: list(seq)[:k]):  # human first, for this test
+            game.step(state, services)
         self.assertEqual(len(state["transcript"]), 1)
         self.assertIsNone(state["waiting_for"])
         for _ in range(3):

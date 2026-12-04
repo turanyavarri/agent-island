@@ -74,7 +74,7 @@ class IslandTests(unittest.TestCase):
     def test_all_four_rooms_and_partner_opinions(self):
         state = fixture()
         self.assertEqual(tuple(state["rooms"]), island.ROOMS)
-        self.assertEqual(state["rooms"]["Fire Pit"], state["players"])
+        self.assertCountEqual(state["rooms"]["Fire Pit"], state["players"])  # shuffled order
         self.assertEqual(state["opinions"]["Charmer"]["You"], 2)
         self.assertEqual(state["opinions"]["Charmer"]["Villain"], 0)
         self.assertNotIn("You", state["opinions"])

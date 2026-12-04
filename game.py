@@ -664,7 +664,11 @@ def advance_interview(state, services, player_input):
         state["interview_bios"] = bios
         state["player_bio"] = bios[HUMAN_NAME]
         state["interview_questions"] = questions
-    name = state["players"][state["turn_index"]]
+        # Interview in a random order: state["players"] starts with the human, so
+        # going in that order meant the human always answered first (a giveaway)
+        state["interview_order"] = random.sample(roster, len(roster))
+    order = state.get("interview_order") or state["players"]
+    name = order[state["turn_index"]]
     question = state["interview_questions"][name]
     asked = state.setdefault("interview_asked", [])
     if name not in asked:

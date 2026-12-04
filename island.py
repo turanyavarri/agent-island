@@ -6,6 +6,7 @@ Joining conversations, group conversations, and Long mode are out of scope.
 The official launcher uses participants-only hearing and initiator-only quotas.
 """
 
+import random
 from copy import deepcopy
 
 from popularity import action_order
@@ -48,7 +49,8 @@ def prepare(state, mode, *, private_visibility=None, quota_policy=None):
     settings = deepcopy(SETTINGS[mode])
     state.update(
         settings=settings, clock=0,
-        rooms={room: players[:] if room == "Fire Pit" else [] for room in ROOMS},
+        # Shuffled, because the roster starts with the human and room lists are read out in order
+        rooms={room: random.sample(players, len(players)) if room == "Fire Pit" else [] for room in ROOMS},
         convos=[], moves_left=dict.fromkeys(players, settings["max_moves"]),
         convos_left=dict.fromkeys(players, settings["max_convos"]),
         cooldown=dict.fromkeys(players, 0),

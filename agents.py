@@ -567,7 +567,9 @@ def player_casting_bio(picks):
         described = picks[0]
     else:
         described = ", ".join(picks[:-1]) + " and " + picks[-1]
-    return "Describes themselves as " + described + "."
+    # Worded like the cast's bios (a description, no pronoun), so Caesar can't spot
+    # the human's tape by its style
+    return "Comes across as " + described + "."
 
 
 # The casting bio Caesar reads for one contestant (the human's comes from their picks).
@@ -1337,6 +1339,7 @@ def human_wins_secretly(guesses, human=HUMAN, expected=None):
 # coaching or anyone else's guesses). Returns a guess entry; retries once if unusable.
 def agent_guess_human(name, heard, candidates, round_number, kind="confessional", my_notes=None):
     options = [p for p in candidates if p != name]
+    random.shuffle(options)  # the cast list puts the human first; shuffled so position isn't a clue
     instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
     question = (
         "What you've heard on the show:\n" + "\n".join(heard[-40:])
