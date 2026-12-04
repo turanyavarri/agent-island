@@ -374,15 +374,16 @@ RULES = [
 ]
 
 # Features that might not make the Saturday freeze. Turanya: after the freeze, pass
-# exactly the ones that made it, e.g. rules_for(seen, standard, features={"notebook"}).
+# exactly the ones that made it, e.g. rules_for(seen, standard=False, features={"notebook"}).
 # (The default, all of them, is only for testing.)
 ALL_FEATURES = {"partner_chat", "notebook", "deliberation", "detection"}
 
 
-def rules_for(seen_tips, standard=True, features=None):
+def rules_for(seen_tips, *, standard, features=None):
     """The Rules list as the player should see it now.
     seen_tips: set of TIPS keys already shown (plus 'reveal' once the game is over).
-    standard:  True for Standard mode, False for Quick.
+    standard:  True for Standard mode, False for Quick. Required, and must be named
+               (standard=...), so Quick can never show Standard-only rules by accident.
     features:  which optional features are in the build (default: all of ALL_FEATURES),
                so the Rules never describe something that isn't there.
     Returns [{"title", "lines", "locked", "lock_text"}]."""
