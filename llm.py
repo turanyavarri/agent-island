@@ -111,7 +111,9 @@ def _make_client():
 
 
 def _call(instructions, question, max_tokens):
-    """One request to the provider. Returns (reply, prompt_tokens, completion_tokens)."""
+    """One request to the provider.
+    Returns (reply, prompt_tokens, completion_tokens, hit_cap). hit_cap is True when the
+    provider stopped because the reply reached max_tokens, i.e. it may end mid-word."""
     messages = [
         {"role": "system", "content": instructions},
         {"role": "user", "content": question},
@@ -123,7 +125,8 @@ def _call(instructions, question, max_tokens):
         )
         reply = "".join(getattr(block, "text", "") or "" for block in response.content)
         usage = response.usage
-        return reply.strip(), usage.input_tokens or 0, usage.output_tokens or 0
+        hit_cap = getattr(response, "stop_reason", None) == "max_tokens"
+        return reply.strip(), usage.input_tokens or 0, usage.output_tokens or 0, hit_cap
     if AI_PROVIDER == "mistral":
         response = get_client().chat.complete(
             model=MODEL, messages=messages, max_tokens=max_tokens,
@@ -139,9 +142,11 @@ def _call(instructions, question, max_tokens):
     if not isinstance(reply, str):  # Mistral can return a list of content chunks
         reply = "".join(getattr(chunk, "text", "") or "" for chunk in reply)
     usage = getattr(response, "usage", None)
+    finish = str(getattr(response.choices[0], "finish_reason", "") or "").lower()
     return (reply.strip(),
             getattr(usage, "prompt_tokens", 0) or 0,
-            getattr(usage, "completion_tokens", 0) or 0)
+            getattr(usage, "completion_tokens", 0) or 0,
+            "length" in finish)  # Groq "length", Mistral "length" / FinishReason.LENGTH
 
 
 def _rate_limit_wait(error):
@@ -219,6 +224,19 @@ def trim_reply(text, limit=REPLY_CHAR_CAP):
     if end > limit // 3:
         return cut[:end + 1]
     return cut.rsplit(" ", 1)[0] + "..."
+
+
+# Replies that must stay whole: cutting them back to a sentence would lose the answer.
+STRUCTURED_TAGS = ("VOTE:", "RANKING:", "HUMAN:")
+
+
+def last_full_sentence(text):
+    """Everything up to the last complete sentence, or "" if there isn't one.
+    Used when a reply hit the token cap and stopped mid-word ("...and I can fe")."""
+    ends = list(re.finditer(r"[.!?][\"'”’)\]]*(?=\s|$)", text))
+    if not ends or ends[-1].end() < 12:
+        return ""
+    return text[:ends[-1].end()].strip()
 
 
 def _caller_kind():
@@ -384,7 +402,7 @@ def _fake_reply(instructions, question):
 
 # ---------- the real call ----------
 
-def ask_ai(instructions, question, max_tokens=1000, kind=None):
+def ask_ai(instructions, question, max_tokens=1000, kind=None, _json=False):
     """Send one prompt to the AI and return its text reply.
 
     Tries up to 4 times, waiting longer each time (2s, 5s, 10s). This covers
@@ -408,9 +426,24 @@ def ask_ai(instructions, question, max_tokens=1000, kind=None):
         started = time.time()
         wait = WAIT_SECONDS[min(attempt, len(WAIT_SECONDS) - 1)]
         try:
-            reply, prompt_tokens, completion_tokens = _call(instructions, question, max_tokens)
+            reply, prompt_tokens, completion_tokens, hit_cap = _call(instructions, question, max_tokens)
             log_tokens(kind, prompt_tokens, completion_tokens, time.time() - started,
-                       "ok" if reply else "empty")
+                       "cut" if (reply and hit_cap) else ("ok" if reply else "empty"))
+            if reply and hit_cap:
+                # The reply ran into the token cap, so it may end mid-word.
+                structured = _json or any(tag in question for tag in STRUCTURED_TAGS)
+                whole = "" if structured else last_full_sentence(reply)
+                last_try = attempt == MAX_TRIES - 1 or max_tokens >= EMPTY_REPLY_MAX
+                if whole and (attempt >= 1 or last_try):  # first cut: retry with more room; second: keep what's whole
+                    print(f"[ask_ai] reply hit the cap ({kind}, cap {max_tokens}): kept it up to the last full sentence")
+                    return trim_reply(whole) if kind in TRIM_KINDS else whole
+                if not last_try:
+                    bigger = min(max_tokens * 2, EMPTY_REPLY_MAX)
+                    print(f"[ask_ai] try {attempt + 1}: reply hit the cap ({kind}, cap {max_tokens}), retrying with {bigger}")
+                    max_tokens, wait = bigger, 0
+                    continue
+                if not structured:  # nothing whole to keep: end at the last full word
+                    reply = reply.rsplit(" ", 1)[0].rstrip(",;:-") + "..."
             if reply:
                 return trim_reply(reply) if kind in TRIM_KINDS else reply
             # Empty usually means a thinking model (gpt-oss) used the whole cap on
@@ -469,7 +502,7 @@ def ask_ai_json(instructions, question, max_tokens=1000, kind=None):
     kind = kind or _caller_kind()
     instructions += "\nRespond with only a single JSON object, no other text."
     for _ in range(2):
-        result = parse_json(ask_ai(instructions, question, max_tokens, kind=kind))
+        result = parse_json(ask_ai(instructions, question, max_tokens, kind=kind, _json=True))
         if result is not None:
             return result
     return None
