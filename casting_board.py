@@ -354,3 +354,102 @@ def _referenced_ids(state, reader):
             cited = by_line[line]
             latest = cited[min(said[line], len(cited)) - 1]
     return latest
+
+
+# ---------- Caesar's helping hand: one line of help for wherever the player is ----------
+
+def _names_list(names_):
+    names_ = list(names_)
+    return names_[0] if len(names_) == 1 else ", ".join(names_[:-1]) + " and " + names_[-1]
+
+
+def helping_hand(state, names, idea_index=0):
+    """One line of help from Caesar for the screen the player is on, from PUBLIC information only:
+    the map (rooms and who's talking), the player's own moves and chats, the pairs and the ballot.
+    Never secret roles, opinion scores, guesses, confessionals or private chats. No AI call.
+    Show it when it's the player's turn or a phase card is open, so it matches the screen.
+    idea_index: which partner-chat question to suggest (rotate it). Returns a string, or None."""
+    from show_words import HELPING_HAND_TIPS as TIPS, PARTNER_COACHING, is_last_call
+    phase = state.get("phase")
+    me = HUMAN_NAME
+    nm = lambda role: show(role, names)
+    partner = next((b for a, b in (tuple(p) for p in (state.get("pairs") or [])) if a == me), None) or \
+        next((a for a, b in (tuple(p) for p in (state.get("pairs") or [])) if b == me), None)
+    partner_name = nm(partner) if partner else "your partner"
+    voted_out = me in (state.get("eliminated") or [])
+    finalist = not voted_out and phase in FINAL_PHASES
+
+    if phase in ("name", "opening", "intro"):
+        return TIPS["interviews_yours"] if state.get("waiting_for") == "intro" else TIPS["interviews"]
+    if phase == "pairing":
+        return TIPS["pairing_unknown"]  # never name the partner before the announcement is on screen
+    if phase == "partner_chat":
+        return TIPS["partner_chat"].format(partner=partner_name,
+                                           idea=PARTNER_COACHING[idea_index % len(PARTNER_COACHING)])
+    if phase in ("island_hour", "talk"):
+        if voted_out:
+            return TIPS["jury_box"]
+        return _island_help(state, names, partner, TIPS, is_last_call)
+    if phase == "notebook":
+        return TIPS["notebook"]
+    if phase == "confessionals":
+        return TIPS["confessionals"].format(partner=partner_name) if not voted_out else TIPS["jury_box"]
+    if phase == "vote_huddle":
+        return TIPS["partner_huddle"].format(partner=partner_name)
+    if phase == "vote":
+        if voted_out:
+            return TIPS["jury_box"]
+        pairs = [tuple(p) for p in state.get("pairs") or []]
+        immune = {i for i in state.get("immune_pairs") or [] if type(i) is int}
+        options = [f"Pair {i + 1} ({nm(a)} & {nm(b)})" for i, (a, b) in enumerate(pairs)
+                   if me not in (a, b) and i not in immune]
+        listed = options[0] if len(options) == 1 else ", ".join(options[:-1]) + " or " + options[-1] if options else "no one"
+        return TIPS["vote"].format(options=listed, partner=partner_name)
+    if phase in ("elimination", "round_end"):
+        return TIPS["vote_results"]
+    if phase == "final_pitches":
+        return TIPS["final_pitches"] if finalist and partner else TIPS["final_pitches_juror"]
+    if phase == "jury_deliberation":
+        return TIPS["deliberation"] if voted_out else TIPS["deliberation_finalist"]
+    if phase == "jury_vote":
+        return TIPS["jury_vote"] if voted_out else TIPS["jury_vote_finalist"]
+    if phase in ("final_result", "final_guesses", "finished"):
+        return TIPS["end"]
+    return None
+
+
+def _island_help(state, names, partner, TIPS, is_last_call):
+    me = HUMAN_NAME
+    nm = lambda role: show(role, names)
+    beats = (state.get("settings") or {}).get("beats", 4)
+    if is_last_call(min(state.get("clock", 0), beats - 1), beats):
+        return TIPS["last_call"]
+    rooms = state.get("rooms") or {}
+    room = next((r for r, people in rooms.items() if me in people), None)
+    convo = next((c for c in state.get("convos") or [] if me in (c.get("people") or [])), None)
+    if convo:
+        others = [nm(p) for p in convo["people"] if p != me]
+        return TIPS["in_chat"].format(other=_names_list(others))
+    here = [p for p in rooms.get(room, []) if p != me]
+    moves = (state.get("moves_left") or {}).get(me, 0)
+    chats = (state.get("convos_left") or {}).get(me, 0)
+    move_text = f"{moves} move{'s' if moves != 1 else ''}"
+    partner_room = next((r for r, people in rooms.items() if partner in people), None) if partner else None
+    after = (" " + TIPS["partner_where"].format(partner=nm(partner), room=partner_room)
+             if partner_room and partner_room != room else "")
+    busiest = max(((r, len(p)) for r, p in rooms.items() if r != room), key=lambda x: x[1], default=(None, 0))
+    where = (TIPS["busiest"].format(room=busiest[0], count=busiest[1], moves=move_text)
+             if moves and busiest[1] else TIPS["no_moves"])
+    if room == "Fire Pit":
+        if here:
+            return TIPS["fire_pit_people"].format(people=_names_list(nm(p) for p in here)) + after
+        return TIPS["fire_pit_alone"].format(where=where) + after
+    busy = {p for c in state.get("convos") or [] for p in c.get("people") or []}
+    free = [p for p in here if p not in busy]
+    if free and chats:
+        return TIPS["can_chat"].format(people=_names_list(nm(p) for p in free),
+                                       verb="is" if len(free) == 1 else "are",
+                                       chats=f"{chats} private chat{'s' if chats != 1 else ''}") + after
+    if not moves and not chats:
+        return TIPS["nothing_left"]
+    return TIPS["alone_can_move"].format(room=room, where=where) + after

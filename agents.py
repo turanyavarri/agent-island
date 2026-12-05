@@ -993,6 +993,22 @@ def drop_repeat_pet_names(agent, line, earlier_lines):
 #   pass {"room": "Fire Pit", "people": <everyone in the room>, "lines": <recent lines there>}.
 # Only gives the AI this conversation, the agent's opinions of the people in it, and
 # its last 2 notes, never the whole transcript (saves tokens).
+def game_progress(game):
+    """Where the game really is, from the round number in the agent's own view, so nobody
+    invents "the last vote" before one has happened. One elimination ends each round, so in
+    round N exactly N-1 votes are done. Says nothing if the view has no round."""
+    rnd = game.get("round") if isinstance(game, dict) else None
+    if not isinstance(rnd, int) or rnd < 1:
+        return ""
+    done = rnd - 1
+    votes = ("No elimination vote has happened yet: the first one is at the end of this round."
+             if done == 0 else
+             f"{done} elimination vote{'s have' if done > 1 else ' has'} happened so far, "
+             f"the last one at the end of round {done}.")
+    return (f"\n\nWHERE THE GAME IS: round {rnd}. {votes} Only mention votes, eliminations and "
+            "events that really happened: if it isn't in the conversation above or your own notes, it didn't happen.")
+
+
 def agent_say(agent, convo, game):
     room = convo.get("room", PUBLIC_ROOM)
     others = [p for p in convo.get("people", []) if p != agent]
@@ -1018,6 +1034,7 @@ def agent_say(agent, convo, game):
 
         "Reply with only what you say out loud, without your name in front."
     )
+    question += game_progress(game)
     question += partner_line(agent, game.get("pairs", []))
     question += opinion_text(agent, game.get("opinions", {}).get(agent), about=others or None)
     question += notes_text(game.get("notes", {}).get(agent, [])[-2:])
@@ -1095,6 +1112,7 @@ def agent_offscreen_convo(convo, game, rng=random):
     question = (
         f"A private conversation at the {convo.get('room', 'Beach')} between {names_text(people)}. "
         "Nobody else can hear it.\n\nSo far:\n" + so_far
+        + game_progress(game)
         + feelings
         + f"\n\nWrite the next {count} lines, spoken in exactly this order: "
         + ", ".join(SHOW_NAMES[p] for p in order) + ". "
@@ -1505,6 +1523,7 @@ def agent_partner_line(agent, convo, game):
         + "\n\nSay your next line: 1-2 sentences that react to what your partner just said. "
         "Only mention things that actually happened. Reply with only what you say out loud, without your name in front."
     )
+    question += game_progress(game if game.get("round") else {"round": convo.get("round")})  # the chat records its round
     question += opinion_text(agent, game.get("opinions", {}).get(agent))
     question += notes_text(game.get("notes", {}).get(agent, [])[-2:])
     line = clean_line(agent, ask_ai(instructions, question, max_tokens=LINE_TOKENS))
