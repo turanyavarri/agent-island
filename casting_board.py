@@ -344,9 +344,10 @@ def _referenced_ids(state, reader):
     for trace in state.get("caesar_trace") or []:
         if trace.get("moment") in PUBLIC_CAESAR_MOMENTS and trace.get("line"):
             by_line.setdefault(_norm("Caesar: " + trace["line"]), []).append(trace.get("cited") or [])
-    if reader.lines is None:
-        everything = [c for cited in by_line.values() for c in cited]
-        return everything[-1] if everything else []
+    if reader.lines is None:  # nothing paced: the latest public decision, in the order it happened
+        public = [t.get("cited") or [] for t in state.get("caesar_trace") or []
+                  if t.get("moment") in PUBLIC_CAESAR_MOMENTS and t.get("line")]
+        return public[-1] if public else []
     for line in reader.lines:
         if line in by_line:
             said[line] = said.get(line, 0) + 1

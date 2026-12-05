@@ -81,7 +81,7 @@ class CompareMemoryTests(unittest.TestCase):
         earlier = [r for r in rec["dialogue_log"][:items[0]["index"]] if r["speaker"] not in ("Caesar", "Game")]
         self.assertEqual(compare_memory.callback_source(items[0]["line"], earlier)["speaker"], "Selena")
         report = compare_memory.measure([rec], use_judge=False, moments={"pairing"})
-        self.assertEqual((report["callback_rate"], report["callbacks_naming_the_right_person"],
+        self.assertEqual((report["callback_rate"], report["speaker_name_attribution_proxy"],
                           report["checked_citation_rate"]), (1.0, 1.0, 1.0))
 
     def test_pairing_is_kept_out_of_the_retrieval_comparison(self):
@@ -141,10 +141,23 @@ class CompareMemoryTests(unittest.TestCase):
             calls.append((caesar_memory.RETRIEVAL_ON, pair, tuple(transcript), memory))
             return "Selena, you never carry anyone on my team. Goodbye." if caesar_memory.RETRIEVAL_ON else "Goodbye."
         report = compare_memory.run_matched([rec], repeats=2, use_judge=False, announce=announce)
-        self.assertEqual([on for on, *_ in calls], [True, False, True, False])
+        self.assertEqual([on for on, *_ in calls], [True, False, False, True])  # alternates
         self.assertEqual(len({tuple(rest) for _, *rest in [(c[0], c[1], c[2]) for c in calls]}), 1)
         self.assertEqual((report["memory_on"]["callback_rate"], report["memory_off"]["callback_rate"]), (1.0, 0.0))
         self.assertTrue(caesar_memory.RETRIEVAL_ON)  # switched back on afterwards
+        details = report["scenario_details"]
+        self.assertEqual([d["first"] for d in details], ["memory_on", "memory_off"])  # order alternates
+        self.assertEqual(details[0]["memory_on"]["announcement"],
+                         "Selena, you never carry anyone on my team. Goodbye.")
+        self.assertEqual(set(details[0]["memory_off"]), {"announcement", "callback", "right_person", "cited",
+                                                         "verdict", "evidence_cut", "retrieved", "cited_ids",
+                                                         "fallback"})
+
+    def test_unusable_judge_replies_never_count_in_the_paired_result(self):
+        counts = compare_memory.paired_counts([("grounded", "none"), ("grounded", "grounded"),
+                                               ("grounded", "unusable"), (None, "invented")])
+        self.assertEqual((counts["valid_pairs"], counts["excluded_pairs"]), (2, 2))
+        self.assertEqual((counts["on_grounded_off_not"], counts["both_grounded"]), (1, 1))
 
     def test_autoplay_answers_every_kind_of_prompt(self):
         answer = compare_memory.autoplay_input()

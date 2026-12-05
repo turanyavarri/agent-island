@@ -228,6 +228,11 @@ class CastingBoardTests(unittest.TestCase):
         self.assertEqual(marked(lines + ["Caesar: Selena, meet Bella.", "Caesar: Goodbye, darlings."]), [])
         state["caesar_trace"].append({"moment": "immunity", "line": "Secret.", "cited": ["interview_Charmer"]})
         self.assertEqual(marked(lines + ["Caesar: Secret."]), [])  # private moments never light anything
+        # unpaced: the latest decision in time order, even when an earlier line is repeated
+        state["caesar_trace"] = [{"moment": "pairing", "line": "A.", "cited": ["interview_Villain"]},
+                                 {"moment": "elimination", "line": "B.", "cited": ["interview_Loyalist"]},
+                                 {"moment": "tie-break", "line": "A.", "cited": ["interview_Charmer"]}]
+        self.assertEqual(marked(casting_board.EVERYTHING), ["Abel"])
 
     def test_each_pair_shows_when_its_own_card_is_read(self):
         state = after_interviews()

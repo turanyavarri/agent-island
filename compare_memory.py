@@ -3,7 +3,9 @@ compare_memory.py - does Caesar's memory (retrieval) make his callbacks better?
 
 Two experiments, both measuring Caesar's public decision lines on:
   - callback rate: lines that reuse 4+ words in a row from something a contestant SAID IN PUBLIC
-  - right person: of those callbacks, how many name the person who actually said it
+  - speaker-name attribution PROXY: of those callbacks, how many also mention the name of the
+    person who said it (a cheap signal, not verified attribution: naming them isn't proof he
+    credited the words to them correctly)
   - checked citations: lines where Caesar cited a note the code confirmed he retrieved (ON only)
   - judge, grounded vs invented: an AI judge reads everything said in public before the line
     (interviews included) and says whether it refers to a real earlier moment, invents one,
@@ -25,6 +27,17 @@ Two experiments, both measuring Caesar's public decision lines on:
 
 Add --no-judge to skip the judge calls. Decision lines that can't be found in the transcript
 are counted as "unmatched" and left out of every measure (never judged against the whole game).
+Matched runs alternate which condition goes first, and --output also saves every scenario:
+both announcements, the judge's verdicts, the evidence ids retrieved and cited, and fallbacks.
+
+Known limits:
+  - The judge's evidence is capped: if more than 220 public lines came before, it sees the first
+    80 (the interviews) and the latest 140, so a callback to the middle of a long game can be
+    judged without its source. Quick games usually fit whole; the report says how often it was cut.
+  - Full-game matching finds Caesar's line by text, so two near-identical announcements could be
+    placed at the wrong moment. The matched experiment doesn't depend on that.
+  - The matched experiment measures the announcement only: the eliminated pair is already fixed,
+    so it says nothing about whether retrieval changes who goes home.
 
 Cost: matched is one Caesar call per elimination per condition per repeat, plus one judge call
 each; a Quick game is a few cents. Real API calls: run it on your own machine with your .env.
@@ -139,9 +152,13 @@ def public_contestant_rows(rows):
     return [r for r in rows if r.get("scope") == "public" and r.get("speaker") not in ("Caesar", "Game")]
 
 
-def evidence_window(lines, limit=220, keep_start=80):
+EVIDENCE_LIMIT = 220
+
+
+def evidence_window(lines, limit=EVIDENCE_LIMIT, keep_start=80):
     """All of it if it fits; otherwise the start (the interviews, the most-recalled moments)
-    and the most recent lines, so an early callback is never judged without its source."""
+    and the most recent lines. Limitation: in a long game the middle is left out, so a callback
+    to a mid-game moment can be judged without its source (reported as evidence_cut)."""
     if len(lines) <= limit:
         return lines
     return lines[:keep_start] + ["(...)"] + lines[-(limit - keep_start):]
@@ -182,7 +199,8 @@ def score_line(line, earlier_public, cited, use_judge, public_text=None):
                                 else [f"{r['speaker']}: {r['text']}" for r in earlier_public]) or "unusable"
     return {"callback": bool(source),
             "right_person": bool(source) and source["speaker"].lower() in line.lower(),
-            "cited": bool(cited), "verdict": verdict}
+            "cited": bool(cited), "verdict": verdict,
+            "evidence_cut": len(public_text if public_text is not None else earlier_public) > EVIDENCE_LIMIT}
 
 
 def summarize(scores, games, unmatched=0, use_judge=True):
@@ -192,7 +210,8 @@ def summarize(scores, games, unmatched=0, use_judge=True):
     judged = lines - verdicts["unusable"]
     return {"games": games, "decision_lines": lines, "unmatched_lines": unmatched,
             "callback_rate": share(callbacks, lines),
-            "callbacks_naming_the_right_person": share(sum(s["right_person"] for s in scores), callbacks),
+            "speaker_name_attribution_proxy": share(sum(s["right_person"] for s in scores), callbacks),
+            "judge_evidence_cut": sum(s.get("evidence_cut", False) for s in scores),
             "checked_citation_rate": share(sum(s["cited"] for s in scores), lines),
             "judge": ({"grounded": share(verdicts["grounded"], judged), "invented": share(verdicts["invented"], judged),
                        "no_reference": share(verdicts["none"], judged), "unusable_replies": verdicts["unusable"]}
@@ -256,7 +275,9 @@ def run_matched(records, repeats=1, use_judge=True, announce=None):
     announce = announce or host.host_announce_elimination
     scores = {"memory_on": [], "memory_off": []}
     pairs = []  # (on verdict, off verdict) per scenario and repeat, for the paired comparison
+    details = []  # every generated announcement, for reading examples afterwards
     scenarios = 0
+    turn = 0
     saved_names = dict(host.SHOW_NAMES)
     try:
         for record in records:
@@ -264,9 +285,16 @@ def run_matched(records, repeats=1, use_judge=True, announce=None):
             for scenario in elimination_scenarios(record):
                 scenarios += 1
                 earlier = _rows_from_transcript(scenario["transcript"])
-                for _ in range(repeats):
-                    result = {}
-                    for label, on in (("memory_on", True), ("memory_off", False)):
+                for repeat in range(repeats):
+                    result, detail = {}, {"game": record.get("game_id") or record.get("_file"),
+                                          "round": scenario["round"], "pair": list(scenario["pair"]),
+                                          "repeat": repeat + 1}
+                    order = (("memory_on", True), ("memory_off", False))
+                    turn += 1
+                    if turn % 2 == 0:
+                        order = order[::-1]  # alternate which condition goes first
+                    detail["first"] = order[0][0]
+                    for label, on in order:
                         caesar_memory.RETRIEVAL_ON = on
                         caesar_memory.reset_traces()
                         line = announce(scenario["pair"], scenario["transcript"][:], memory=scenario["notebook"])
@@ -274,6 +302,11 @@ def run_matched(records, repeats=1, use_judge=True, announce=None):
                         cited = any(t.get("cited") and not t.get("fallback") for t in traces)
                         result[label] = score_line(line, earlier, cited, use_judge)
                         scores[label].append(result[label])
+                        detail[label] = {"announcement": line, **result[label],
+                                         "retrieved": [i for t in traces for i in t.get("retrieved") or []],
+                                         "cited_ids": [i for t in traces for i in t.get("cited") or []],
+                                         "fallback": any(t.get("fallback") for t in traces)}
+                    details.append(detail)
                     pairs.append((result["memory_on"]["verdict"], result["memory_off"]["verdict"]))
             host.SHOW_NAMES.clear()
             host.SHOW_NAMES.update(saved_names)
@@ -285,13 +318,24 @@ def run_matched(records, repeats=1, use_judge=True, announce=None):
     report["scenarios"] = scenarios
     report["repeats"] = repeats
     if use_judge:
-        report["paired"] = {
-            "on_grounded_off_not": sum(on == "grounded" and off != "grounded" for on, off in pairs),
-            "off_grounded_on_not": sum(off == "grounded" and on != "grounded" for on, off in pairs),
-            "on_invented_off_not": sum(on == "invented" and off != "invented" for on, off in pairs),
-            "off_invented_on_not": sum(off == "invented" and on != "invented" for on, off in pairs),
-        }
+        report["paired"] = paired_counts(pairs)
+    report["scenario_details"] = details
     return report
+
+
+USABLE = ("grounded", "invented", "none")
+
+
+def paired_counts(pairs):
+    """ON vs OFF on the same scenario. A pair where EITHER judge reply was unusable is left out:
+    an unusable reply is not evidence that the line was ungrounded."""
+    valid = [(on, off) for on, off in pairs if on in USABLE and off in USABLE]
+    return {"valid_pairs": len(valid), "excluded_pairs": len(pairs) - len(valid),
+            "on_grounded_off_not": sum(on == "grounded" and off != "grounded" for on, off in valid),
+            "off_grounded_on_not": sum(off == "grounded" and on != "grounded" for on, off in valid),
+            "both_grounded": sum(on == off == "grounded" for on, off in valid),
+            "on_invented_off_not": sum(on == "invented" and off != "invented" for on, off in valid),
+            "off_invented_on_not": sum(off == "invented" and on != "invented" for on, off in valid)}
 
 
 def main(argv=None):
@@ -319,7 +363,10 @@ def main(argv=None):
               "identical input, only retrieval changes")
         print_table(report, ("memory_on", "memory_off"), not args.no_judge)
         if report.get("paired"):
-            print("Paired:", ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in report["paired"].items()))
+            print("Paired (pairs with an unusable judge reply left out):",
+                  ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in report["paired"].items()))
+        if args.output:
+            print(f"Every announcement and verdict is in {args.output} under scenario_details.")
         return 0
     if args.games:
         play_games(args.games, True, Path(args.on))
@@ -345,8 +392,10 @@ def print_table(report, labels, judged):
     print("                                  memory ON     memory OFF")
     for key, label in (("games", "games"), ("decision_lines", "Caesar decision lines"),
                        ("unmatched_lines", "unmatched (left out)"),
-                       ("callback_rate", "callback rate"), ("callbacks_naming_the_right_person", "  ...naming the right person"),
-                       ("checked_citation_rate", "checked citations")):
+                       ("callback_rate", "callback rate"),
+                       ("speaker_name_attribution_proxy", "  ...also naming the speaker (proxy)"),
+                       ("checked_citation_rate", "checked citations"),
+                       ("judge_evidence_cut", "judge evidence cut (long game)")):
         print(f"{label:34}{str(report[on_label][key]):14}{report[off_label][key]}")
     if judged:
         for key in ("grounded", "invented", "no_reference", "unusable_replies"):

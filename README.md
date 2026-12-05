@@ -194,11 +194,11 @@ python compare_memory.py --matched games/memory_on --repeats 2 # controlled: sam
 
 `judge_check.py` samples lines each AI contestant really said and asks a judge AI how well each fits the personality (1 to 5) and whether it claims a game event that never happened, using only what that contestant had heard.
 
-`compare_memory.py` measures Caesar's elimination and tie-break lines: how often he calls back to something a contestant really said in public, whether he names the right person, his checked citations, and a judge's grounded vs invented verdict.
+`compare_memory.py` measures Caesar's elimination and tie-break lines: how often he calls back to something a contestant really said in public, how often that callback also names the speaker (a proxy, not verified attribution), his checked citations, and a judge's grounded vs invented verdict.
 - **Matched** (the headline result): for every elimination in saved real games, Caesar announces it twice on identical input (same transcript up to that moment, same notebook, same pair), once with retrieval on and once off. Only retrieval changes, and results are paired per scenario.
 - **Full games** (exploratory): separate games with retrieval on and off. Each game goes its own way, so this compares whole games, not a controlled ablation. The pairing is reported separately, because it gets Caesar's notebook directly either way.
 
-The judge only sees what was said in public before the line (interviews always included) and never knows which condition a line came from. Lines that can't be placed in the transcript are reported as unmatched, never judged. Unusable judge replies are counted separately, never guessed. These are small samples judged by a language model: evidence, not proof.
+The judge only sees what was said in public before the line (interviews always included) and never knows which condition a line came from. Lines that can't be placed in the transcript are reported as unmatched, never judged. Unusable judge replies are counted separately, never guessed. Paired results leave out any pair where either judge reply was unusable, and say how many were left out. `--output` also saves every scenario (both announcements, verdicts, evidence ids, fallbacks) for reading examples. The judge sees at most 220 earlier public lines (the first 80 and the latest 140), so in a long game a callback to the middle can be judged without its source; the report counts how often that happened. These are small samples judged by a language model: evidence, not proof.
 
 
 ## Friday Engine Integration
