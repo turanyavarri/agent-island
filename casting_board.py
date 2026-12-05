@@ -1,0 +1,280 @@
+"""
+casting_board.py - the data behind the casting board (Julia's data, Turanya's screen).
+
+Three uses of the same data, so nothing is fetched twice and no AI call is made:
+  - During the interviews: one big DOOR per contestant, revealed one at a time
+    ("Coming up" doors are blank: no name until they walk on stage).
+  - After the interviews: the CASTING BOARD, one compact card per contestant that the
+    player can scan in seconds: name, partner, status, Caesar's one-line read, latest activity.
+  - The little door icon on each card opens the PROFILE: their whole interview, Caesar's full
+    notebook card, what you've seen them do around the island (by round), and any private
+    lines between them and you.
+
+    cards = casting_board(state, names, shown=lines_on_screen)
+    # names: services["names"]. shown (required): every line on screen so far, in order, feed
+    # lines and Island Time notices. Pass casting_board.EVERYTHING only where nothing is paced.
+
+Positions never move: cards follow the interview order, fixed for the whole game, and
+eliminated contestants stay on the board with their original partner.
+
+What the board never carries: secret roles (not even as keys), scores, confessionals,
+guesses, partner wishes, Caesar's predictions or immunity reasoning, or private chats the
+player wasn't in. It's an allowlisted projection of player-facing data; the words inside
+(dialogue, Caesar's notes) are still covered by the game's usual output checks.
+"""
+
+from game import HUMAN_NAME, show
+
+STATUS_TEXT = {
+    "coming_up": "Coming up", "on_stage": "On stage", "introduced": "Introduced",
+    "you": "That's you", "your_partner": "Your partner", "active": "Still in",
+    "immune": "Immune this round", "finalist": "Finalist", "on_jury": "On the jury",
+}
+FINAL_PHASES = {"final_pitches", "jury_deliberation", "jury_vote", "final_result", "final_guesses", "finished"}
+
+
+def human_out_since(state):
+    """The round the human was voted out in, or None if they're still playing."""
+    for past in state.get("round_history") or []:
+        if HUMAN_NAME in (past.get("eliminated") or []):
+            return past.get("round")
+    return None
+
+
+def human_can_see(state, notice):
+    """One rule for the feed and the board, judged AT THE TIME of each notice: the human saw it
+    if they were there, or if they were already in the jury box (which sees every notice from the
+    round after their elimination on). Becoming a juror never unlocks what they missed earlier.
+    Bella: please confirm the jury box should see ALL notices; if not, change it here."""
+    if HUMAN_NAME in (notice.get("visible_to") or []):
+        return True
+    out_since = human_out_since(state)
+    return out_since is not None and (notice.get("round") or 0) > out_since
+
+
+def _partners(state):
+    """Everyone's partner for the whole game: current pairs plus pairs already voted out."""
+    pairs = list(state.get("pairs") or [])
+    for past in state.get("round_history") or []:
+        pairs.extend(past.get("pairs") or [])
+    return {a: b for pair in pairs if len(pair) == 2 for a, b in (tuple(pair), tuple(pair)[::-1])}
+
+
+def _clock(state, notice):
+    hour = 12 + int(notice.get("clock") or 0)
+    return f"{hour - 12 if hour > 12 else hour} pm"
+
+
+EVERYTHING = "everything"  # casting_board(..., shown=EVERYTHING): no pacing (tests, terminal game)
+
+
+class _Reader:
+    """What the player has actually read. Two tests for everything on the board:
+    AUTHORIZED (were they allowed to witness it?) and REVEALED (has it reached their screen?).
+
+    The screen shows lines strictly in order, so REVEALED is counted by occurrence: the 2nd time
+    a line was said is only revealed once that text is on screen twice. That's how a repeated
+    "I don't trust him." or a reused Caesar reaction can't unlock a later moment early."""
+
+    def __init__(self, shown):
+        if shown is EVERYTHING:
+            self.lines = None
+        elif isinstance(shown, (list, tuple)):
+            self.lines = [str(line) for line in shown]
+        else:
+            raise ValueError("Pass shown= the lines on screen so far, or casting_board.EVERYTHING.")
+
+    def read(self, text, nth=1):
+        """Has the nth occurrence of this text reached the screen?"""
+        if self.lines is None:
+            return True
+        if not text:
+            return False
+        text = str(text).strip()
+        return sum(text in line for line in self.lines) >= nth
+
+
+def _pair_label(pair, names):
+    return f"{show(pair[0], names)} & {show(pair[1], names)}"
+
+
+def _partner_revealed(state, role, partner_of, names, reader):
+    """A partnership shows once ITS pairing is on screen: the combined announcement, or that
+    pair's own card line (Turanya shows one card per pair from state["pairing_lines"])."""
+    partner = partner_of.get(role)
+    if partner is None:
+        return False
+    if reader.read(state.get("pairing_announcement")):
+        return True
+    # pairing_lines follow the ORIGINAL pair order; state["pairs"] shrinks at each elimination,
+    # so use round 1's pairs once they're recorded
+    history = state.get("round_history") or []
+    pairs = (history[0].get("pairs") if history else None) or state.get("pairs") or []
+    lines = state.get("pairing_lines") or []
+    for i, pair in enumerate(pairs):
+        if role in pair and i < len(lines) and reader.read(lines[i], lines[:i + 1].count(lines[i])):
+            return True
+    return False
+
+
+def _eliminated_revealed(state, role, names, reader):
+    """Voted out AND that pair's own "ELIMINATED: A & B" line has been read. Tracked per pair,
+    so round 2's elimination can't show early just because round 1's line is on screen."""
+    for past in state.get("round_history") or []:
+        pair = past.get("eliminated") or []
+        if role in pair and len(pair) == 2:
+            return reader.read("ELIMINATED: " + _pair_label(pair, names))
+    return False
+
+
+def _immune_revealed(state, role, names, reader):
+    pairs = state.get("pairs") or []
+    for i in state.get("immune_pairs") or []:
+        if type(i) is int and 0 <= i < len(pairs) and role in pairs[i]:
+            return reader.read("IMMUNITY: " + _pair_label(pairs[i], names))
+    return False
+
+
+def _activity(state, role, names, reader):
+    """What the player saw this contestant do, oldest first: [{"round", "time", "text"}].
+    Authorized (they could see it at the time) and revealed (its notice reached the screen)."""
+    import screen_extras
+    rows, seen_count = [], {}
+    for notice in state.get("action_notices") or []:
+        if not human_can_see(state, notice):
+            continue
+        text = screen_extras.notice_line(notice, names)
+        seen_count[text] = seen_count.get(text, 0) + 1  # which occurrence of this exact notice
+        if role not in (notice.get("people") or []):
+            continue
+        if reader.read(text, seen_count[text]):
+            rows.append({"round": notice.get("round"), "time": _clock(state, notice), "text": text})
+    return rows
+
+
+def _interview_lines(state):
+    """Each contestant's interview lines with the occurrence number of each line, counted in
+    interview order across everyone, so a repeated line knows it's the 2nd one said."""
+    logs, counts, out = state.get("interview_log") or {}, {}, {}
+    for role in state.get("interview_order") or []:
+        out[role] = []
+        for line in logs.get(role, []):
+            counts[line] = counts.get(line, 0) + 1
+            out[role].append((line, counts[line]))
+    return out
+
+
+def interview_on_stage(order, logs, seen):
+    """For the interview screen: (who's on stage, how many of their lines are shown), or None.
+    It's the latest contestant whose FIRST line (their "Hi, I'm <name>", unique because it has
+    their name) is on screen; their lines are then counted in order from that point. Matching
+    Caesar's reaction instead picked the wrong person when he said the same thing twice."""
+    seen = [str(line) for line in seen or []]
+    started = [role for role in order if logs.get(role) and logs[role][0] in seen]
+    if not started:
+        return None
+    current, log = started[-1], logs[started[-1]]
+    start = max(i for i, line in enumerate(seen) if line == log[0])
+    count = 0
+    for line in seen[start:]:
+        if count < len(log) and line == log[count]:
+            count += 1
+    return current, count
+
+
+def _gameplay_status(state, role, names, reader, lines):
+    """The game status alone. Relationships (you, your partner) are separate fields.
+    A door stays closed until its first interview line is ON SCREEN, whatever phase the
+    engine has already reached."""
+    first = (lines.get(role) or [None])[0]
+    if first is None or not reader.read(*first):
+        return "coming_up"
+    if state.get("phase") in ("name", "opening", "intro"):
+        order = state.get("interview_order") or []
+        current = state.get("turn_index", 0)
+        return "on_stage" if order.index(role) == current and state.get("phase") == "intro" else "introduced"
+    if role in (state.get("eliminated") or []) and _eliminated_revealed(state, role, names, reader):
+        return "on_jury"
+    if state.get("phase") in FINAL_PHASES and role not in (state.get("eliminated") or []):
+        return "finalist"
+    return "active"
+
+
+def casting_board(state, names, shown):
+    """One card per contestant, in the fixed interview order. [] before the interviews start.
+    shown (required): every line on the player's screen so far, IN ORDER (feed lines and the
+    Island Time notices), as plain strings; or EVERYTHING for no pacing. Nothing appears on a
+    card before its line has been shown, counted occurrence by occurrence."""
+    order = list(state.get("interview_order") or [])
+    reader = _Reader(shown)
+    partner_of = _partners(state)
+    lines = _interview_lines(state)
+    cards = []
+    for role in order:
+        status = _gameplay_status(state, role, names, reader, lines)
+        hidden = status == "coming_up"
+        name = show(role, names)
+        intro = (state.get("interview_self_intros") or {}).get(role)
+        log = [line for line, nth in lines.get(role, []) if reader.read(line, nth)]
+        card = (state.get("caesar_notebook") or {}).get(role)
+        mine = lines.get(role) or []
+        # Caesar's card is saved with his reaction, the last line of the interview
+        reaction_read = (isinstance(card, dict) and bool(mine) and len(log) == len(mine))
+        partner = partner_of.get(role) if _partner_revealed(state, role, partner_of, names, reader) else None
+        immune = status == "active" and _immune_revealed(state, role, names, reader)
+        activity = _activity(state, role, names, reader)
+        latest = activity[-1] if activity else None
+        after_interviews = state.get("phase") not in ("name", "opening", "intro")
+        cards.append({
+            # no "role" key: the internal keys ARE the secret roles ("Villain")
+            "name": None if hidden else name,
+            "initial": None if hidden else name[:1],
+            # relationships and game status are separate, so "your partner" can also be immune
+            "is_you": role == HUMAN_NAME and not hidden,  # closed doors all look the same
+            "your_partner": partner == HUMAN_NAME,
+            "partner": show(partner, names) if partner else None,
+            "status": "immune" if immune else status,
+            "status_text": STATUS_TEXT["immune" if immune else status],
+            "immune": immune,
+            "finalist": status == "finalist",
+            "on_jury": status == "on_jury",
+            # the glance: one line from Caesar, one line of what you last saw them do
+            "read": card.get("observation") if reaction_read else None,
+            "latest": (f"Round {latest['round']} · {latest['time']} · {latest['text']}" if latest
+                       else ("No recent sightings" if after_interviews and not hidden else None)),
+            # the profile, behind the little door icon
+            "profile": None if hidden else {
+                "intro": intro if intro and log and log[0].endswith(intro) else None,
+                "interview": log,  # the four lines, as far as the player has read them
+                "caesar": ({k: card[k] for k in ("observation", "storyline", "aside") if card.get(k)}
+                           if reaction_read else None),  # never the saved quote
+                "activity": _by_round(activity),
+                "with_you": _with_you(state, role, names, reader) if role != HUMAN_NAME else [],
+            },
+        })
+    return cards
+
+
+def _by_round(activity):
+    rounds = []
+    for row in activity:
+        if not rounds or rounds[-1]["round"] != row["round"]:
+            rounds.append({"round": row["round"], "items": []})
+        rounds[-1]["items"].append({"time": row["time"], "text": row["text"]})
+    return list(reversed(rounds))  # newest round first
+
+
+def _with_you(state, role, names, reader, limit=12):
+    """Private lines the player and this contestant shared (partner chat, private chats),
+    only the ones that have reached the player's screen."""
+    them, you = show(role, names), show(HUMAN_NAME, names)
+    lines, said = [], {}
+    for row in state.get("dialogue_log") or []:
+        listeners = row.get("listeners") or []
+        if HUMAN_NAME not in listeners:
+            continue
+        said[row["text"]] = said.get(row["text"], 0) + 1  # which occurrence the player heard
+        if row.get("scope") == "private" and role in listeners and row.get("speaker") in (them, you):
+            if reader.read(row["text"], said[row["text"]]):
+                lines.append(f"{row['speaker']}: {row['text']}")
+    return lines[-limit:]
