@@ -77,6 +77,15 @@ def allowance_text(moves_left, chats_left):
     return f"{moves} · {chats}"
 
 
+# ---------- Caesar's opening (fixed script: no AI call, instant, always matches noon) ----------
+# {cast} becomes the roll call, like "Selena, Dylan, Hailey, Bella, Justin and Abel".
+OPENING_SPEECH = (
+    "And we're live! It's noon on Agent Island, the cameras are rolling, and what a cast we have today! "
+    "{cast}, come on down and wave to the lovely people at home. "
+    "Let's get to know each other, shall we? First impressions count, darlings."
+)
+
+
 # ---------- Caesar's phase intros (one line as each phase begins) ----------
 PHASE_INTROS = {
     "interviews": "First impressions, darlings. Let's see who's made an entrance worth remembering.",
@@ -89,7 +98,79 @@ PHASE_INTROS = {
     "deliberation": "The tables have turned. The people you voted out now hold your fate.",
     "jury_vote": "The jury has heard enough. Time to decide.",
     "reveal": "And now, darlings, the part I've been waiting for. Shall we see what really happened?",
+    "immunity": "One lucky pair gets a little breathing room.",
+    "last_call": "Last call, darlings! Finish those conversations.",
+    "notebook": "Any interesting discoveries? Jot them down while they're fresh.",
+    "jury_box": "Your island vacation isn't quite over yet, darling.",
+    "vote_results": "The votes are in, darlings.",
+    "final_guesses": "One last guess from everyone. Who's been hiding in plain sight?",
 }
+
+
+# ---------- "Your job": one literal instruction per phase, under Caesar's line ----------
+# Caesar's line (PHASE_INTROS) brings the personality; this says exactly what to do.
+# The elimination vote and the jury vote are opposites: one sends a pair home, one crowns a winner.
+# Turanya: don't read these directly; call phase_guide() below, which picks the right key
+# for the engine's phase and the right wording for a finalist, a juror or a voted-out player.
+YOUR_JOB = {
+    "interviews": "Get to know the contestants. When it's your turn, answer Caesar's question in your own words.",
+    "pairing": "Meet your partner. You'll compete and face elimination together.",
+    "immunity": "This pair is safe from elimination for this round only.",
+    "partner_chat": "Plan privately with your partner. This chat is free: it doesn't use up your Island Time chats.",
+    "island_time": "On your turn, pick one of your available actions. Each one shows what it costs.",
+    "last_call": "You can finish a chat that's already going, but you can't move or start a new one.",
+    "notebook": "Write down your impressions, only you can see them. Or skip to continue.",
+    "confessionals": "The contestants are privately guessing who the human is. You'll see their guesses at the reveal.",
+    "vote": "Vote to SEND ONE PAIR HOME. You can't pick your own pair or an immune one.",
+    "vote_results": "See how the island voted, and who's going home.",
+    "jury_box": "Watch the rest of the game and get ready to vote in the final. You can still win by staying hidden.",
+    "final_pitches": "Tell the jury why your pair deserves to win.",
+    "deliberation": "Talk the finalists over with your partner. You don't have to agree.",
+    "jury_vote": "Vote for the pair you want to WIN.",
+    "final_guesses": "Every other contestant makes one last private guess about who the human is.",
+    "reveal": "See who was who, every guess about the human, the chats you missed and what Caesar was thinking.",
+}
+
+# The same phase reads differently depending on where you stand at the final.
+YOUR_JOB_AS = {
+    ("final_pitches", "juror"): "Listen to the finalists' pitches. You'll vote soon.",
+    ("deliberation", "finalist"): "The jury is talking it over. Finalists watch, but don't speak.",
+    ("jury_vote", "finalist"): "The jury is voting. Finalists don't vote: wait for the result.",
+}
+
+# Phases where the player only watches: the screen labels them "What's happening", not "Your job".
+WATCHING = {"confessionals", "vote_results", "final_guesses", "reveal"}
+
+# Engine phase -> the key above. None: no Caesar card for that step.
+PHASE_WORDS_KEY = {
+    "name": None, "opening": None, "prediction": None, "round_end": None,
+    "intro": "interviews", "pairing": "pairing", "round_twist": "immunity",
+    "partner_chat": "partner_chat", "island_hour": "island_time", "talk": "island_time",
+    "notebook": "notebook", "confessionals": "confessionals", "vote": "vote",
+    "elimination": "vote_results", "final_pitches": "final_pitches",
+    "jury_deliberation": "deliberation", "jury_vote": "jury_vote",
+    "final_guesses": "final_guesses", "final_result": "reveal", "finished": "reveal",
+}
+
+
+def phase_guide(phase, *, last_call=False, voted_out=False, finalist=False):
+    """Caesar's card for the engine's current phase, worded for this player.
+    last_call: Island Time's last hour. voted_out: the human is in the jury box.
+    finalist: the human's pair made the final (False at the final = they're a juror).
+    Returns {"key", "caesar", "label", "text"}, or None when the phase has no card."""
+    key = PHASE_WORDS_KEY.get(phase)
+    if key is None:
+        return None
+    if key == "island_time" and last_call:
+        key = "last_call"
+    if voted_out and key in ("immunity", "partner_chat", "island_time", "last_call", "vote"):
+        key = "jury_box"  # still playing as a juror, but none of these are theirs to do
+    at_final = key in ("final_pitches", "deliberation", "jury_vote")
+    status = ("finalist" if finalist else "juror") if at_final else None
+    text = YOUR_JOB_AS.get((key, status), YOUR_JOB[key])
+    watching = key in WATCHING or (key, status) in YOUR_JOB_AS
+    return {"key": key, "caesar": PHASE_INTROS[key],
+            "label": "What's happening" if watching else "Your job", "text": text}
 
 
 # ---------- tips (one line, shown the first time each screen appears) ----------
@@ -103,15 +184,15 @@ TIPS = {
     "blend_in": "The contestants are reading how you talk. Blend in.",
     "notebook": "Only you see your notebook. It comes back at the end.",
     "caesar_notebook": "A peek at Caesar's notebook, since you're outnumbered. His notes, not yours.",
-    "caesar_notebook_used": "Caesar just drew on his notebook. The card he used is marked Referenced.",
+    "caesar_notebook_used": "Caesar just drew on his notebook. The card he used is marked.",
     "confessionals": "The contestants are confessing to the camera. Only the audience hears them.",
     "immunity": "An immune pair can't be voted out this round.",
-    "vote": "Vote out the pair that's most dangerous to you. You can't vote for your own pair or an immune one.",
+    "vote": "Vote to send one pair home: the one most dangerous to you. You can't vote for your own pair or an immune one.",
     "jury_box": "You're on the jury now. Watch, keep notes, and you can still win by staying hidden.",
     "final_pitch": "Tell the jury why your pair deserves to win. Make it count.",
     "deliberation": "Talk it over with your partner before the jury votes. You don't have to agree.",
     "spokesperson": "Caesar picked you to speak for your pair. Make your case.",
-    "jury_vote": "Your vote is your own. Which pair played the best game?",
+    "jury_vote": "This vote crowns a winner. Which pair played the best game?",
 }
 
 
@@ -277,8 +358,16 @@ JURY_COACHING = [
 # "unlocks" can also be a list: the topic opens when ANY of those tips has shown.
 # "feature" = only listed if that feature made it into the build (see rules_for).
 # A line can also be (text, conditions) to show it only sometimes:
-#   {"standard": True} = Standard only, {"feature": "deliberation"} = only if that's built.
+#   {"standard": True} = Standard only, {"quick": True} = Quick only, {"feature": "deliberation"} = only if that's built.
 RULES = [
+    {
+        # Turanya: show host.how_to_play(standard=...) cards here; these lines are the short version.
+        "key": "how_to_play", "title": "How to Play", "unlocks": "intro", "cards": "how_to_play",
+        "lines": [
+            "You're the only human among the contestants. Blend in.",
+            "Win with the jury's vote at the final, or by never being guessed as the human.",
+        ],
+    },
     {
         "key": "win", "title": "Two ways to win", "unlocks": "intro",
         "lines": [
@@ -290,7 +379,7 @@ RULES = [
     {
         "key": "pairs", "title": "Pairs and the vote", "unlocks": "intro",
         "lines": [
-            "Caesar picks the pairs. You're voted out together and win together.",
+            "Caesar picks the pairs. You compete as a pair: if your pair is voted out, you both join the jury.",
             "Each round, everyone votes out one pair. You can't vote for your own.",
         ],
     },
@@ -312,11 +401,15 @@ RULES = [
         "key": "island_time", "title": "Island Time and the clock", "unlocks": "island_time",
         "lock_text": "Unlocks when Island Time starts",
         "lines": [
-            "Caesar places everyone around the island. Then the clock runs, one hour at a time: "
-            "12 to 4 pm in Quick, 12 to 6 pm in Standard.",
+            ("Caesar places everyone around the island. Then the clock runs, one hour at a time, "
+             "from noon to 4 pm.", {"quick": True}),
+            ("Caesar places everyone around the island. Then the clock runs, one hour at a time, "
+             "from noon to 6 pm.", {"standard": True}),
             "Each hour, everyone takes a turn: stay, walk to another room, start a private chat, "
             "or speak at the Fire Pit.",
-            "You get 1 move and 1 private chat in Quick, 2 of each in Standard.",
+            ("You get 1 move and 1 private chat.", {"quick": True}),
+            ("You get 2 moves and 2 private chats each Island Time. They reset at the start of each one.",
+             {"standard": True}),
             "The last hour is last call: no moving and no new chats, but chats already going can finish.",
         ],
     },
@@ -329,6 +422,9 @@ RULES = [
             "and only the two of you hear them.",
             "A private chat lasts 4 lines. You can walk away early, and walking away can say "
             "just as much as staying.",
+            "Starting a private chat uses one of yours right away, even if the other person walks away.",
+            "You can only start one private chat with the same person each Island Time.",
+            "Group talk only happens at the Fire Pit. Anywhere else, staying just means waiting where you are.",
         ],
     },
     {
@@ -344,7 +440,7 @@ RULES = [
         "key": "caesar_notebook", "title": "Caesar's notebook", "unlocks": "caesar_notebook",
         "lock_text": "Unlocks during the interviews",
         "lines": [
-            "Caesar takes notes on everyone during the interviews: what they revealed, a quote, and a storyline he suspects.",
+            "Caesar takes notes on everyone during the interviews: what they revealed, and a storyline he suspects.",
             "His notes only hold what everyone heard out loud, never secrets or private chats.",
             "When Caesar draws on a note later, his line is tagged \"From his notebook\" and the card is marked.",
         ],
@@ -410,7 +506,8 @@ def rules_for(seen_tips, *, standard, features=None):
                (standard=...), so Quick can never show Standard-only rules by accident.
     features:  which optional features are in the build (default: all of ALL_FEATURES),
                so the Rules never describe something that isn't there.
-    Returns [{"title", "lines", "locked", "lock_text"}]."""
+    Returns [{"key", "cards", "title", "lines", "locked", "lock_text"}].
+    cards: "how_to_play" on the How to Play topic (show host.how_to_play's cards), else None."""
     features = ALL_FEATURES if features is None else set(features)
     shown = []
     for topic in RULES:
@@ -423,12 +520,15 @@ def rules_for(seen_tips, *, standard, features=None):
             text, needs = (line, {}) if isinstance(line, str) else line
             if needs.get("standard") and not standard:
                 continue
+            if needs.get("quick") and standard:
+                continue
             if needs.get("feature") and needs["feature"] not in features:
                 continue
             lines.append(text)
         unlocks = topic["unlocks"] if isinstance(topic["unlocks"], list) else [topic["unlocks"]]
         locked = "intro" not in unlocks and not any(key in seen_tips for key in unlocks)
         shown.append({
+            "key": topic["key"], "cards": topic.get("cards"),
             "title": topic["title"],
             "lines": [] if locked else lines,
             "locked": locked,
@@ -441,7 +541,8 @@ def rules_for(seen_tips, *, standard, features=None):
 # Separate from TIPS, whose string values unlock Rules topics.
 INPUT_TIPS = {
     "name": {"label": "Your name on the show", "tip": "Everyone on the island, Caesar included, will call you this. Letters only, up to 15.", "example": INPUT_PLACEHOLDERS["name"]},
-    "casting": {"label": "Casting picks", "tip": "Three optional this-or-that picks. Caesar turns them into your casting bio, so there are no wrong answers.", "example": None},
+    "casting": {"label": "Casting picks", "tip": "Three this-or-that picks, all required. Caesar turns them into your casting bio, so there are no wrong answers.", "example": None},
+    "fun_fact": {"label": "One fun fact about you", "tip": "This becomes part of your public introduction, so everyone hears it. Feel free to make something up: you're playing a character.", "example": INPUT_PLACEHOLDERS["fun_fact"]},
     "intro": {"label": "Your answer", "tip": TIPS["interviews"], "example": INPUT_PLACEHOLDERS["interview"]},
     "island_action": {"label": "Your move", "tip": "Choose from the actions available to you this hour.", "example": None},
     "fire_pit": {"label": "Say it to everyone at the Fire Pit", "tip": "Everyone at the Fire Pit hears this. Good for alliances, accusations, or stirring the pot.", "example": INPUT_PLACEHOLDERS["fire_pit"]},
@@ -465,7 +566,7 @@ NOTEBOOK_QUESTIONS = [
     "Who do you trust most?",
     "Who do you trust least?",
     "Who do you want to get to know next round?",
-    "Which pair do you think goes home tonight?",
+    "Which pair do you think goes home this round?",
 ]
 
 # Engine phase keys are intentionally unchanged.
@@ -502,3 +603,36 @@ if __name__ == "__main__":
     seen = {"partner_chat", "island_time", "vote", "jury_box"}
     for t in rules_for(seen, standard=False, features={"notebook"}):
         print("-", t["title"], ("(" + t["lock_text"] + ")") if t["locked"] else t["lines"])
+
+# ---------- casting: name problems ----------
+NAME_TAKEN = "{name} is already part of our cast, darling. Pick another name for the show."
+NAME_RESERVED = "That name's taken by the show itself, darling. Pick another."
+NAME_INVALID = "Letters only (spaces, - and ' are fine), up to 15."
+NOTEBOOK_REFERENCED = "Referenced in Caesar's last announcement"
+
+
+# ---------- Island Time actions: what each one costs, shown BEFORE the player picks ----------
+ISLAND_ACTIONS = {
+    "chat": {"label": "Start a private chat", "cost": "Uses 1 chat",
+             "detail": "Talk one-on-one with someone here. It's used even if they walk away."},
+    "move": {"label": "Move to another room", "cost": "Uses 1 move",
+             "detail": "Find other contestants around the island."},
+    "stay": {"label": "Stay here", "cost": "Free", "detail": "Wait here until your next turn."},
+    "listen": {"label": "Stay and listen", "cost": "Free",
+               "detail": "Stay at the Fire Pit and hear the group talk."},
+    "speak": {"label": "Speak to the group", "cost": "Free",
+              "detail": "Everyone at the Fire Pit hears you."},
+    "leave": {"label": "Walk away", "cost": "Free", "detail": "End this chat. Walking away says something too."},
+}
+
+
+# ---------- loading: what's happening, plus a Caesar quip, so a wait never looks broken ----------
+LOADING = {
+    "joining": ("Preparing your cast", "Every good show needs an entrance, darling."),
+    "interview": ("Preparing the next interview", "Let's see who we have next..."),
+    "notebook": ("Caesar is taking notes", "Oh, that's worth remembering."),
+    "pairing": ("Choosing your pairs", "Now, who would make an interesting match?"),
+    "island_time": ("Contestants are taking their turns", "Never a dull moment on this island."),
+    "vote": ("Collecting votes", "The suspense is simply unbearable!"),
+    "final": ("The jury is getting ready", "Almost time to crown someone, darlings."),
+}

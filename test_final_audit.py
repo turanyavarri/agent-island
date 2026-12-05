@@ -118,10 +118,11 @@ class FinalAuditTests(unittest.TestCase):
         contracts.TeamAdapterTests.run_contract(self, '''
         assert game.load_services()["choose_pairs"] is adapters.choose_pairs
         quick, standard = host.how_to_play_text(standard=False), host.how_to_play_text(standard=True)
-        assert "You can't vote against your own pair." in quick
-        assert "whatever the jury decides" in quick
-        assert "immunity" not in quick.lower() and "immunity" in standard.lower()
+        assert "only their private guesses do" in quick  # a spoken accusation doesn't cost the secret win
+        assert "whatever the jury" in quick and "decides" in quick
+        assert "immunity" not in quick.lower() + standard.lower()  # explained when Caesar grants it
         assert "NOON TO 4 PM" in quick and "NOON TO 6 PM" in standard
+        assert len(host.how_to_play(standard=False)) == len(host.how_to_play(standard=True)) == 3
         ''')
 
     def test_published_host_picker_uses_one_call_for_selection_and_announcement(self):

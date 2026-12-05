@@ -21,7 +21,8 @@ Functions other files use:
     host_choose_twist(game)                     -> {"twist", "target", "prediction", "announcement"}
     host_interview_questions(contestants, bios) -> {role: Caesar's question}
     host_pick_pairs(players, transcript, player_picks)
-                                                -> {"pairs": [...], "announcement": str} or None
+                                                -> {"pairs": [...], "announcement": str,
+                                                    "pair_lines": [one line per pair], "send_off": str} or None
     host_predict(transcript, pairs, immune_pairs=None, memory=None)
                                                 -> Caesar's secret prediction (pair number), with retrieval
     host_interview_question(name, intro)        -> Caesar's question, built on their self-intro (str)
@@ -225,30 +226,13 @@ def host_react(transcript, situation=None):
     return ask_ai(HOST_PERSONALITY, question)
 
 
-# Opening of the show. players = role names, like ["You", "Charmer", ...]
+# Opening of the show. players = role names, in roll-call order, like ["You", "Charmer", ...]
+# A fixed script (show_words.OPENING_SPEECH): no AI call, so no wait, and it always says noon.
 def host_open(players):
+    import show_words
     names = [host_name(p) for p in players]
-
-    return host_say(
-        "The show is beginning. Nothing has happened yet.\n"
-        "Contestants:\n"
-        + "\n".join(names)
-        + "\n\n"
-        "Give a lively opening to Agent Island. "
-        "Welcome every contestant by name in a natural roll call"
-        + ("" if player_has_name() else ", including our human contestant")
-        + ". "
-        "Make the entire cast feel welcome and the audience "
-        "excited to meet them. "
-        "Do not give each contestant an individual compliment, "
-        "personality description, or prediction. "
-        "You don't know these contestants yet. "
-        "Keep the roll call conversational and fairly brief. "
-        "Let your warmth, wit, and delivery make the introduction "
-        "entertaining rather than inventing details about anyone. "
-        "End with a natural transition into the show.",
-        length="4-6 sentences"
-    )
+    cast = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    return show_words.OPENING_SPEECH.format(cast=cast)
 
 
 # Reveals the pairs when they were drawn at random. This is the backup:
@@ -323,18 +307,22 @@ def host_pick_pairs(players, transcript=None, player_picks=None, rng=random, not
         "for the most entertaining television. Odd couples, clashing styles, people who will have to "
         "work to trust each other. Base your choices ONLY on the casting tapes and what you heard "
         "tonight; never mention personality types or secrets. Every contestant must be in exactly one pair. "
-        "Then write your announcement: ONE short line per pair (both names and one playful reason "
-        "from tonight, under 20 words; a callback to something they really said is perfect), then one "
-        "short send-off line. Nothing else. "
-        'Reply as JSON: {"pairs": [["<name>", "<name>"], ...], "announcement": "<what you say>", '
-        '"used": ["<notebook ids you drew on>"]}'
+        "Then announce them: for EACH pair, ONE short line (both names and one playful reason "
+        "from tonight, under 20 words; a callback to something they really said is perfect), "
+        "then one short send-off line. "
+        'Reply as JSON: {"pairs": [{"names": ["<name>", "<name>"], "line": "<your line for this pair>"}, ...], '
+        '"send_off": "<one short send-off line>", "used": ["<notebook ids you drew on>"]}'
     )
     result = ask_ai_json(HOST_PERSONALITY, question, max_tokens=1200)
     if not isinstance(result, dict) or not isinstance(result.get("pairs"), list):
         return None
 
-    pairs, used = [], set()
+    pairs, lines, used = [], [], set()
     for pair in result["pairs"]:
+        line = ""
+        if isinstance(pair, dict):  # {"names": [a, b], "line": "..."}
+            line = _fit(pair.get("line"), 30) if isinstance(pair.get("line"), str) else ""
+            pair = pair.get("names")
         if not isinstance(pair, (list, tuple)) or len(pair) != 2:
             return None
         a, b = (role_for_name(name, players) or _human_from(name, players) for name in pair)
@@ -342,13 +330,21 @@ def host_pick_pairs(players, transcript=None, player_picks=None, rng=random, not
             return None
         used.update((a, b))
         pairs.append((a, b))
-    announcement = result.get("announcement")
-    if used != set(players) or not isinstance(announcement, str) or not announcement.strip():
+        lines.append(line if line and not NOTEBOOK_BANNED.search(line) else "")
+    if used != set(players):
+        return None
+    send_off = _fit(result.get("send_off"), 25) if isinstance(result.get("send_off"), str) else ""
+    if not all(lines):  # one missing line: no per-pair cards, but the pairs still stand
+        lines = []
+    announcement = " ".join(lines + [send_off]).strip() or str(result.get("announcement") or "").strip()
+    if not announcement:
         return None
     context = [{"id": e["id"], "kind": "notebook", "text": "", "score": 1.0}
                for e in (notebook or {}).values() if e]
-    caesar_memory.record("pairing", context, _cited(result, context), announcement.strip())
-    return {"pairs": pairs, "announcement": announcement.strip()}
+    caesar_memory.record("pairing", context, _cited(result, context), announcement)
+    # announcement: the whole thing as one feed line. pair_lines: one per pair, in the same
+    # order as pairs, so the Pairs screen can show a card per pair. [] if any line was unusable.
+    return {"pairs": pairs, "announcement": announcement, "pair_lines": lines, "send_off": send_off}
 
 
 def _human_from(name, players):
@@ -810,52 +806,41 @@ def host_interview_close(name, lines, answers):
 # Immunity: say WHEN, never the rule Caesar uses to pick (that's revealed at the end).
 
 def how_to_play(*, standard):
-    """The cards for this mode, as a list of (title, what Caesar says).
-    standard: True for Standard, False for Quick. Required and named, like rules_for()."""
-    clock = "Noon to 6 pm" if standard else "Noon to 4 pm"
-    rounds = "Two rounds of scheming, then the final." if standard else "One round of scheming, then the final."
-    sign_off = "\n\nEverything else, I'll explain when it happens. Enjoy the island, darlings."
-    cards = [
+    """The 3 opening screens, as a list of (title, what Caesar says). Same 3 in both modes.
+    Only the premise, the two ways to win and the shape of the show. Everything else
+    (clock, chat limits, immunity, last call, the jury) is explained when it happens and
+    lives in the Rules panel. standard: True for Standard, False for Quick."""
+    clock = "NOON TO 6 PM" if standard else "NOON TO 4 PM"
+    twice = " Steps 3 and 4 happen twice." if standard else ""
+    return [
         ("Welcome to Agent Island",
          "Ladies, gentlemen, and exceptionally convincing liars... WELCOME to Agent Island!\n\n"
-         "I'm Caesar, your host, and darling, have we got a show for you.\n\n"
-         "Everyone on this island has a personality of their own, hidden motives, and something to prove.\n\n"
-         "I'll be watching every one of you, and taking notes. Our human is rather outnumbered out here, "
-         "poor darling... so perhaps I'll lend them a helping hand.\n\n"
-         "Make friends. Make enemies. Make promises you may or may not keep."),
+         "I'm Caesar, your host. Make friends, make enemies, and make promises you may or may not keep.\n\n"
+         "YOU'VE GOT A SECRET\n"
+         "You're the only human among the contestants. They know there's a human on the island, "
+         "but they don't know it's you.\n\n"
+         "Blend in. Build relationships. Play the game."),
 
         ("Two ways to win, darling",
-         "You're the only human on this island. Everyone knows there's a human among them, "
-         "but nobody knows who.\n\n"
-         "WIN OVER THE JURY\n"
-         "Survive the votes with your partner, then convince the jury that you deserve to win.\n\n"
-         "KEEP YOUR SECRET\n"
-         "The other contestants will privately guess who the human is throughout the game. "
-         "If none of them correctly identifies you, the victory is yours alone, whatever the "
-         "jury decides, even if you've been voted out.\n\n"
+         "WIN WITH THE JURY\n"
+         "Survive the votes with your partner. At the final, the contestants who were voted out "
+         "become the jury and pick the winning pair.\n\n"
+         "OR KEEP YOUR SECRET\n"
+         "All game long, the other contestants privately guess who the human is. If none of those "
+         "guesses is ever you, you win alone, whatever the jury decides, even if you've been voted out. "
+         "Being accused out loud doesn't count; only their private guesses do.\n\n"
          "Who says you have to survive to win?"),
 
-        ("Partners, promises & politics",
-         "After the interviews, I'll pair you up. Your partner is yours for the entire game. "
-         "You survive together, and you're voted out together.\n\n"
-         f"ISLAND TIME · {clock.upper()}\n"
-         "Every hour, you'll have a turn to mingle, pull someone aside for a private chat, "
-         "or speak up at the Fire Pit.\n\n"
-         "THE VOTE\n"
-         "At the end of each round, the remaining contestants vote another pair out. "
-         "You can't vote against your own pair. The eliminated contestants join the jury.\n\n"
-         + rounds + " The jury decides which pair wins."),
+        ("Here's how the show works",
+         "1. MEET THE CAST\n"
+         "2. GET YOUR PARTNER\n"
+         f"3. ISLAND TIME · {clock}\n"
+         "4. THE VOTE: one pair goes home\n"
+         "5. THE FINAL: the jury crowns a winner\n"
+         + (f"\n{twice.strip()}\n" if twice else "") + "\n"
+         "I'll explain each step when we get there. You're rather outnumbered, poor darling, "
+         "so my notebook and the rules are always one click away."),
     ]
-    if standard:
-        cards.append(
-            ("A little twist: immunity",
-             "Before your first Island Time, I'll grant one lucky pair immunity. Nobody can "
-             "vote them out that round.\n\n"
-             "How do I decide who deserves it? Well, darling, a host is entitled to a few "
-             "secrets of his own."))
-    title, words = cards[-1]
-    cards[-1] = (title, words + sign_off)  # the sign-off goes on whichever card is last
-    return cards
 
 
 # What app.py shows today. Quick is the safe default: it never shows the immunity

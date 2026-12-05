@@ -172,5 +172,75 @@ class NotebookEntryTests(unittest.TestCase):
         self.assertIsNone(result["entry"])
 
 
+class PairCardTests(unittest.TestCase):
+    PLAYERS = ["You", "Charmer", "Villain", "Loyalist"]
+
+    def pick(self, reply):
+        with patch.object(host, "ask_ai_json", return_value=reply):
+            return host.host_pick_pairs(self.PLAYERS[:], [], ["funny"])
+
+    def test_one_line_per_pair_in_pair_order(self):
+        a, b, c = (host.host_name(r) for r in ("Charmer", "Villain", "Loyalist"))
+        result = self.pick({"pairs": [{"names": [a, "You"], "line": f"{a} and you, a sweet start."},
+                                      {"names": [b, c], "line": f"{b} and {c}. Someone will crack."}],
+                            "send_off": "Good luck, darlings!", "used": []})
+        self.assertEqual(result["pairs"], [("Charmer", "You"), ("Villain", "Loyalist")])
+        self.assertEqual(result["pair_lines"], [f"{a} and you, a sweet start.", f"{b} and {c}. Someone will crack."])
+        self.assertEqual(result["send_off"], "Good luck, darlings!")
+        self.assertTrue(result["announcement"].endswith("Good luck, darlings!"))
+
+    def test_game_keeps_the_lines_with_the_pairs(self):
+        state = game.new_game()
+        state["players"] = self.PLAYERS[:]
+        services = {"names": {r: r for r in self.PLAYERS}, "choose_pairs": lambda view: {
+            "pairs": [["Charmer", "You"], ["Villain", "Loyalist"]], "announcement": "Here they are!",
+            "pair_lines": ["Line one.", "Line two."], "send_off": "Go!"}}
+        game.prepare_pairing(state, services)
+        self.assertEqual(state["pairing_lines"], ["Line one.", "Line two."])
+        self.assertEqual(state["pairing_send_off"], "Go!")
+
+    def test_random_pairs_have_no_lines(self):
+        state = game.new_game()
+        state["players"] = self.PLAYERS[:]
+        game.prepare_pairing(state, {"names": {r: r for r in self.PLAYERS}, "choose_pairs": lambda view: None})
+        self.assertIsNone(state["pairing_lines"])
+
+
+class PhaseWordsTests(unittest.TestCase):
+    def test_every_phase_line_has_a_your_job_instruction(self):
+        import show_words
+        self.assertEqual(set(show_words.PHASE_INTROS), set(show_words.YOUR_JOB))
+        for phase, key in show_words.PHASE_WORDS_KEY.items():
+            self.assertTrue(key is None or key in show_words.YOUR_JOB, phase)
+
+    def test_phase_guide_fits_the_players_status(self):
+        import show_words
+        guide = show_words.phase_guide
+        self.assertEqual(guide("intro")["key"], "interviews")
+        self.assertEqual(guide("island_hour", last_call=True)["key"], "last_call")
+        self.assertEqual(guide("vote", voted_out=True)["key"], "jury_box")
+        self.assertEqual(guide("jury_vote", finalist=True)["label"], "What's happening")
+        self.assertIn("WIN", guide("jury_vote")["text"])
+        self.assertEqual(guide("confessionals")["label"], "What's happening")
+        self.assertEqual(guide("vote")["label"], "Your job")
+        self.assertIsNone(guide("opening"))
+
+    def test_rules_are_mode_specific_and_start_with_how_to_play(self):
+        import show_words
+        quick = show_words.rules_for(set(), standard=False)
+        standard = show_words.rules_for({"island_time"}, standard=True)
+        self.assertEqual(quick[0]["cards"], "how_to_play")
+        island = next(t for t in standard if t["key"] == "island_time")["lines"]
+        self.assertTrue(any("noon to 6 pm" in line for line in island))
+        self.assertFalse(any("noon to 4 pm" in line for line in island))
+        self.assertIn("SEND ONE PAIR HOME", show_words.YOUR_JOB["vote"])
+        self.assertIn("WIN", show_words.YOUR_JOB["jury_vote"])
+
+    def test_opening_is_fixed_and_says_noon(self):
+        line = host.host_open(["Charmer", "Villain"])
+        self.assertIn("noon", line)
+        self.assertIn(host.host_name("Charmer") + " and " + host.host_name("Villain"), line)
+
+
 if __name__ == "__main__":
     unittest.main()

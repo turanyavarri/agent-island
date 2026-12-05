@@ -46,7 +46,7 @@ def is_valid_player_name(name):
     name = name.strip()
     taken = {n.lower() for role, n in SHOW_NAMES.items() if role != HUMAN_NAME}
     taken |= {role.lower() for role in SHOW_NAMES}  # role names would leak roles
-    taken |= {"you", "caesar", "human", "ai", "bot", "robot", "player", "the human"}  # names that would give it away
+    taken |= {"you", "caesar", "game", "human", "ai", "bot", "robot", "player", "the human"}  # speaker labels, or names that would give it away
     return (
         0 < len(name) <= MAX_NAME_LENGTH
         and name[0].isalpha()
