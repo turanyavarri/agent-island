@@ -80,14 +80,71 @@ class CompareMemoryTests(unittest.TestCase):
         self.assertEqual(len(items), 1)  # the private prediction is left out
         earlier = [r for r in rec["dialogue_log"][:items[0]["index"]] if r["speaker"] not in ("Caesar", "Game")]
         self.assertEqual(compare_memory.callback_source(items[0]["line"], earlier)["speaker"], "Selena")
-        report = compare_memory.measure([rec], use_judge=False)
+        report = compare_memory.measure([rec], use_judge=False, moments={"pairing"})
         self.assertEqual((report["callback_rate"], report["callbacks_naming_the_right_person"],
                           report["checked_citation_rate"]), (1.0, 1.0, 1.0))
 
+    def test_pairing_is_kept_out_of_the_retrieval_comparison(self):
+        report = compare_memory.measure([record()], use_judge=False)  # eliminations and tie-breaks only
+        self.assertEqual(report["decision_lines"], 0)
+
+    def test_callbacks_only_count_what_was_said_in_public(self):
+        rec = record()
+        rec["dialogue_log"].append({"speaker": "Caesar", "text": "Dylan says Selena told me she'd betray you.",
+                                    "scope": "public", "listeners": ["You", "Villain", "Loyalist"]})
+        rec["caesar_trace"].append({"moment": "elimination", "line": "Dylan says Selena told me she'd betray you.",
+                                    "cited": [], "fallback": False})
+        report = compare_memory.measure([rec], use_judge=False)
+        self.assertEqual(report["callback_rate"], 0.0)  # that line was in a private chat Caesar never heard
+
+    def test_unmatched_lines_are_counted_and_never_judged(self):
+        rec = record()
+        rec["caesar_trace"].append({"moment": "elimination", "line": "A line that's nowhere in the log.",
+                                    "cited": [], "fallback": False})
+        with patch("llm.ask_ai_json", side_effect=AssertionError("judged an unmatched line")):
+            report = compare_memory.measure([rec], use_judge=True)
+        self.assertEqual((report["decision_lines"], report["unmatched_lines"]), (0, 1))
+        with self.assertRaises(ValueError):
+            compare_memory.judge_grounding(rec, {"line": "x", "index": None})
+
+    def test_the_judge_always_sees_the_interviews(self):
+        lines = [f"Interview {i}" for i in range(100)] + [f"Later {i}" for i in range(300)]
+        window = compare_memory.evidence_window(lines)
+        self.assertIn("Interview 0", window)
+        self.assertIn("Later 299", window)
+        self.assertLessEqual(len(window), 221)
+
     def test_judge_verdicts_are_tallied(self):
         with patch("llm.ask_ai_json", return_value={"verdict": "grounded", "why": "Real line."}):
-            report = compare_memory.measure([record()], use_judge=True)
+            report = compare_memory.measure([record()], use_judge=True, moments={"pairing"})
         self.assertEqual(report["judge"]["grounded"], 1.0)
+
+    def test_every_game_gets_the_same_stock_answers(self):
+        first, second = compare_memory.autoplay_input(), compare_memory.autoplay_input()
+        a = [first(f"Your answer to Caesar {i}: ") for i in range(3)]
+        self.assertEqual(a, [second(f"Your answer to Caesar {i}: ") for i in range(3)])
+
+    def test_matched_scenarios_give_both_conditions_identical_input(self):
+        import caesar_memory
+        rec = {"ai_mode": "real", "show_names": {"You": "Bella", "Villain": "Selena", "Loyalist": "Dylan",
+                                                  "Charmer": "Abel"},
+               "caesar_notebook": {"Villain": {"id": "interview_Villain", "quote": "I never carry anyone"}},
+               "transcript": ["Selena: I never carry anyone on my team, ever.", "Dylan: Keep your word.",
+                              "Caesar: Goodbye, Selena and Dylan.", "Game: ELIMINATED: Selena & Dylan",
+                              "Abel: Later line."],
+               "round_history": [{"round": 1, "eliminated": ["Villain", "Loyalist"]}]}
+        scenarios = compare_memory.elimination_scenarios(rec)
+        self.assertEqual(len(scenarios), 1)
+        self.assertEqual(scenarios[0]["transcript"], rec["transcript"][:2])  # nothing from after the moment
+        calls = []
+        def announce(pair, transcript, memory=None):
+            calls.append((caesar_memory.RETRIEVAL_ON, pair, tuple(transcript), memory))
+            return "Selena, you never carry anyone on my team. Goodbye." if caesar_memory.RETRIEVAL_ON else "Goodbye."
+        report = compare_memory.run_matched([rec], repeats=2, use_judge=False, announce=announce)
+        self.assertEqual([on for on, *_ in calls], [True, False, True, False])
+        self.assertEqual(len({tuple(rest) for _, *rest in [(c[0], c[1], c[2]) for c in calls]}), 1)
+        self.assertEqual((report["memory_on"]["callback_rate"], report["memory_off"]["callback_rate"]), (1.0, 0.0))
+        self.assertTrue(caesar_memory.RETRIEVAL_ON)  # switched back on afterwards
 
     def test_autoplay_answers_every_kind_of_prompt(self):
         answer = compare_memory.autoplay_input()

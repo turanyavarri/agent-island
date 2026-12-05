@@ -851,7 +851,8 @@ def how_to_play(*, standard):
          "5. THE FINAL: the jury sends one last pair home; the remaining pair wins the jury's vote\n"
          + (f"\n{twice.strip()}\n" if twice else "") + "\n"
          "I'll explain each step when we get there. You're rather outnumbered, poor darling, so my "
-         "casting board (everyone you've met, with my notes) and the rules are always one click away."),
+         "notebook (everyone you've met, with my notes) and the rules are always one click away."),
+    # Turanya: once the casting board is on screen, say "casting board" here instead of "notebook".
     ]
 
 

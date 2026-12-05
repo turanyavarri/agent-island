@@ -110,7 +110,7 @@ PHASE_INTROS = {
 
 # ---------- "Your job": one literal instruction per phase, under Caesar's line ----------
 # Caesar's line (PHASE_INTROS) brings the personality; this says exactly what to do.
-# The elimination vote and the jury vote are opposites: one sends a pair home, one crowns a winner.
+# Every vote, elimination and jury alike, asks the player which pair to SEND HOME.
 # Turanya: don't read these directly; call phase_guide() below, which picks the right key
 # for the engine's phase and the right wording for a finalist, a juror or a voted-out player.
 YOUR_JOB = {

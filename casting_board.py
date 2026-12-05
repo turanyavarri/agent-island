@@ -23,7 +23,7 @@ player wasn't in. It's an allowlisted projection of player-facing data; the word
 (dialogue, Caesar's notes) are still covered by the game's usual output checks.
 """
 
-from game import HUMAN_NAME, show
+from game import HUMAN_NAME, PUBLIC_CAESAR_MOMENTS, format_pairs, show
 
 STATUS_TEXT = {
     "coming_up": "Coming up", "on_stage": "On stage", "introduced": "Introduced",
@@ -68,29 +68,41 @@ def _clock(state, notice):
 EVERYTHING = "everything"  # casting_board(..., shown=EVERYTHING): no pacing (tests, terminal game)
 
 
+def _norm(line):
+    return " ".join(str(line).split())
+
+
 class _Reader:
     """What the player has actually read. Two tests for everything on the board:
     AUTHORIZED (were they allowed to witness it?) and REVEALED (has it reached their screen?).
 
-    The screen shows lines strictly in order, so REVEALED is counted by occurrence: the 2nd time
-    a line was said is only revealed once that text is on screen twice. That's how a repeated
-    "I don't trust him." or a reused Caesar reaction can't unlock a later moment early."""
+    Lines are matched WHOLE ("Selena: I agree." never matches inside "Abel: I agree with Selena.")
+    and counted by occurrence: the 2nd time a line was said is only revealed once it's on screen
+    twice. The screen shows lines strictly in order, so that's enough without event IDs."""
 
     def __init__(self, shown):
         if shown is EVERYTHING:
             self.lines = None
         elif isinstance(shown, (list, tuple)):
-            self.lines = [str(line) for line in shown]
+            self.lines = [_norm(line) for line in shown]
         else:
             raise ValueError("Pass shown= the lines on screen so far, or casting_board.EVERYTHING.")
 
-    def read(self, text, nth=1):
-        """Has the nth occurrence of this text reached the screen?"""
+    def read(self, line, nth=1):
+        """Has the nth occurrence of this exact line reached the screen?"""
+        if self.lines is None:
+            return True
+        if not line:
+            return False
+        return self.lines.count(_norm(line)) >= nth
+
+    def read_inside(self, text, nth=1):
+        """Only for text EMBEDDED in a longer line (a pair's line inside Caesar's pairing announcement)."""
         if self.lines is None:
             return True
         if not text:
             return False
-        text = str(text).strip()
+        text = _norm(text)
         return sum(text in line for line in self.lines) >= nth
 
 
@@ -104,15 +116,16 @@ def _partner_revealed(state, role, partner_of, names, reader):
     partner = partner_of.get(role)
     if partner is None:
         return False
-    if reader.read(state.get("pairing_announcement")):
-        return True
-    # pairing_lines follow the ORIGINAL pair order; state["pairs"] shrinks at each elimination,
-    # so use round 1's pairs once they're recorded
+    # pairing_lines and the numbered pair list follow the ORIGINAL pair order; state["pairs"]
+    # shrinks at each elimination, so use round 1's pairs once they're recorded
     history = state.get("round_history") or []
-    pairs = (history[0].get("pairs") if history else None) or state.get("pairs") or []
+    pairs = [tuple(p) for p in (history[0].get("pairs") if history else None) or state.get("pairs") or []]
+    announcement = state.get("pairing_announcement")
+    if (announcement and reader.read("Caesar: " + announcement)) or (pairs and reader.read(format_pairs(pairs, names))):
+        return True
     lines = state.get("pairing_lines") or []
     for i, pair in enumerate(pairs):
-        if role in pair and i < len(lines) and reader.read(lines[i], lines[:i + 1].count(lines[i])):
+        if role in pair and i < len(lines) and reader.read_inside(lines[i], lines[:i + 1].count(lines[i])):
             return True
     return False
 
@@ -123,15 +136,28 @@ def _eliminated_revealed(state, role, names, reader):
     for past in state.get("round_history") or []:
         pair = past.get("eliminated") or []
         if role in pair and len(pair) == 2:
-            return reader.read("ELIMINATED: " + _pair_label(pair, names))
+            return reader.read(_eliminated_line(pair, names))
     return False
 
 
+def _eliminated_line(pair, names):
+    return "ELIMINATED: " + _pair_label(pair, names)  # the engine's own feed line, exactly
+
+
 def _immune_revealed(state, role, names, reader):
-    pairs = state.get("pairs") or []
-    for i in state.get("immune_pairs") or []:
-        if type(i) is int and 0 <= i < len(pairs) and role in pairs[i]:
-            return reader.read("IMMUNITY: " + _pair_label(pairs[i], names))
+    """Immune from the moment "Game: IMMUNITY: A & B" is on screen until THAT round's
+    elimination is on screen, even though the engine clears immune_pairs earlier."""
+    rounds = [(past.get("pairs") or [], past.get("immune_pairs") or [], past.get("eliminated"))
+              for past in state.get("round_history") or []]
+    rounds.append((state.get("pairs") or [], state.get("immune_pairs") or [], None))
+    for pairs, immune, out in rounds:
+        for i in immune:
+            if type(i) is int and 0 <= i < len(pairs) and role in pairs[i]:
+                if not reader.read("Game: IMMUNITY: " + _pair_label(pairs[i], names)):
+                    continue
+                if out and len(out) == 2 and reader.read(_eliminated_line(out, names)):
+                    continue  # that round is over on screen too
+                return True
     return False
 
 
@@ -195,8 +221,10 @@ def _gameplay_status(state, role, names, reader, lines):
         return "on_stage" if order.index(role) == current and state.get("phase") == "intro" else "introduced"
     if role in (state.get("eliminated") or []) and _eliminated_revealed(state, role, names, reader):
         return "on_jury"
-    if state.get("phase") in FINAL_PHASES and role not in (state.get("eliminated") or []):
-        return "finalist"
+    if (state.get("phase") in FINAL_PHASES and role not in (state.get("eliminated") or [])
+            and all(reader.read(_eliminated_line(past["eliminated"], names))
+                    for past in state.get("round_history") or [] if len(past.get("eliminated") or []) == 2)):
+        return "finalist"  # only once the last elimination is on screen, not when the engine gets there
     return "active"
 
 
@@ -273,8 +301,55 @@ def _with_you(state, role, names, reader, limit=12):
         listeners = row.get("listeners") or []
         if HUMAN_NAME not in listeners:
             continue
-        said[row["text"]] = said.get(row["text"], 0) + 1  # which occurrence the player heard
+        line = f"{row['speaker']}: {row['text']}"  # the whole line, speaker and all, as the feed shows it
+        said[line] = said.get(line, 0) + 1  # which occurrence the player heard
         if row.get("scope") == "private" and role in listeners and row.get("speaker") in (them, you):
-            if reader.read(row["text"], said[row["text"]]):
-                lines.append(f"{row['speaker']}: {row['text']}")
-    return lines[-limit:]
+            if reader.read(line, said[line]):
+                lines.append(line)
+    return lines[-limit:]  # the screen should call this "Recent conversations": it's the latest few
+
+def notebook_cards(state, names, shown):
+    """Caesar's notebook panel, with the SAME pacing as the board, newest card first.
+    A card appears once that contestant's whole interview (ending with Caesar's reaction) is on
+    screen, counted occurrence by occurrence, so a reused reaction can't open a later card.
+    "referenced" marks the cards behind Caesar's latest public decision ON SCREEN (pairing,
+    elimination, tie-break), not the latest one the engine has generated.
+        [{"name", "is_you", "keeping_quiet", "observation", "storyline", "aside", "referenced"}]"""
+    reader = _Reader(shown)
+    notebook = state.get("caesar_notebook") or {}
+    lines = _interview_lines(state)
+    used = set(_referenced_ids(state, reader))
+    cards = []
+    for role in state.get("interview_order") or []:
+        if role not in notebook:
+            continue
+        mine = lines.get(role) or []
+        if not mine or not all(reader.read(line, nth) for line, nth in mine):
+            continue
+        entry = notebook[role] or {}
+        cards.append({
+            "name": show(role, names),  # never the hidden role
+            "is_you": role == HUMAN_NAME,
+            "keeping_quiet": not entry,
+            **{k: entry.get(k) for k in ("observation", "storyline", "aside")},  # never the saved quote
+            "referenced": bool(entry) and entry.get("id") in used,
+        })
+    return list(reversed(cards))
+
+
+def _referenced_ids(state, reader):
+    """The notebook ids cited by the latest public Caesar decision whose line is on screen."""
+    said, latest = {}, []
+    by_line = {}
+    for trace in state.get("caesar_trace") or []:
+        if trace.get("moment") in PUBLIC_CAESAR_MOMENTS and trace.get("line"):
+            by_line.setdefault(_norm("Caesar: " + trace["line"]), []).append(trace.get("cited") or [])
+    if reader.lines is None:
+        everything = [c for cited in by_line.values() for c in cited]
+        return everything[-1] if everything else []
+    for line in reader.lines:
+        if line in by_line:
+            said[line] = said.get(line, 0) + 1
+            cited = by_line[line]
+            latest = cited[min(said[line], len(cited)) - 1]
+    return latest

@@ -1,23 +1,34 @@
 """
 compare_memory.py - does Caesar's memory (retrieval) make his callbacks better?
 
-Plays Quick games twice over, with Caesar's retrieval ON and OFF, then compares his
-public decision lines (the pairing, eliminations and tie-breaks) on:
-  - callback rate: lines that reuse 4+ words in a row from something a contestant really said
+Two experiments, both measuring Caesar's public decision lines on:
+  - callback rate: lines that reuse 4+ words in a row from something a contestant SAID IN PUBLIC
   - right person: of those callbacks, how many name the person who actually said it
   - checked citations: lines where Caesar cited a note the code confirmed he retrieved (ON only)
-  - judge, grounded vs invented: an AI judge reads what had happened so far and says whether
-    the line refers to a real earlier moment, invents one, or makes no reference at all
+  - judge, grounded vs invented: an AI judge reads everything said in public before the line
+    (interviews included) and says whether it refers to a real earlier moment, invents one,
+    or makes no reference at all. The judge never knows which condition a line came from.
 
-The human is played automatically with plain stock answers, so every game is comparable.
+1. MATCHED (the controlled one; use this for the headline result):
+       python compare_memory.py --matched games/memory_on --repeats 2
+   Takes saved real games and, for every elimination, asks Caesar for the announcement twice
+   on IDENTICAL input (same transcript up to that moment, same notebook, same eliminated pair):
+   once with retrieval ON and once OFF. Only retrieval changes. Results are paired per scenario.
 
-Run:
-    python compare_memory.py --games 2                   # plays 2 games ON and 2 OFF, then compares
-    python compare_memory.py --on games/memory_on --off games/memory_off   # compare saved games only
-    add --no-judge to skip the judge calls
+2. FULL GAMES (exploratory): plays separate Quick games with retrieval ON and OFF.
+       python compare_memory.py --games 2
+       python compare_memory.py --on games/memory_on --off games/memory_off   # saved games only
+   Each game goes its own way (different dialogue, pairs and votes), so this compares whole
+   games, not a controlled ablation. Pairing is reported SEPARATELY from eliminations and
+   tie-breaks, because the pairing always gets Caesar's notebook directly, with or without
+   retrieval, which would blur the difference.
 
-Cost: each Quick game is a few cents, plus one judge call per Caesar decision line.
-Real API calls: run it on your own machine with your .env, never in fake mode.
+Add --no-judge to skip the judge calls. Decision lines that can't be found in the transcript
+are counted as "unmatched" and left out of every measure (never judged against the whole game).
+
+Cost: matched is one Caesar call per elimination per condition per repeat, plus one judge call
+each; a Quick game is a few cents. Real API calls: run it on your own machine with your .env.
+Limits worth saying out loud: small samples, and the judge is a language model, not a person.
 """
 
 import argparse
@@ -32,18 +43,21 @@ from pathlib import Path
 
 PUBLIC_MOMENTS = {"pairing", "elimination", "tie-break"}
 
-STOCK_LINES = itertools.cycle([
+STOCK_LINES = [
     "Honestly, I'm just here to meet people and see who I can trust.",
     "I like to keep things friendly, but I notice more than I let on.",
     "What have you heard so far? I want the real version.",
     "I think we should stick together and keep our options open.",
     "Someone here is playing a bigger game than they're letting on.",
-])
+]
+DECISIONS = {"elimination", "tie-break"}  # the retrieval comparison; pairing is reported apart
 
 
 def autoplay_input():
-    """Answers the terminal game's prompts like a plain, consistent human player."""
+    """Answers the terminal game's prompts like a plain, consistent human player.
+    Each call starts the stock answers from the top, so every game gets the same human."""
     tries = {}
+    stock = itertools.cycle(STOCK_LINES)
 
     def answer(prompt=""):
         prompt = str(prompt)
@@ -61,7 +75,7 @@ def autoplay_input():
             return names[(n - 1) % len(names)]
         if re.search(r"\[1-\d+\]|Vote for a pair|\d", prompt):  # menus and votes: try 1, then 2, ...
             return str((n - 1) % 4 + 1)
-        return next(STOCK_LINES)
+        return next(stock)
 
     return answer
 
@@ -120,12 +134,32 @@ def decision_lines(record):
     return out
 
 
+def public_contestant_rows(rows):
+    """The evidence boundary: what contestants said IN PUBLIC (what Caesar can know)."""
+    return [r for r in rows if r.get("scope") == "public" and r.get("speaker") not in ("Caesar", "Game")]
+
+
+def evidence_window(lines, limit=220, keep_start=80):
+    """All of it if it fits; otherwise the start (the interviews, the most-recalled moments)
+    and the most recent lines, so an early callback is never judged without its source."""
+    if len(lines) <= limit:
+        return lines
+    return lines[:keep_start] + ["(...)"] + lines[-(limit - keep_start):]
+
+
 def judge_grounding(record, item):
-    """Judge: does this Caesar line refer to a real earlier moment, invent one, or make no reference?"""
+    """Judge: does this Caesar line refer to a real earlier moment, invent one, or make no reference?
+    Only ever judged against what came BEFORE the line; unmatched lines are never judged."""
+    if item.get("index") is None:
+        raise ValueError("unmatched decision line: it can't be placed in time, so it isn't judged")
+    rows = (record.get("dialogue_log") or [])[: item["index"]]
+    return judge_against(item["line"], [f"{r['speaker']}: {r['text']}" for r in public_contestant_rows(rows)])
+
+
+def judge_against(line, public):
     from llm import ask_ai_json
-    rows = (record.get("dialogue_log") or [])[: item["index"] if item["index"] is not None else None]
-    public = [f"{r['speaker']}: {r['text']}" for r in rows
-              if r.get("scope") == "public" and r.get("speaker") not in ("Caesar", "Game")][-60:]
+    public = evidence_window(public)
+    item = {"line": line}
     question = (
         "WHAT THE CONTESTANTS SAID IN PUBLIC SO FAR:\n" + ("\n".join(public) or "(nothing)")
         + f"\n\nTHE HOST'S LINE:\nCaesar: {item['line']}\n\n"
@@ -139,30 +173,125 @@ def judge_grounding(record, item):
     return verdict if verdict in ("grounded", "invented", "none") else None
 
 
-def measure(records, use_judge=True):
-    lines = callbacks = right_person = cited = 0
-    verdicts = {"grounded": 0, "invented": 0, "none": 0, "unusable": 0}
-    for record in records:
-        rows = record.get("dialogue_log") or []
-        for item in decision_lines(record):
-            lines += 1
-            earlier = [r for r in rows[: item["index"] or 0] if r.get("speaker") not in ("Caesar", "Game")]
-            source = callback_source(item["line"], earlier)
-            if source:
-                callbacks += 1
-                right_person += source["speaker"].lower() in item["line"].lower()
-            cited += bool(item["trace"].get("cited")) and not item["trace"].get("fallback")
-            if use_judge:
-                verdicts[judge_grounding(record, item) or "unusable"] += 1
+def score_line(line, earlier_public, cited, use_judge, public_text=None):
+    """One decision line's measures. earlier_public: rows ({"speaker", "text"}) said in public before it."""
+    source = callback_source(line, earlier_public)
+    verdict = None
+    if use_judge:
+        verdict = judge_against(line, public_text if public_text is not None
+                                else [f"{r['speaker']}: {r['text']}" for r in earlier_public]) or "unusable"
+    return {"callback": bool(source),
+            "right_person": bool(source) and source["speaker"].lower() in line.lower(),
+            "cited": bool(cited), "verdict": verdict}
+
+
+def summarize(scores, games, unmatched=0, use_judge=True):
     share = lambda part, whole: round(part / whole, 3) if whole else None
-    judged = sum(v for k, v in verdicts.items() if k != "unusable")
-    return {"games": len(records), "decision_lines": lines,
+    lines, callbacks = len(scores), sum(s["callback"] for s in scores)
+    verdicts = {k: sum(s["verdict"] == k for s in scores) for k in ("grounded", "invented", "none", "unusable")}
+    judged = lines - verdicts["unusable"]
+    return {"games": games, "decision_lines": lines, "unmatched_lines": unmatched,
             "callback_rate": share(callbacks, lines),
-            "callbacks_naming_the_right_person": share(right_person, callbacks),
-            "checked_citation_rate": share(cited, lines),
+            "callbacks_naming_the_right_person": share(sum(s["right_person"] for s in scores), callbacks),
+            "checked_citation_rate": share(sum(s["cited"] for s in scores), lines),
             "judge": ({"grounded": share(verdicts["grounded"], judged), "invented": share(verdicts["invented"], judged),
                        "no_reference": share(verdicts["none"], judged), "unusable_replies": verdicts["unusable"]}
                       if use_judge else None)}
+
+
+def measure(records, use_judge=True, moments=DECISIONS):
+    """Full-game measures for the decision lines of these moments (eliminations and tie-breaks
+    by default; pass {"pairing"} for the pairing, which is reported on its own)."""
+    scores, unmatched = [], 0
+    for record in records:
+        rows = record.get("dialogue_log") or []
+        for item in decision_lines(record):
+            if item["trace"].get("moment") not in moments:
+                continue
+            if item["index"] is None:
+                unmatched += 1  # can't be placed in time: never judged against the whole game
+                continue
+            cited = item["trace"].get("cited") and not item["trace"].get("fallback")
+            scores.append(score_line(item["line"], public_contestant_rows(rows[: item["index"]]), cited, use_judge))
+    return summarize(scores, len(records), unmatched, use_judge)
+
+
+# ---------- the matched experiment: same moment, retrieval ON vs OFF ----------
+
+def elimination_scenarios(record):
+    """Every elimination in a saved game as a replayable scenario: the pair, the public transcript
+    Caesar had at that moment (everything before his announcement), and his notebook."""
+    transcript = record.get("transcript") or []
+    names = record.get("show_names") or {}
+    out = []
+    for past in record.get("round_history") or []:
+        pair = past.get("eliminated") or []
+        if len(pair) != 2:
+            continue
+        official = f"Game: ELIMINATED: {names.get(pair[0], pair[0])} & {names.get(pair[1], pair[1])}"
+        if official not in transcript:
+            continue
+        at = transcript.index(official)
+        if at == 0 or not transcript[at - 1].startswith("Caesar: "):
+            continue  # can't tell where his announcement was: skip rather than guess
+        out.append({"pair": tuple(pair), "transcript": transcript[: at - 1],
+                    "notebook": record.get("caesar_notebook") or {}, "round": past.get("round")})
+    return out
+
+
+def _rows_from_transcript(lines):
+    rows = []
+    for line in lines:
+        speaker, sep, text = str(line).partition(": ")
+        if sep and speaker not in ("Caesar", "Game"):
+            rows.append({"speaker": speaker, "text": text})
+    return rows
+
+
+def run_matched(records, repeats=1, use_judge=True, announce=None):
+    """For each scenario, Caesar announces it with retrieval ON and OFF on identical input.
+    announce(pair, transcript, memory) defaults to the real host function."""
+    import caesar_memory
+    import host
+    announce = announce or host.host_announce_elimination
+    scores = {"memory_on": [], "memory_off": []}
+    pairs = []  # (on verdict, off verdict) per scenario and repeat, for the paired comparison
+    scenarios = 0
+    saved_names = dict(host.SHOW_NAMES)
+    try:
+        for record in records:
+            host.SHOW_NAMES.update(record.get("show_names") or {})
+            for scenario in elimination_scenarios(record):
+                scenarios += 1
+                earlier = _rows_from_transcript(scenario["transcript"])
+                for _ in range(repeats):
+                    result = {}
+                    for label, on in (("memory_on", True), ("memory_off", False)):
+                        caesar_memory.RETRIEVAL_ON = on
+                        caesar_memory.reset_traces()
+                        line = announce(scenario["pair"], scenario["transcript"][:], memory=scenario["notebook"])
+                        traces = caesar_memory.drain_traces()
+                        cited = any(t.get("cited") and not t.get("fallback") for t in traces)
+                        result[label] = score_line(line, earlier, cited, use_judge)
+                        scores[label].append(result[label])
+                    pairs.append((result["memory_on"]["verdict"], result["memory_off"]["verdict"]))
+            host.SHOW_NAMES.clear()
+            host.SHOW_NAMES.update(saved_names)
+    finally:
+        caesar_memory.RETRIEVAL_ON = True
+        host.SHOW_NAMES.clear()
+        host.SHOW_NAMES.update(saved_names)
+    report = {label: summarize(rows, len(records), 0, use_judge) for label, rows in scores.items()}
+    report["scenarios"] = scenarios
+    report["repeats"] = repeats
+    if use_judge:
+        report["paired"] = {
+            "on_grounded_off_not": sum(on == "grounded" and off != "grounded" for on, off in pairs),
+            "off_grounded_on_not": sum(off == "grounded" and on != "grounded" for on, off in pairs),
+            "on_invented_off_not": sum(on == "invented" and off != "invented" for on, off in pairs),
+            "off_invented_on_not": sum(off == "invented" and on != "invented" for on, off in pairs),
+        }
+    return report
 
 
 def main(argv=None):
@@ -171,10 +300,27 @@ def main(argv=None):
     parser.add_argument("--on", default="games/memory_on", help="Folder of games played with memory ON.")
     parser.add_argument("--off", default="games/memory_off", help="Folder of games played with memory OFF.")
     parser.add_argument("--no-judge", action="store_true", help="Skip the AI judge (code checks only).")
+    parser.add_argument("--matched", help="Saved real games to replay: each elimination ON and OFF on identical input.")
+    parser.add_argument("--repeats", type=int, default=1, help="Matched only: announcements per scenario per condition.")
     parser.add_argument("--output", help="Also write the comparison to this JSON file.")
     args = parser.parse_args(argv)
 
     from judge_check import load_records
+    if args.matched:
+        import llm
+        if getattr(llm, "FAKE_AI", False):
+            raise SystemExit("compare_memory.py needs real AI calls: unset FAKE_AI first.")
+        records = [r for r in load_records([args.matched]) if r.get("ai_mode") != "fake"]
+        report = run_matched(records, args.repeats, use_judge=not args.no_judge)
+        if args.output:
+            Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.output).write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print(f"\nMATCHED: {report['scenarios']} elimination scenarios x {report['repeats']} repeat(s), "
+              "identical input, only retrieval changes")
+        print_table(report, ("memory_on", "memory_off"), not args.no_judge)
+        if report.get("paired"):
+            print("Paired:", ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in report["paired"].items()))
+        return 0
     if args.games:
         play_games(args.games, True, Path(args.on))
         play_games(args.games, False, Path(args.off))
@@ -182,19 +328,30 @@ def main(argv=None):
     for label, folder in (("memory_on", args.on), ("memory_off", args.off)):
         records = [r for r in load_records([folder]) if r.get("ai_mode") != "fake"] if Path(folder).exists() else []
         report[label] = measure(records, use_judge=not args.no_judge)
+        report[label + "_pairing"] = measure(records, use_judge=not args.no_judge, moments={"pairing"})
     if args.output:
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         Path(args.output).write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print("\n                                  memory ON     memory OFF")
+    print("\nFULL GAMES (exploratory: separate games, so not a controlled comparison)")
+    print("Eliminations and tie-breaks:")
+    print_table(report, ("memory_on", "memory_off"), not args.no_judge)
+    print("Pairing (gets the notebook either way, so reported apart):")
+    print_table(report, ("memory_on_pairing", "memory_off_pairing"), not args.no_judge)
+    return 0
+
+
+def print_table(report, labels, judged):
+    on_label, off_label = labels
+    print("                                  memory ON     memory OFF")
     for key, label in (("games", "games"), ("decision_lines", "Caesar decision lines"),
+                       ("unmatched_lines", "unmatched (left out)"),
                        ("callback_rate", "callback rate"), ("callbacks_naming_the_right_person", "  ...naming the right person"),
                        ("checked_citation_rate", "checked citations")):
-        print(f"{label:34}{str(report['memory_on'][key]):14}{report['memory_off'][key]}")
-    if not args.no_judge:
+        print(f"{label:34}{str(report[on_label][key]):14}{report[off_label][key]}")
+    if judged:
         for key in ("grounded", "invented", "no_reference", "unusable_replies"):
-            on, off = (report[m]["judge"][key] for m in ("memory_on", "memory_off"))
+            on, off = (report[m]["judge"][key] for m in labels)
             print(f"{'judge: ' + key:34}{str(on):14}{off}")
-    return 0
 
 
 if __name__ == "__main__":

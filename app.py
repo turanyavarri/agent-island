@@ -872,7 +872,7 @@ def stage_title():
     state = st.session_state.state
     phase = shown_phase()
     if phase in ("name", "opening", "intro"):
-        return "Opening night"
+        return "Meet the cast"
     if phase in FINAL_PHASES:
         return "The final"
     round_text = f"Round {state['round']} · " if state.get("round") else ""
@@ -1617,25 +1617,23 @@ def show_caesar_notebook(boxed=True):
             helping_hand_badge()
             st.markdown("<div class='ai-tip'>Darling, between us: here's what I'm noticing. "
                         "Don't let them see you looking.</div>", unsafe_allow_html=True)
-            if state.get("notebook_used"):
+            # Same pacing as the casting board (Julia's casting_board.py): a card shows once its
+            # interview is on screen, and "referenced" once the announcement that used it is.
+            import casting_board
+            cards = casting_board.notebook_cards(state, st.session_state.services["names"], revealed_lines())
+            if any(c["referenced"] for c in cards):
                 st.markdown(f"<div class='ai-tip'>{esc(show_words.TIPS['caesar_notebook_used'])}</div>",
                             unsafe_allow_html=True)
-            order = state.get("interview_order") or list(notebook)
-            used = set(state.get("notebook_used") or [])
-            seen = set(revealed_lines())
-            for role in reversed([r for r in order if r in notebook]):  # newest first
-                entry = notebook[role]
-                if entry and entry.get("source_lines") and entry["source_lines"][-1] not in seen:
-                    continue  # the card appears once Caesar's reaction is on screen
-                title = "Caesar's read on you" if role == HUMAN_NAME else name_of(role)  # never the hidden role
-                if entry and entry.get("id") in used:
+            for entry in cards:  # newest first
+                title = "Caesar's read on you" if entry["is_you"] else entry["name"]  # never the hidden role
+                if entry["referenced"]:
                     title += " · " + show_words.NOTEBOOK_REFERENCED  # the card his latest announcement drew on
                 st.markdown(f"**{esc(title)}**")
-                if not entry:
+                if entry["keeping_quiet"]:
                     st.markdown("<div class='ai-note'>Caesar is keeping this one to himself.</div>",
                                 unsafe_allow_html=True)
                     continue
-                # The quote stays in the saved card (grounding, evaluation); the screen doesn't need it
+                # The quote stays in the saved card (grounding, evaluation); the screen does not need it
                 rows = [("Revealed", entry.get("observation")), ("Potential storyline", entry.get("storyline"))]
                 for name, text in rows:
                     if text:

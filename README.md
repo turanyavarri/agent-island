@@ -188,10 +188,17 @@ These use real AI calls, so run them on your own machine with your `.env` (never
 
 ```bash
 python judge_check.py games --output logs/judge_report.json   # in-character score and invented events
-python compare_memory.py --games 2                             # Caesar's callbacks with memory on vs off
+python compare_memory.py --games 2                             # exploratory: whole games with memory on vs off
+python compare_memory.py --matched games/memory_on --repeats 2 # controlled: same moment, memory on vs off
 ```
 
-`judge_check.py` samples lines each AI contestant really said and asks a judge AI how well each fits the personality (1 to 5) and whether it claims a game event that never happened, using only what that contestant had heard. `compare_memory.py` plays Quick games with Caesar's retrieval on and off, then compares his pairing, elimination and tie-break lines: how often he calls back to something a contestant really said, whether he names the right person, his checked citations, and a judge's grounded vs invented verdict. Unusable judge replies are counted separately, never guessed.
+`judge_check.py` samples lines each AI contestant really said and asks a judge AI how well each fits the personality (1 to 5) and whether it claims a game event that never happened, using only what that contestant had heard.
+
+`compare_memory.py` measures Caesar's elimination and tie-break lines: how often he calls back to something a contestant really said in public, whether he names the right person, his checked citations, and a judge's grounded vs invented verdict.
+- **Matched** (the headline result): for every elimination in saved real games, Caesar announces it twice on identical input (same transcript up to that moment, same notebook, same pair), once with retrieval on and once off. Only retrieval changes, and results are paired per scenario.
+- **Full games** (exploratory): separate games with retrieval on and off. Each game goes its own way, so this compares whole games, not a controlled ablation. The pairing is reported separately, because it gets Caesar's notebook directly either way.
+
+The judge only sees what was said in public before the line (interviews always included) and never knows which condition a line came from. Lines that can't be placed in the transcript are reported as unmatched, never judged. Unusable judge replies are counted separately, never guessed. These are small samples judged by a language model: evidence, not proof.
 
 
 ## Friday Engine Integration

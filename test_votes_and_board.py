@@ -1,6 +1,7 @@
 """Every vote sends a pair home (the jury's too), the immunity reminder, and the casting board."""
 import io
 import contextlib
+import importlib.util
 import unittest
 
 import casting_board
@@ -182,6 +183,52 @@ class CastingBoardTests(unittest.TestCase):
         self.assertEqual(casting_board.interview_on_stage(order, logs, lines[:11]), ("Charmer", 3))
         self.assertEqual(casting_board.interview_on_stage(order, logs, lines[:12]), ("Charmer", 4))
 
+    def test_a_short_line_never_matches_inside_a_longer_one(self):
+        state = after_interviews()
+        state["dialogue_log"] = [
+            {"speaker": "Abel", "text": "I agree with Selena.", "scope": "private", "listeners": ["You", "Charmer"]},
+            {"speaker": "Selena", "text": "I agree.", "scope": "private", "listeners": ["You", "Villain"]},
+        ]
+        cards = board(state, all_interviews(state) + ["Abel: I agree with Selena."])
+        self.assertEqual(cards["Selena"]["profile"]["with_you"], [])  # "I agree." isn't on screen yet
+        self.assertEqual(cards["Abel"]["profile"]["with_you"], ["Abel: I agree with Selena."])
+
+    def test_immunity_lasts_on_screen_until_that_rounds_elimination_is_shown(self):
+        state = after_interviews()
+        state["immune_pairs"] = [1]
+        state = eliminate(state, ("You", "Villain"), round_=1)
+        state["round_history"][-1]["immune_pairs"] = [1]
+        state["immune_pairs"] = []  # the engine already cleared it
+        shown = all_interviews(state) + ["Game: IMMUNITY: Abel & Dylan"]
+        self.assertTrue(board(state, shown)["Abel"]["immune"])
+        self.assertFalse(board(state, shown + ["ELIMINATED: Bella & Selena"])["Abel"]["immune"])
+
+    def test_finalists_wait_for_the_last_elimination_on_screen(self):
+        state = eliminate(after_interviews(), ("You", "Villain"), round_=1)
+        state["phase"] = "final_pitches"  # the engine is already at the final
+        self.assertEqual(board(state, all_interviews(state))["Abel"]["status"], "active")
+        self.assertEqual(board(state, all_interviews(state) + ["ELIMINATED: Bella & Selena"])["Abel"]["status"],
+                         "finalist")
+
+    def test_notebook_cards_follow_the_same_pacing(self):
+        state = after_interviews()
+        for role, entry in state["caesar_notebook"].items():
+            entry["id"] = "interview_" + role
+        lines = all_interviews(state)
+        # Abel's reaction "Bold, darling!" is Selena's too: his card waits for the second one
+        self.assertEqual([c["name"] for c in casting_board.notebook_cards(state, NAMES, lines[:11])], ["Bella", "Selena"])
+        self.assertEqual([c["name"] for c in casting_board.notebook_cards(state, NAMES, lines[:12])][0], "Abel")
+        self.assertNotIn("quote", repr(casting_board.notebook_cards(state, NAMES, lines)))
+        # "referenced" lights up only once the announcement that used the card is on screen
+        state["caesar_trace"] = [{"moment": "pairing", "line": "Selena, meet Bella.", "cited": ["interview_Villain"]}]
+        marked = lambda shown: [c["name"] for c in casting_board.notebook_cards(state, NAMES, shown) if c["referenced"]]
+        self.assertEqual(marked(lines), [])
+        self.assertEqual(marked(lines + ["Caesar: Selena, meet Bella."]), ["Selena"])
+        state["caesar_trace"].append({"moment": "elimination", "line": "Goodbye, darlings.", "cited": []})
+        self.assertEqual(marked(lines + ["Caesar: Selena, meet Bella.", "Caesar: Goodbye, darlings."]), [])
+        state["caesar_trace"].append({"moment": "immunity", "line": "Secret.", "cited": ["interview_Charmer"]})
+        self.assertEqual(marked(lines + ["Caesar: Secret."]), [])  # private moments never light anything
+
     def test_each_pair_shows_when_its_own_card_is_read(self):
         state = after_interviews()
         state["pairing_lines"] = ["Bella and Selena, a sweet start.", "Abel and Dylan, a loyal mess."]
@@ -213,11 +260,11 @@ class CastingBoardTests(unittest.TestCase):
         names = dict(NAMES, Observer="Zayn", Strategist="Taylor")
         state = eliminate(state, ("Observer", "Strategist"), round_=1)
         state = eliminate(state, ("Charmer", "Loyalist"), round_=2)
-        shown = all_interviews(state) + ["Game: ELIMINATED: Zayn & Taylor"]
+        shown = all_interviews(state) + ["ELIMINATED: Zayn & Taylor"]
         cards = board(state, shown, names)
         self.assertEqual(cards["Zayn"]["status"], "on_jury")
         self.assertNotEqual(cards["Abel"]["status"], "on_jury")  # round 2's line not read yet
-        cards = board(state, shown + ["Game: ELIMINATED: Abel & Dylan"], names)
+        cards = board(state, shown + ["ELIMINATED: Abel & Dylan"], names)
         self.assertEqual(cards["Abel"]["status"], "on_jury")
 
     def test_during_interviews_unrevealed_doors_have_no_name(self):
@@ -299,6 +346,42 @@ def eliminate(state, pair, round_):
     state["players"] = [p for p in state["players"] if p not in pair]
     state["eliminated"] = list(state.get("eliminated") or []) + list(pair)
     return state
+
+
+@unittest.skipUnless(importlib.util.find_spec("streamlit") and importlib.util.find_spec("pandas"),
+                     "Install requirements.txt to run the Streamlit check.")
+class NotebookPanelTests(unittest.TestCase):
+    def test_the_notebook_panel_opens_with_the_boards_pacing(self):
+        import test_team_adapters as contract_tests
+        contract_tests.TeamAdapterTests.run_contract(self, '''
+        from pathlib import Path
+        from streamlit.testing.v1 import AppTest
+        at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
+        next(b for b in at.button if b.label == "New game").click().run()
+        at.text_input[0].set_value("Bella")
+        next(b for b in at.button if b.label == "Join the island").click().run()
+        html = lambda: " ".join(m.value for m in at.markdown)
+        for _ in range(150):
+            assert not at.exception, str(at.exception)
+            state = at.session_state["state"]
+            if "Here are your pairs" in html():
+                break
+            buttons = {b.key: b for b in at.button}
+            if "phase_card_continue" in buttons:
+                buttons["phase_card_continue"].click().run()
+            elif "feed_next" in buttons:
+                buttons["feed_next"].click().run()
+            elif state["waiting_for"] == "intro":
+                at.text_area[0].set_value("Trust matters to me.")
+                next(b for b in at.button if b.label == "Answer Caesar").click().run()
+            elif state["waiting_for"] == "partner_wish":
+                next(b for b in at.button if b.label == "Send wish to Caesar").click().run()
+            else:
+                raise AssertionError(state["waiting_for"])
+        next(b for b in at.button if b.key == "top_caesar").click().run()
+        assert not at.exception, str(at.exception)
+        assert "read on you" in html()  # every interview is on screen by the pairing
+        ''')
 
 
 if __name__ == "__main__":
