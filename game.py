@@ -507,12 +507,12 @@ def vote_result(votes, pair_count=None):
 def count_votes(votes):
     result = vote_result(votes)
 
-    if result["ranked"] and len(result["tied"]) > 1:
+    if len(result["tied"]) > 1:
         raise ValueError(
-            "A ranked-vote tie requires the host tie-break hook."
+            "A vote tie requires the host tie-break hook."
         )
 
-    return random.choice(result["tied"])
+    return result["tied"][0]
 
 
 def eliminate_pair(state, pair_number):
@@ -1048,13 +1048,8 @@ def step(state, services, player_input=NO_INPUT):
             len(state["pairs"]),
         )
 
-        # Any tie (ranked or single-vote) goes to Caesar, never a coin flip.
-        # (Only a setup with no host at all, like some tests, still picks at random.)
-        if len(result["tied"]) > 1 and services.get("break_tie") is None:
-            if features["detection"]:
-                return block(state, "Waiting for Caesar's tie-break decision.")
-            out = random.choice(result["tied"])
-        elif len(result["tied"]) > 1:
+        # Every elimination tie, in every mode, must be decided by Caesar.
+        if len(result["tied"]) > 1:
             out = host_tie_break(
                 state,
                 services,

@@ -128,15 +128,15 @@ class DemoFixTests(unittest.TestCase):
                      pairs=[("You", "Charmer"), ("Villain", "Loyalist"),
                             ("Observer", "Chaos Agent"), ("Paranoid", "Strategist")])
         services = game.load_services()
-        for ranked, entries in ((False, ["2", "3"]), (True, ["2, 1, 3", "3, 1"])):
+        for ranked, entries in ((False, ["3", "4"]), (True, ["3, 2, 4", "4, 2"])):
             human.RANKED_VOTES = ranked
             state.update(phase="vote", turn_index=0, waiting_for="vote", votes={})
             with patch("builtins.input", side_effect=entries), contextlib.redirect_stdout(io.StringIO()) as output:
                 ballot = game.read_player_input(state, services)
                 game.step(state, services, ballot)
             text = output.getvalue()
-            assert "2: Zayn & Hailey" not in text
-            assert "1: Selena & Dylan" in text and "3: Justin & Taylor" in text
+            assert "Pair 3: Zayn & Hailey" not in text
+            assert "Pair 2: Selena & Dylan" in text and "Pair 4: Justin & Taylor" in text
             assert state["votes"]["You"] == ([3, 1] if ranked else 3)
         ''')
 

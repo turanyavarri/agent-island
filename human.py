@@ -150,23 +150,26 @@ def human_vote(pair_options, my_pair, pairs=None):
     if pairs:
         print("Who should go home?")
         for p in allowed:
-            print(f"  {p}: {format_pair(pairs[p])}")
+            print(f"  Pair {p + 1}: {format_pair(pairs[p])}")
 
     # Only one pair to vote for: no need to ask
     if len(allowed) == 1:
-        print(f"Only one pair to vote for, so your vote goes to pair {allowed[0]}.")
+        print(f"Only one pair to vote for, so your vote goes to Pair {allowed[0] + 1}.")
         return [allowed[0]] if RANKED_VOTES else allowed[0]
 
+    displayed = [p + 1 for p in allowed]
     if not RANKED_VOTES:
         while True:
-            choice = input(f"Vote for a pair {allowed}: ").strip()
-            if is_valid_vote(choice, pair_options, my_pair):
-                return int(choice)
+            choice = input(f"Vote for a pair {displayed}: ").strip()
+            internal = str(int(choice) - 1) if choice.isdigit() else ""
+            if is_valid_vote(internal, pair_options, my_pair):
+                return int(internal)
             print("That's not a valid pair, try again.")
 
     while True:
-        text = input(f"Rank the pairs, most wanted out first, e.g. {', '.join(map(str, allowed))}: ")
-        ranking = parse_ranking(text)
+        text = input(f"Rank the pairs, most wanted out first, e.g. {', '.join(map(str, displayed))}: ")
+        typed = parse_ranking(text)
+        ranking = [p - 1 for p in typed] if typed else None
 
         # Listed all but one? Fill in the last one for them.
         if ranking and len(ranking) == len(allowed) - 1:
@@ -176,7 +179,7 @@ def human_vote(pair_options, my_pair, pairs=None):
 
         if is_valid_ranking(ranking, pair_options, my_pair):
             return ranking
-        print(f"List each of these pairs once, in order: {allowed}. Try again.")
+        print(f"List each of these pairs once, in order: {displayed}. Try again.")
 
 
 # ---------- Island Hour ----------

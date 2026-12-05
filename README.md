@@ -145,7 +145,7 @@ python -m unittest discover -v
 
 The automated test suite covers game progression, voting rules, conversation scheduling, information boundaries, model-response validation, saved records, and Streamlit integration.
 
-Tests use simulated model responses and do not require live API calls. The current suite has 181 checks, including the actual Quick and Standard web forms and the reveal screen.
+Tests use simulated model responses and do not require live API calls. The current suite has 187 checks, including the actual Quick and Standard web forms and the reveal screen.
 
 ### Gameplay Evaluation
 
@@ -236,3 +236,12 @@ Agent Island was developed collaboratively by three AI Fellows in Rutgers Univer
 ## Project Status
 
 Agent Island is currently in active development. Additional evaluation results, gameplay demonstrations, and technical documentation will be added following final integration and playtesting.
+### Elimination tie and ballot regression
+
+I added an exact 3-3 ordinary elimination regression. Every tied elimination now
+requires Caesar's decision, including clients without the human-detection feature.
+A missing host pauses without eliminating anyone. The count_votes convenience
+function also rejects unresolved ties rather than choosing randomly.
+Terminal single and ranked ballots display one-based pair numbers and translate
+them back to the existing internal indices. Own and immune pairs remain excluded.
+Public totals use names, for example `Pair 1 (Abel & Dylan): 2 votes`.

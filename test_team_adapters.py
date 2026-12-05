@@ -79,7 +79,7 @@ class TeamAdapterTests(unittest.TestCase):
                     return str(len(menu))
                 if "Vote for a pair" in prompt or "Rank the pairs" in prompt:
                     allowed = game.eligible_pairs(state, "You")
-                    return ",".join(map(str, allowed)) if ranked else str(allowed[0])
+                    return ",".join(str(p + 1) for p in allowed) if ranked else str(allowed[0] + 1)
                 if "winning pair" in prompt:
                     return "1"
                 return "I will support my partner."
