@@ -47,6 +47,7 @@ def prepare(state, mode, *, private_visibility=None, quota_policy=None):
         raise ValueError("Finish existing conversations before starting a new Island Hour.")
 
     settings = deepcopy(SETTINGS[mode])
+    settings["twists"] = settings["twists"] and state.get("round", 0) == 1
     state.update(
         settings=settings, clock=0,
         # Shuffled, because the roster starts with the human and room lists are read out in order
@@ -70,6 +71,9 @@ def prepare(state, mode, *, private_visibility=None, quota_policy=None):
             if partner is not None:
                 row[partner] = 2
             state["opinions"][name] = row
+    if state.get("features", {}).get("starting_rooms"):
+        from round_flow import starting_rooms
+        state["rooms"] = starting_rooms(state)
     state["_island"] = {
         "actions": [], "met_pairs": [], "cooldown_set": {},
         "private_visibility": private_visibility, "quota_policy": quota_policy,
@@ -309,9 +313,12 @@ def room_line(state, actor, text, names):
         raise ValueError("Room-wide speech is allowed only at the Fire Pit.")
     message = f"{_display(actor, names)}: {_text(text)}"
     state["transcript"].append(message)
-    for person in state["rooms"]["Fire Pit"]:
+    listeners = state["rooms"]["Fire Pit"][:]
+    if HUMAN in state["cast"] and HUMAN not in state["players"]:
+        listeners.append(HUMAN)
+    for person in listeners:
         state["_heard"][person].append(message)
-    record_dialogue(state, actor, _text(text), "room", state["rooms"]["Fire Pit"], room="Fire Pit")
+    record_dialogue(state, actor, _text(text), "room", listeners, room="Fire Pit")
     _claim(state, actor)
     return message
 
@@ -414,13 +421,13 @@ def agent_view(state, actor):
     visible = [c for c in state["convos"] if _visible(state, c, actor)]
     return deepcopy({
         "round": state["round"], "clock": state["clock"],
-        "settings": state["settings"], "players": state["players"],
+        "settings": state["settings"], "players": sorted(state["players"], key=lambda p: str(state.get("public_order", {}).get(p, p))),
         "pairs": state["pairs"], "rooms": state["rooms"],
         "transcript": state["_heard"][actor],
         "convos": [conversation_view(convo) for convo in visible],
         "opinions": {actor: state["opinions"].get(actor, {})},
         "notes": {actor: state["notes"].get(actor, [])},
-        "confessionals": {actor: state.get("confessionals", {}).get(actor, "")},
+        "confessionals": {actor: "" if state.get("features", {}).get("detection") else state.get("confessionals", {}).get(actor, "")},
         "moves_left": {actor: state["moves_left"][actor]},
         "convos_left": {actor: state["convos_left"][actor]},
         "cooldown": {actor: state["cooldown"][actor]},
@@ -480,6 +487,9 @@ def next_request(state):
         stage = control["stage"]
         if stage == "actions":
             if is_freeze_beat(state):
+                if state.get("features", {}).get("starting_rooms") and not control.get("last_call_announced"):
+                    control["last_call_announced"] = True
+                    return {"kind": "last_call"}
                 control.update(stage="lines", line_ids=[c["id"] for c in state["convos"]], line_index=0)
                 continue
             if control.get("action_order") is None:

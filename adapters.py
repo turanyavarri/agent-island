@@ -188,6 +188,11 @@ def choose_pairs(view):
 def island_hooks():
     """One stateless callback set, shared by terminal and web entry points."""
     return {
+        "guess_human": agents.agent_guess_human,
+        "human_ever_named": agents.human_ever_named,
+        "partner_line": agents.agent_partner_line,
+        "deliberation_line": agents.agent_deliberation_line,
+        "pick_spokesperson": host.host_pick_spokesperson,
         "choose_pairs": choose_pairs,
         "pair_pitch": agents.agent_pair_pitch,
         "jury_vote": agents.agent_jury_vote,

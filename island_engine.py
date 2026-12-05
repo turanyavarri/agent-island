@@ -26,7 +26,8 @@ def _call(callback, *arguments):
 
 
 def _show_line(state, message, room):
-    if island.HUMAN in state["players"] and island.room_of(state, island.HUMAN) == room:
+    spectator = island.HUMAN in state["cast"] and island.HUMAN not in state["players"]
+    if (spectator and room == "Fire Pit") or (island.HUMAN in state["players"] and island.room_of(state, island.HUMAN) == room):
         state["events"].append(message)
 
 
@@ -64,7 +65,10 @@ def flush_notices(state, names):
         for person in row["visible_to"]:
             if person in state.get("_heard", {}):
                 state["_heard"][person].append(message)
-        if island.HUMAN in row["visible_to"]:
+        spectator = island.HUMAN in state["cast"] and island.HUMAN not in state["players"]
+        if spectator and island.HUMAN not in row["visible_to"]:
+            state.setdefault("_heard", {}).setdefault(island.HUMAN, []).append(message)
+        if spectator or island.HUMAN in row["visible_to"]:
             state["events"].append(message)
     state["_notice_cursor"] = len(rows)
 
@@ -88,14 +92,30 @@ def _advance(state, services, player_input, provided):
     flush_notices(state, services["names"])
     if state["clock"] != old_clock:
         state["events"].append("Island time: " + island.clock_text(state))
-        if island.is_freeze_beat(state):
-            state["events"].append("Last call: no new actions. Existing conversations are wrapping up.")
+        if island.is_freeze_beat(state) and not state.get("features", {}).get("starting_rooms"):
+            state["events"].append("Final beat: no new actions. Finishing existing conversations.")
     kind = request["kind"]
+    if kind == "last_call":
+        import game, random, show_words
+        game.public_line(state, "Caesar", random.choice(show_words.CAESAR_LINES["last_call"]))
+        return state
     if kind == "done":
-        state.update(phase="confessionals", turn_index=0, waiting_for=None)
+        phase = "notebook" if state.get("features", {}).get("detection") else "confessionals"
+        state.update(phase=phase, turn_index=0, waiting_for=None)
         state["events"].append("Island Time has ended. Private reflections are complete.")
         return state
 
+    spectator = island.HUMAN in state["cast"] and island.HUMAN not in state["players"]
+    if spectator and state.get("features", {}).get("detection") and request["kind"] in ("action", "line"):
+        if state["_island"].get("spectator_clock") != state["clock"]:
+            if not provided:
+                state["waiting_for"] = "jury_watch"
+                return state
+            if player_input is not True:
+                raise ValueError("A juror can only continue watching Island Time.")
+            state["_island"]["spectator_clock"] = state["clock"]
+            state["waiting_for"] = None
+            provided = False
     actor = request["actor"]
     if actor == island.HUMAN and not provided:
         state["waiting_for"] = "island_action" if kind == "action" else "island_line"

@@ -190,12 +190,57 @@ def privacy_checks(record):
             "interpretation": "Routing checks compare actual listeners with participants. Five-word repetitions are only review candidates; shared wording can be coincidence and paraphrases can be missed. Reports omit dialogue text."}
 
 
+def detection_metrics(record):
+    """Structured guesses only. Duplicate slots do not inflate rates.
+
+    Invalid-output rates count normalized responses recorded by the engine,
+    after helper-owned retries, not every underlying HTTP/model attempt.
+    """
+    cast = record.get("cast", [])
+    guesses, seen = [], set()
+    for row in record.get("human_guesses", []):
+        if not isinstance(row, dict):
+            continue
+        slot = (row.get("round"), row.get("guesser"), row.get("kind"))
+        if slot in seen:
+            continue
+        seen.add(slot)
+        if (row.get("guesser") in cast and row.get("guesser") != "You"
+                and row.get("guess") in cast and row.get("guess") != row.get("guesser")
+                and row.get("kind") in ("confessional", "final")):
+            guesses.append(row)
+    correct = sum(row["guess"] == "You" for row in guesses)
+    enabled = bool(record.get("features", {}).get("detection"))
+    audit = [row for row in record.get("structured_output_audit", [])
+             if isinstance(row, dict) and type(row.get("valid")) is bool]
+    invalid = sum(not row["valid"] for row in audit)
+    required = record.get("required_guesses", [])
+    actual = {(row.get("round"), row.get("guesser"), row.get("kind")) for row in guesses}
+    complete_guesses = bool(required) and all((r["round"], r["guesser"], r["kind"]) in actual for r in required)
+    secret = bool(enabled and record.get("secret_win") and complete_guesses and not correct)
+    ended = record.get("status", record.get("phase")) == "finished"
+    winner = record.get("winner")
+    valid_winner = (winner == ["You"] or winner == ("You",)) if secret else any(
+        set(winner or []) == set(pair) for pair in record.get("pairs", []))
+    jury = record.get("eliminated", [])
+    ballots = record.get("jury_votes", {})
+    valid_jury = bool(jury) and set(ballots) == set(jury) and all(type(v) is int and v in (0, 1) for v in ballots.values())
+    completed = bool(ended and winner and valid_winner and valid_jury and len(record.get("pairs", [])) == 2)
+    return {"enabled": enabled, "valid_guesses": len(guesses), "correct_guesses": correct,
+            "detection_rate": rate(correct, len(guesses)), "secret_win": secret,
+            "complete_guesses": complete_guesses, "structured_outputs": len(audit),
+            "invalid_outputs": invalid, "invalid_output_rate": rate(invalid, len(audit)),
+            "completed": completed,
+            "definition": "Structured recorded guesses only; output validity counts normalized pairing, ballot and guess responses after parser-owned retries. Missing legacy telemetry is unavailable."}
+
+
 def evaluate_game(record):
     if not isinstance(record, dict) or "round_history" not in record:
         raise ValueError("Expected a saved game containing round_history.")
     return {"schema_version": 1, "ai_mode": record.get("ai_mode", "unknown"),
             "provider": record.get("provider"), "model": record.get("model"),
             "game_status": record.get("status", record.get("phase", "unknown")),
+            "human_detection": detection_metrics(record),
             "votes_follow_feelings": votes_follow_feelings(record),
             "host_predictions": prediction_accuracy(record),
             "spoiler_candidates": spoiler_candidates(record), "privacy": privacy_checks(record)}
@@ -218,6 +263,15 @@ def aggregate(reports, *, include_groups=True):
             "privacy_routing_violations": sum(len(r["privacy"]["routing_violations"]) for r in reports),
             "privacy_phrase_candidates": sum(len(r["privacy"]["phrase_candidates"]) for r in reports),
             "games_without_privacy_audit": sum(r["privacy"]["status"] == "unavailable" for r in reports)}
+    detection = [r["human_detection"] for r in reports if "human_detection" in r]
+    enabled = [r for r in detection if r["enabled"]]
+    result["human_detection"] = {
+        "valid_guesses": sum(r["valid_guesses"] for r in enabled),
+        "detection_rate": rate(sum(r["correct_guesses"] for r in enabled), sum(r["valid_guesses"] for r in enabled)),
+        "undetected_win_rate": rate(sum(r["secret_win"] for r in enabled), len(enabled)),
+        "invalid_output_rate": rate(sum(r["invalid_outputs"] for r in detection), sum(r["structured_outputs"] for r in detection)),
+        "game_completion_rate": rate(sum(r["completed"] for r in detection), len(detection)),
+    }
     if include_groups:
         result["by_ai_mode"] = {mode: aggregate([r for r in reports if r["ai_mode"] == mode], include_groups=False)
                                 for mode in sorted({r["ai_mode"] for r in reports})}

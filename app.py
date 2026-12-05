@@ -31,6 +31,10 @@ st.set_page_config(page_title="Agent Island", page_icon="🏝️", layout="wide"
 MAX_STEPS_PER_CLICK = 3000  # safety net so a bug can't spin forever
 
 PHASE_TITLES = {
+    "partner_chat": "Partner strategy",
+    "notebook": "Your notebook",
+    "jury_deliberation": "Jury deliberation",
+    "final_guesses": "Final private guesses",
     "opening": "Opening",
     "intro": "Introductions",
     "pairing": "Pairs",
@@ -48,11 +52,13 @@ PHASE_TITLES = {
 PHASE_TABS = [
     ("Intros", {"name", "opening", "intro"}),
     ("Pairs", {"pairing", "round_twist"}),
+    ("Partners", {"partner_chat"}),
     ("Island Time", {"island_hour", "talk"}),
+    ("Notebook", {"notebook"}),
     ("Confessional", {"confessionals"}),
     ("Vote", {"vote"}),
     ("Elimination", {"elimination"}),
-    ("Final", {"final_pitches", "jury_vote", "final_result", "finished"}),
+    ("Final", {"final_pitches", "jury_deliberation", "jury_vote", "final_result", "final_guesses", "finished"}),
 ]
 
 ROOM_STYLE = {  # room -> (css key, background)
@@ -213,7 +219,7 @@ def start_game(mode, fake):
     state = game.new_game(**options)
     st.session_state.update(
         state=state, services=services, feed=[], last_phase=None,
-        error=None, saved=False, mode=mode, moves=[], notice_cursor=0, shown=0,
+        error=None, saved=False, mode=mode, moves=[], notice_cursor=0, shown=0, show_reveal=False, seen_tips=set(),
     )
     run_until_input(NO_INPUT)
 
@@ -280,7 +286,7 @@ def record_moves(state):
         st.session_state.moves.append({
             "time": human.island_clock({"clock": notice["clock"], "settings": state["settings"]}),
             "text": island.notice_text(notice, st.session_state.services["names"]),
-            "visible": HUMAN_NAME in notice["visible_to"], "round": notice["round"],
+            "visible": HUMAN_NAME in notice["visible_to"] or (HUMAN_NAME in state["cast"] and HUMAN_NAME not in state["players"]), "round": notice["round"],
         })
     st.session_state.notice_cursor = len(notices)
 
@@ -367,7 +373,7 @@ def show_header():
 def how_to_play_card(key, on_finish, finish_label):
     """One How to Play card with Back / Next. key keeps each place's page separate.
     on_finish runs when the player presses the button on the last card."""
-    cards = host.HOW_TO_PLAY
+    cards = host.how_to_play(standard=st.session_state.get("mode", st.session_state.get("selected_mode", "quick")) == "standard")
     page = min(st.session_state.get(key, 0), len(cards) - 1)
     scope = "fragment" if key == "rules_page" else "app"  # inside the pop-up, only redraw the pop-up
     title, words = cards[page]
@@ -398,7 +404,23 @@ def how_to_play_card(key, on_finish, finish_label):
 
 @st.dialog("How to Play", width="large")
 def rules_dialog():
-    how_to_play_card("rules_page", on_finish=st.rerun, finish_label="Back to the game")
+    state = st.session_state.get("state", {})
+    mapping = {"intro": "interviews", "partner_chat": "partner_chat", "island_hour": "island_time",
+               "notebook": "notebook", "vote": "vote", "final_pitches": "final_pitch",
+               "jury_deliberation": "deliberation", "jury_vote": "jury_vote", "finished": "reveal"}
+    seen = st.session_state.setdefault("seen_tips", set())
+    topic = mapping.get(state.get("phase"))
+    if topic:
+        seen.add(topic)
+    features = {key for key, value in state.get("features", {}).items() if value}
+    features.update({"notebook"} if state else set())
+    for item in show_words.rules_for(seen, standard=st.session_state.get("mode", st.session_state.get("selected_mode", "quick")) == "standard", features=features):
+        with st.expander(item["title"]):
+            if item["locked"]:
+                st.caption(item["lock_text"])
+            else:
+                for line in item["lines"]:
+                    st.write(line)
 
 
 def open_rules():
@@ -508,7 +530,7 @@ def show_island():
             "<span class='ai-tip' style='margin:0'>Walk to a room, then pick someone there to talk to.</span></div>",
             unsafe_allow_html=True)
 
-        rooms = list(island.ROOMS)
+        rooms = ["Fire Pit"] if HUMAN_NAME not in state["players"] else list(island.ROOMS)
         for row in (rooms[:2], rooms[2:]):
             columns = st.columns(2)
             for column, room in zip(columns, row):
@@ -576,6 +598,13 @@ def stay_and_leave(actions, my_convo):
 
 def show_island_side():
     state = st.session_state.state
+    if state["waiting_for"] == "jury_watch":
+        st.subheader("The jury box")
+        st.caption(show_words.TIPS["jury_box"])
+        if st.button("Watch next hour", type="primary"):
+            submit(True)
+        show_whispers(None)
+        return
     my_convo = next((c for c in state["convos"] if HUMAN_NAME in c["people"]), None)
     if my_convo:
         show_chat(my_convo)
@@ -627,7 +656,7 @@ def show_chat(convo):
 def show_whispers(my_convo):
     state = st.session_state.state
     items = [f"{esc(name_of(c['people'][0]))} &amp; {esc(name_of(c['people'][1]))} are talking at the {esc(c['room'])}"
-             for c in state["convos"] if c is not my_convo]
+             for c in state["convos"] if c is not my_convo and HUMAN_NAME in state["players"]]
     recent = [m for m in st.session_state.moves if m["round"] == state["round"] and m.get("visible", False)][-6:]
     items += [f"<span class='ai-note'>{esc(m['time'])}</span> {esc(m['text'])}" for m in reversed(recent)]
     with st.container(key="dark_whispers"):
@@ -733,7 +762,7 @@ def show_turn():
             card_heading("Setup needed", "The AI can't connect yet")
             st.markdown(esc(st.session_state.error[len("SETUP: "):]))
             st.markdown("<div class='ai-tip'>Fix it, stop Streamlit with Ctrl+C, run it again, and start a new game. "
-                        "Or tick Fake AI in the sidebar to play without the AI.</div>", unsafe_allow_html=True)
+                        "Or tick Simulated replies in the sidebar to play without the AI.</div>", unsafe_allow_html=True)
         return
     if st.session_state.error:
         with st.container(key="panel_turn"):
@@ -747,6 +776,9 @@ def show_turn():
             st.markdown(esc(state["blocked_reason"]))
         return
     if state["phase"] == "finished":
+        if st.button("Open the reveal", type="primary", key="open_reveal"):
+            st.session_state.show_reveal = True
+            st.rerun()
         with st.container(key="panel_turn"):
             card_heading("Game over", "That's a wrap!")
             st.markdown("<div class='ai-tip'>Turn on the producer view in the sidebar to see who everyone "
@@ -756,6 +788,10 @@ def show_turn():
     kind = state["waiting_for"]
     if kind == "name":
         name_turn()
+    elif kind == "notebook":
+        notebook_turn()
+    elif kind in ("partner_line", "jury_line"):
+        pair_chat_turn(kind)
     elif kind == "vote":
         vote_turn()
     elif kind == "jury_vote":
@@ -770,6 +806,52 @@ def show_turn():
     else:
         with st.container(key="panel_turn"):
             card_heading("Hold on", "The island is talking")
+
+
+def notebook_turn():
+    state = st.session_state.state
+    choices = state["players"] if HUMAN_NAME in state["players"] else state["cast"]
+    choices = [None] + [person for person in choices if person != HUMAN_NAME]
+    label = lambda person: name_of(person) if person else "Skip this question"
+    st.subheader("Your notebook")
+    st.caption(show_words.TIPS["notebook"])
+    with st.form("notebook"):
+        trust = st.select_slider("How much do you trust your partner?", options=[1, 2, 3, 4, 5], value=3)
+        most = st.selectbox("Who do you trust most?", choices, format_func=label)
+        least = st.selectbox("Who do you trust least?", choices, format_func=label)
+        meet = st.selectbox("Who do you want to get to know next?", choices, format_func=label)
+        pairs = [None] + [i for i in range(len(state["pairs"])) if i not in state.get("immune_pairs", [])]
+        prediction = st.selectbox("Which pair will go home?", pairs,
+                                  format_func=lambda i: "Skip prediction" if i is None else f"Pair {i + 1}: " + " & ".join(name_of(p) for p in state["pairs"][i]))
+        save = st.form_submit_button("Save notebook", type="primary")
+        skip = st.form_submit_button("Skip notebook")
+        if save:
+            submit({"partner_trust": trust, "trust_most": most, "trust_least": least,
+                    "meet_next": meet, "prediction": prediction})
+        elif skip:
+            submit(None)
+
+
+def pair_chat_turn(kind):
+    state = st.session_state.state
+    convo = state["_pair_chat"]["current"]
+    st.subheader("Partner strategy" if kind == "partner_line" else "Jury deliberation")
+    topic = "partner_chat" if kind == "partner_line" else ("spokesperson" if convo["kind"] == "jury_debate" else "deliberation")
+    st.caption(show_words.TIPS[topic])
+    for line in convo["lines"]:
+        st.text(line)
+    if kind == "partner_line":
+        with st.expander("Caesar's coaching · only you can see this"):
+            st.caption(show_words.PARTNER_COACHING_INTRO)
+            for i, question in enumerate(show_words.PARTNER_COACHING):
+                if st.button(question, key=f"coach_{i}"):
+                    st.session_state[kind + "_draft"] = question
+    with st.form(kind, clear_on_submit=True):
+        text = st.text_area("Your line", key=kind + "_draft")
+        if st.form_submit_button("Send", type="primary"):
+            if human.is_valid_speech(text):
+                submit(text.strip())
+            st.warning("Please write your line first.")
 
 
 # ---------- producer view (hidden info, for testing) ----------
@@ -825,8 +907,8 @@ with st.sidebar:
     st.markdown("<div class='ai-h'>Agent Island</div>", unsafe_allow_html=True)
     if st.button("Rules", width="stretch", key="rules_side"):
         open_rules()
-    mode = st.selectbox("Mode", ["quick", "standard"], format_func=str.title)
-    fake = st.checkbox("Fake AI (no tokens)", value=llm.FAKE_AI)
+    mode = st.selectbox("Mode", ["quick", "standard"], format_func=str.title, key="selected_mode")
+    fake = st.checkbox("Simulated replies (test mode)", value=llm.FAKE_AI)
     if st.button("New game", type="primary", width="stretch"):
         start_game(mode, fake)
         st.rerun()
@@ -856,6 +938,26 @@ if "state" not in st.session_state:
     st.stop()
 
 state = st.session_state.state
+if state.get("phase") == "finished" and st.session_state.get("show_reveal"):
+    from reveal_screen import render
+    render(state, st.session_state.services["names"])
+    if st.button("Back to game summary"):
+        st.session_state.show_reveal = False
+        st.rerun()
+    st.stop()
+
+with st.sidebar.expander("My Notebook"):
+    for entry in state.get("player_notebook", []):
+        st.write(f"Round {entry['round']}")
+        if entry["skipped"]:
+            st.caption("Skipped")
+        else:
+            for key, value in entry["answers"].items():
+                if key == "prediction" and type(value) is int:
+                    value = " & ".join(name_of(p) for p in entry["pairs"][value])
+                elif isinstance(value, str):
+                    value = st.session_state.services["names"].get(value, value)
+                st.write(key.replace("_", " ").title() + ": " + str(value if value is not None else "—"))
 in_island_hour = state.get("phase") == "island_hour" and state.get("rooms")
 
 main_column, side_column = st.columns([3, 2], gap="medium")

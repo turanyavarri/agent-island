@@ -76,7 +76,7 @@ class DemoFixTests(unittest.TestCase):
             if "What do you do?" in prompt:
                 return "1"
             if "winning pair" in prompt:
-                return "0"
+                return "1"
             if "Vote for a pair" in prompt:
                 return re.search(r"\\[([0-9, ]+)\\]", prompt).group(1).split(",")[0].strip()
             return "I will support my partner."
@@ -159,7 +159,7 @@ class DemoFixTests(unittest.TestCase):
             if "name" in prompt.lower():
                 return "Bella"
             if "winning pair" in prompt:
-                return "0"
+                return "1"
             if "What do you do?" in prompt:
                 return str(len(human.island_menu(island.agent_view(state, "You"))))
             return "I will support my partner."

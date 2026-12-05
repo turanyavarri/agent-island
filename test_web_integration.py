@@ -30,6 +30,16 @@ class WebIntegrationTests(unittest.TestCase):
                 if kind == "name":
                     at.text_input[0].set_value("Bella")
                     label = "Join the island"
+                elif kind == "jury_watch":
+                    next(b for b in at.button if b.label == "Watch next hour").click().run()
+                    continue
+                elif kind == "notebook":
+                    next(b for b in at.button if b.label == "Skip notebook").click().run()
+                    continue
+                elif kind in ("partner_line", "jury_line"):
+                    at.text_area[0].set_value("Let us compare the promises we heard.")
+                    next(b for b in at.button if b.label == "Send").click().run()
+                    continue
                 elif kind in ("intro", "speak", "confess", "pitch", "island_line"):
                     at.text_area[0].set_value("I will support my partner and remember our promises.")
                     label = {"intro": "Answer Caesar", "speak": "Say it", "confess": "Save confession",
@@ -55,6 +65,11 @@ class WebIntegrationTests(unittest.TestCase):
             assert at.session_state["saved"]
             assert state["island_policies"] == {"private_visibility": "participants", "quota_policy": "starter"}
             assert state["winner"]
+            assert state["jury_winner"]
+            assert len(state["human_guesses"]) == len(state["required_guesses"])
+            next(b for b in at.button if b.label == "Open the reveal").click().run()
+            assert not at.exception, str(at.exception)
+            assert len(at.tabs) == 7
         records = [json.loads(p.read_text()) for p in Path("games").glob("*/*.json")]
         assert len(records) == 2 and all(row["status"] == "finished" for row in records)
         ''')

@@ -21,7 +21,7 @@ def services():
     result["names"] = dict(NAMES)
     result["active_roles"] = set(NAMES)
     result["human_pick_name"] = lambda: "Bella"
-    result["human_speak"] = lambda prompt: "0" if "winning pair" in prompt else "Public human line."
+    result["human_speak"] = lambda prompt: "1" if "winning pair" in prompt else "Public human line."
     result["human_vote"] = lambda options, own, pairs=None: next(i for i in options if i != own)
     result["save_game"] = None
     return result
@@ -257,7 +257,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(len(state["_host_predictions"]), 2)
         self.assertEqual(len(state["eliminated"]), 4)
 
-    def test_standard_immunity_is_applied_and_cleared_each_round(self):
+    def test_standard_immunity_is_applied_in_round_one_and_cleared_afterward(self):
         players = game.DEFAULT_PLAYERS + ["Paranoid", "Strategist"]
         state = game.new_game(players, island_mode="standard", private_visibility="participants", quota_policy="both")
         adapters = full_island_services()
@@ -266,9 +266,10 @@ class EngineTests(unittest.TestCase):
         drive(state, adapters)
         self.assertEqual(state["immune_pairs"], [])
         for row in state["round_history"]:
-            self.assertEqual(row["immune_pairs"], [0])
-            self.assertTrue(all(0 not in ballot for ballot in row["votes"].values()))
-            self.assertNotEqual(row["eliminated"], row["pairs"][0])
+            self.assertEqual(row["immune_pairs"], [0] if row["round"] == 1 else [])
+            if row["round"] == 1:
+                self.assertTrue(all(0 not in ballot for ballot in row["votes"].values()))
+                self.assertNotEqual(row["eliminated"], row["pairs"][0])
 
     def test_island_final_can_finish_with_fake_adapters(self):
         state = game.new_game(island_mode="quick", private_visibility="participants", quota_policy="both")

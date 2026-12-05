@@ -57,7 +57,7 @@ class IslandTests(unittest.TestCase):
         from island_engine import _show_line
         state["events"] = []
         _show_line(state, "Selena: Still playing.", "Fire Pit")
-        self.assertEqual(state["events"], [])
+        self.assertEqual(state["events"], ["Selena: Still playing."])
 
     def test_final_week_lengths_and_clock(self):
         for mode, beats, end in (("quick", 4, "4 pm"), ("standard", 6, "6 pm")):

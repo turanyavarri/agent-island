@@ -51,11 +51,11 @@ Agent Island separates AI-generated behavior from deterministic game mechanics. 
 |---|---|---|
 | AI contestants | `agents.py` | Personality design, dialogue, memory, and decision-making |
 | AI host | `host.py` | Interviews, pairing, announcements, and host decisions |
-| Game engine | `game.py`, `island.py`, `island_engine.py` | Game state, scheduling, rules, and progression |
+| Game engine | `game.py`, `round_flow.py`, `island.py`, `island_engine.py` | Game state, scheduling, rules, and progression |
 | Integration | `adapters.py` | Connects AI functions to the shared game engine |
 | Social dynamics | `popularity.py` | Relationship-based turn ordering |
 | Player interface | `app.py`, `human.py`, `show_words.py` | Streamlit, terminal interaction, and player-facing guidance |
-| Records and analytics | `notebook.py`, `reveal.py`, `save.py` | Private player notes, post-game analysis, and saved records |
+| Records and analytics | `notebook.py`, `reveal.py`, `reveal_screen.py`, `save.py` | Private player notes, post-game analysis, and saved records |
 | Model connection | `llm.py` | Language model communication and response handling |
 | Evaluation | `evaluate.py`, `blind_role_test.py` | Gameplay metrics and character distinguishability |
 
@@ -145,7 +145,7 @@ python -m unittest discover -v
 
 The automated test suite covers game progression, voting rules, conversation scheduling, information boundaries, model-response validation, saved records, and Streamlit integration.
 
-Tests use simulated model responses and do not require live API calls.
+Tests use simulated model responses and do not require live API calls. The current suite has 181 checks, including the actual Quick and Standard web forms and the reveal screen.
 
 ### Gameplay Evaluation
 
@@ -160,6 +160,8 @@ The gameplay evaluator analyzes saved records for:
 - Private dialogue audience routing
 - Potential information disclosures
 - Differences between real and simulated model runs
+- Correct structured human guesses, undetected wins, and valid game completion
+- Recorded normalized pairing, ballot, and guess validity (after helper-owned retries)
 
 Lexical disclosure checks are treated as indicators for manual review rather than definitive evidence of information leakage.
 
@@ -169,6 +171,57 @@ Lexical disclosure checks are treated as indicators for manual review rather tha
 
 Character distinguishability, gameplay behavior, and system correctness are evaluated separately.
 
+
+## Friday Engine Integration
+
+I connected the new round and final flows through the published teammate functions.
+The normal Quick/Standard path is now:
+
+1. Name and casting picks, opening, shuffled interviews, and Caesar's pairing.
+2. Standard round-one immunity and a private prediction, then a free four-line
+   partner strategy chat. This chat does not spend Island Time moves or invitations.
+3. Balanced starting rooms chosen from relationship scores, with partners apart;
+   Island Time, public starting/last-call lines, reflection, and an independent notebook.
+4. Contestant-only camera guesses and individual elimination votes. The human never
+   receives a confessional input. Recorded guesses stay private until the reveal.
+5. Final pitches, four-line jury-pair discussions, a spokesperson per jury pair,
+   Standard spokesperson debate, and individual jury votes.
+6. A separate short final guess from every nonhuman contestant, including eliminated
+   contestants. Only complete, valid, never-correct guesses award the human a solo
+   secret win. Invalid outputs are never treated as wrong guesses.
+7. A dedicated reveal screen: roles and winners, missed conversations, relationships,
+   popularity, notebook comparisons, predictions and risk rankings, and detection.
+
+I keep `jury_winner` separate from `winner`: a secret win makes `winner` the human
+alone, while preserving the jury's chosen pair. `human_guesses` uses the published
+`round/guesser/guess/why/kind` records; `required_guesses` tracks the expected slots.
+The host's invalid tie decisions retry once and then pause; the live game does not
+replace a failed decision with a coin flip. Public tie lines use names, not internal
+zero-based pair numbers. Terminal jury choices are displayed as 1 and 2.
+
+I also connected the optional notebook form and sidebar. The human can keep notes
+and watch from the jury box after elimination, then deliberate and vote at the final.
+Watching does not grant moves, chats or access to active private conversations.
+The terminal runner skips the optional notebook; use the web form to enter its fields.
+
+I reuse `round_flow.py` for both partner and jury conversations. Contestant calls get
+only their own heard history, notes and opinions. Guess records and their reasons,
+player notebook answers, and Caesar's coaching never enter contestant contexts.
+Finalists can watch jury discussions, as specified, but never take a jury speaking turn;
+other jurors receive only their own pair talk and the public spokesperson debate.
+The reveal remains unavailable until the game finishes. Fresh games reset all of this
+state. The actual model wording still needs the team's real-game review.
+
+I extended `evaluate.py` with detection, undetected-win, invalid-output and completion
+rates. Invalid-output counts describe recorded normalized responses after the helper's
+internal retries, not every raw model or HTTP attempt; missing old telemetry stays
+unavailable. Real and simulated datasets remain separate.
+
+Remaining coordination: Spotlight has no published return field yet. The expanded
+three-line/five-line interviews and Caesar's structured observation notebook also need
+their dedicated interfaces. I did not invent those schemas or activate partner wishes.
+`app.py` and the shared engine files changed in this update; pull before continuing
+UI work. This update introduces no new packages and uses no live model calls in tests.
 
 ## Contributors
 

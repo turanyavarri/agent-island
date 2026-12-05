@@ -47,7 +47,7 @@ class TeamAdapterTests(unittest.TestCase):
             services = game.load_services()
             def answer(prompt):
                 if "winning pair" in prompt:
-                    return "0"
+                    return "1"
                 if "Rank the pairs" in prompt:
                     return "0, 1, 2"
                 return "I will support my partner."
@@ -81,7 +81,7 @@ class TeamAdapterTests(unittest.TestCase):
                     allowed = game.eligible_pairs(state, "You")
                     return ",".join(map(str, allowed)) if ranked else str(allowed[0])
                 if "winning pair" in prompt:
-                    return "0"
+                    return "1"
                 return "I will support my partner."
             value = game.NO_INPUT
             with contextlib.redirect_stdout(io.StringIO()), patch("builtins.input", side_effect=answer):
@@ -186,7 +186,7 @@ class TeamAdapterTests(unittest.TestCase):
             assert "SECRET-PREDICTION" not in str(state["events"])
             game.step(state, services)
             assert choose.call_count == 1
-            assert state["phase"] == "island_hour"
+            assert state["phase"] == "partner_chat"
         ''')
 
     def test_unresolved_policies_pause_before_any_model_call(self):

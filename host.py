@@ -412,26 +412,18 @@ def host_break_tie(transcript, pairs, tied, purpose):
         'Reply as JSON: {"pair_number": <one of the tied pair numbers>, '
         '"reason": "<2-3 sentences you say out loud that explain your choice and name the pair>"}'
     )
-    result = ask_ai_json(HOST_PERSONALITY, question)
-
-    if (
-        isinstance(result, dict)
-        and str(result.get("pair_number", "")).strip().isdigit()
-        and int(str(result["pair_number"]).strip()) in tied
-        and isinstance(result.get("reason"), str)
-        and result["reason"].strip()
-    ):
-        return {"pair_number": int(str(result["pair_number"]).strip()), "reason": result["reason"].strip()}
-
-    # Caesar's answer wasn't usable: pick at random, with a plain announcement
-    choice = random.choice(tied)
-    a, b = pairs[choice]
-    verb = "going home" if purpose == "eliminate" else "our winners"
-    return {
-        "pair_number": choice,
-        "reason": f"A perfect tie, darlings, so the decision falls to me: "
-                  f"{host_name(a)} and {host_name(b)}, you're {verb}.",
-    }
+    for attempt in range(2):
+        result = ask_ai_json(HOST_PERSONALITY, question)
+        if (
+            isinstance(result, dict)
+            and str(result.get("pair_number", "")).strip().isdigit()
+            and int(str(result["pair_number"]).strip()) in tied
+            and isinstance(result.get("reason"), str)
+            and result["reason"].strip()
+        ):
+            return {"pair_number": int(str(result["pair_number"]).strip()), "reason": result["reason"].strip()}
+    # A failed host call must never become a coin flip.
+    return None
 
 
 # Jury deliberation: after a jury pair has talked privately, Caesar picks which of the two

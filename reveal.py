@@ -68,6 +68,8 @@ def build_reveal(state):
             reads.append({"round": number, "skipped": entry.get("skipped", False), "comparisons": comparisons})
     player_predictions = [{"round": row["round"], "pairs": row["pairs"],
                            "pair_number": row["answers"].get("prediction")} for row in notebooks]
-    return deepcopy({"popularity": popularity, "reads_vs_reality": reads,
+    return deepcopy({"detection": {"named": state.get("human_named"), "secret_win": state.get("secret_win", False),
+                                    "guesses": state.get("human_guesses", [])},
+                     "popularity": popularity, "reads_vs_reality": reads,
                      "predictions": {"player": prediction_results(player_predictions, rounds),
                                      "caesar": prediction_results(state.get("_host_predictions", []), rounds)}})

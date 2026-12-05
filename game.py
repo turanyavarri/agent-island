@@ -36,6 +36,11 @@ NO_INPUT = object()
 def future_hooks():
     """Placeholders to connect after agreeing on team interfaces."""
     return {
+        "guess_human": None,
+        "human_ever_named": None,
+        "partner_line": None,
+        "deliberation_line": None,
+        "pick_spokesperson": None,
         "choose_pairs": None,
         "interview_bio": None,
         "interview_questions": None,
@@ -172,6 +177,14 @@ def new_game(players=None, *, island_mode=None, private_visibility=None,
         "island_policies": {"private_visibility": private_visibility, "quota_policy": quota_policy},
         "round": 0,
         "cast": players[:],
+        "public_order": {person: i for i, person in enumerate(random.sample(players, len(players)))},
+        "features": {},
+        "human_guesses": [],
+        "required_guesses": [],
+        "human_named": None,
+        "secret_win": False,
+        "jury_winner": None,
+        "pair_chats": [],
         "player_picks": [],
         "interview_bios": {},
         "interview_questions": {},
@@ -304,6 +317,8 @@ def prepare_pairing(state, services):
             pairs, announcement = checked_pairing(result, state["players"])
         except (ValueError, TypeError):
             reason = "invalid_adapter_output"
+    if callback is not None:
+        output_check(state, "pairing", pairs is not None)
     if pairs is None:
         pairs = make_pairs(state["players"])
         state["pairing_status"] = {"source": "random", "reason": reason}
@@ -338,8 +353,8 @@ def eligible_pairs(state, name):
 
 def apply_immunity(state, pair_number):
     """Apply a validated immunity decision; never ask AI to enforce it."""
-    if not state.get("settings", {}).get("twists", False):
-        raise ValueError("Immunity is disabled for this game setting.")
+    if not state.get("settings", {}).get("twists", False) or state.get("round") != 1:
+        raise ValueError("Immunity is available only in Standard round one.")
     if len(state["pairs"]) <= 2 or type(pair_number) is not int or not 0 <= pair_number < len(state["pairs"]):
         raise ValueError("Immunity requires a valid pair in an elimination round.")
     if state.get("immune_pairs") and state["immune_pairs"] != [pair_number]:
@@ -534,6 +549,12 @@ def eliminate_pair(state, pair_number):
     return pair
 
 
+def output_check(state, kind, valid):
+    """Count normalized provider outcomes, never store raw private model output."""
+    state.setdefault("structured_output_audit", []).append(
+        {"kind": kind, "round": state["round"], "valid": bool(valid)})
+
+
 def checked_text(text):
     if not isinstance(text, str) or not text.strip():
         raise ValueError(
@@ -600,6 +621,7 @@ def begin_social_phase(state):
         return
     from island import SETTINGS
     state["settings"] = dict(SETTINGS[state["island_mode"]])
+    state["settings"]["twists"] = state["settings"]["twists"] and state["round"] == 1
     move_to(state, "round_twist")
 
 
@@ -620,6 +642,9 @@ def host_tie_break(state, services, result, purpose):
         purpose,
     )
 
+    if decision is None:
+        block(state, "Caesar's tie-break is unavailable after one retry.")
+        return None
     if (
         not isinstance(decision, dict)
         or type(decision.get("pair_number")) is not int
@@ -631,7 +656,13 @@ def host_tie_break(state, services, result, purpose):
             "Host tie-break must choose a tied pair and give a reason."
         )
 
-    public_line(state, "Caesar", decision["reason"])
+    def pair_names(match):
+        number = int(match.group(1))
+        if 0 <= number < len(state["pairs"]):
+            return " & ".join(show(person, services["names"]) for person in state["pairs"][number])
+        return "that pair"
+    reason = re.sub(r"\bPair\s+(\d+)\b", pair_names, decision["reason"], flags=re.I)
+    public_line(state, "Caesar", reason)
 
     return decision["pair_number"]
 
@@ -714,6 +745,11 @@ def step(state, services, player_input=NO_INPUT):
         state["model"] = services.get("model")
         state["provider"] = services.get("provider")
 
+    features = state.setdefault("features", {})
+    features.update(detection=bool(services.get("guess_human") and state.get("island_mode")),
+                    partner_chat=bool(services.get("partner_line") and state.get("island_mode")),
+                    starting_rooms=bool(services.get("partner_line") and state.get("island_mode")),
+                    deliberation=bool(services.get("deliberation_line") and state.get("island_mode")))
     names = services["names"]
     phase = state["phase"]
 
@@ -754,10 +790,18 @@ def step(state, services, player_input=NO_INPUT):
         public_line(
             state,
             "Caesar",
-            services["host_open"](state["cast"][:]),
+            services["host_open"](random.sample(state["cast"], len(state["cast"]))),
         )
 
         move_to(state, "intro")
+
+    elif phase in ("partner_chat", "notebook", "final_guesses", "jury_deliberation"):
+        from round_flow import advance
+        advance(state, services, player_input)
+
+    elif phase == "confessionals" and features["detection"]:
+        from round_flow import confessionals
+        confessionals(state, services)
 
     elif phase == "intro" and any(services.get(key) is not None for key in
                                    ("interview_bio", "interview_questions", "interview_answer")):
@@ -826,7 +870,7 @@ def step(state, services, player_input=NO_INPUT):
                             name,
                             heard_transcript(state, name),
                             state["pairs"][:],
-                            state["confessionals"].get(name, ""),
+                            "" if features["detection"] else state["confessionals"].get(name, ""),
                         ),
                         state,
                         name,
@@ -838,10 +882,14 @@ def step(state, services, player_input=NO_INPUT):
                 )
 
         if phase == "vote":
-            ballot = validate_ballot(
-                answer,
-                eligible_pairs(state, name),
-            )
+            try:
+                ballot = validate_ballot(answer, eligible_pairs(state, name))
+            except ValueError:
+                if name != HUMAN_NAME:
+                    output_check(state, "vote", False)
+                raise
+            if name != HUMAN_NAME:
+                output_check(state, "vote", True)
             previous = next(iter(state["votes"].values()), NO_INPUT)
             if previous is not NO_INPUT and isinstance(previous, list) != isinstance(ballot, list):
                 raise ValueError(
@@ -959,9 +1007,8 @@ def step(state, services, player_input=NO_INPUT):
 
     elif phase == "prediction":
         if state.get("_round_decision_ready") == state["round"]:
-            import island
-            island.prepare(state, state["island_mode"], **state["island_policies"])
-            move_to(state, "island_hour")
+            from round_flow import start_social
+            start_social(state, services)
             return state
         callback = services.get("host_prediction")
         decoder = services.get("decode_host_prediction")
@@ -977,9 +1024,8 @@ def step(state, services, player_input=NO_INPUT):
                 continue
         else:
             return block(state, "Host prediction remains invalid after one retry; review its adapter.")
-        import island
-        island.prepare(state, state["island_mode"], **state["island_policies"])
-        move_to(state, "island_hour")
+        from round_flow import start_social
+        start_social(state, services)
 
     elif phase == "island_hour":
         from island_engine import advance
@@ -1005,6 +1051,8 @@ def step(state, services, player_input=NO_INPUT):
         # Any tie (ranked or single-vote) goes to Caesar, never a coin flip.
         # (Only a setup with no host at all, like some tests, still picks at random.)
         if len(result["tied"]) > 1 and services.get("break_tie") is None:
+            if features["detection"]:
+                return block(state, "Waiting for Caesar's tie-break decision.")
             out = random.choice(result["tied"])
         elif len(result["tied"]) > 1:
             out = host_tie_break(
@@ -1176,7 +1224,11 @@ def step(state, services, player_input=NO_INPUT):
         state["turn_index"] += 1
 
         if state["turn_index"] == 2:
-            move_to(state, "jury_vote")
+            if features["deliberation"]:
+                from round_flow import start_jury
+                start_jury(state)
+            else:
+                move_to(state, "jury_vote")
 
     elif phase == "jury_vote":
         if not state["eliminated"]:
@@ -1206,14 +1258,16 @@ def step(state, services, player_input=NO_INPUT):
                 callback,
                 (
                     name,
-                    state["transcript"][:],
+                    heard_transcript(state, name),
                     state["pairs"][:],
-                    state["confessionals"].get(name, ""),
+                    "" if features["detection"] else state["confessionals"].get(name, ""),
                 ),
                 state,
                 name,
             )
 
+        if name != HUMAN_NAME:
+            output_check(state, "jury_vote", type(ballot) is int and ballot in (0, 1))
         if type(ballot) is not int or ballot not in (0, 1):
             raise ValueError(
                 "A jury vote must select finalist pair 0 or 1 to win."
@@ -1281,9 +1335,12 @@ def step(state, services, player_input=NO_INPUT):
             ),
         )
 
-        move_to(state, "finished")
-        from reveal import build_reveal
-        state["reveal_data"] = build_reveal(state)
+        state["jury_winner"] = tuple(state["winner"])
+        if features["detection"]:
+            move_to(state, "final_guesses")
+        else:
+            from round_flow import finish
+            finish(state)
 
     else:
         raise ValueError("Unknown game phase.")
@@ -1296,6 +1353,12 @@ def read_player_input(state, services):
 
     if kind == "name":
         return services["human_pick_name"]()
+    if kind == "jury_watch":
+        return True
+    if kind == "notebook":
+        return None  # Optional notebook: the terminal skips; the web form collects it.
+    if kind in ("partner_line", "jury_line"):
+        return services["human_speak"]("Your line to your partner or fellow jurors: ")
 
     if kind == "island_action":
         callback = services.get("human_island_action")
@@ -1322,13 +1385,13 @@ def read_player_input(state, services):
 
         while True:
             choice = services["human_speak"](
-                "Vote for the winning pair [0, 1]: "
+                "Vote for the winning pair [1, 2]: "
             ).strip()
 
-            if choice in ("0", "1"):
-                return int(choice)
+            if choice in ("1", "2"):
+                return int(choice) - 1
 
-            print("Please enter 0 or 1.")
+            print("Please enter 1 or 2.")
 
     if kind == "vote":
         own_pair = find_my_pair(
