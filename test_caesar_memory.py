@@ -70,6 +70,16 @@ class EngineTraceTests(unittest.TestCase):
         self.assertEqual(state["caesar_trace"][0]["moment"], "elimination")
         self.assertEqual(caesar_memory.drain_traces(), [])
 
+    def test_island_callbacks_get_their_own_label(self):
+        caesar_memory.reset_traces()
+        state = game.new_game()
+        state["caesar_notebook"] = NOTEBOOK
+        caesar_memory.record("elimination", [], ["line_3"], "Dylan, you promised to stay loyal.")
+        caesar_memory.record("prediction", [], ["line_4"], "Pair 2")  # private: never labelled
+        game.collect_caesar_traces(state)
+        self.assertEqual(state["island_citations"], {"Dylan, you promised to stay loyal.": ["line_3"]})
+        self.assertFalse(state.get("notebook_citations"))
+
     def test_immunity_and_prediction_citations_stay_hidden(self):
         caesar_memory.reset_traces()
         state = game.new_game()

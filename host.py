@@ -24,7 +24,7 @@ Functions other files use:
                                                 -> {"pairs": [...], "announcement": str} or None
     host_predict(transcript, pairs, immune_pairs=None, memory=None)
                                                 -> Caesar's secret prediction (pair number), with retrieval
-    host_interview_followup(name, lines)        -> Standard's follow-up question (str)
+    host_interview_question(name, intro)        -> Caesar's question, built on their self-intro (str)
     host_interview_close(name, lines, answers)  -> {"reaction": str, "entry": notebook entry or None}
 """
 
@@ -666,18 +666,20 @@ def host_interview_questions(contestants, bios, rng=random):
 
 
 
-# ---------- Caesar's interviews, part 2: reacting, and his notebook ----------
-# Quick (the demo): 3 lines per contestant: question, answer, Caesar's reaction.
-# Standard: 5 lines: question, answer, Caesar's follow-up, second answer, Caesar's reaction.
-# With his reaction, in the SAME AI call, Caesar writes a notebook entry on that contestant.
+# ---------- Caesar's interviews, part 2: one question each, reacting, and his notebook ----------
+# Every interview is 4 lines, in both modes:
+#   1. the contestant's self-intro ("Hi, I'm Selena, and ..."; agents.agent_self_intro)
+#   2. Caesar's question, built on that intro (host_interview_question)
+#   3. their answer
+#   4. Caesar's reaction (host_interview_close), which also writes his notebook card.
 # The human sees the notebook (they're alone against the whole cast, the same reason Caesar
 # coaches them); contestants never do. Entries hold PUBLIC observations only: never a role,
 # a ranking, a prediction, a private chat, or any hint of who the human is.
-# Caesar isn't told who the human is in these prompts, so his public reaction can't leak it.
+# Caesar isn't told who the human is in these prompts, so his public lines can't leak it.
 
 def interview_length(mode):
-    """How many interview lines each contestant gets: 5 in Standard, 3 otherwise."""
-    return 5 if mode == "standard" else 3
+    """Interview lines per contestant: 4 in every mode (intro, question, answer, reaction)."""
+    return 4
 
 
 # Words that would give away a role or the human. An entry field that uses one is dropped.
@@ -692,13 +694,32 @@ def _words(text, limit):
     return " ".join(words[:limit]).strip().strip('"').strip()
 
 
+def _fit(text, limit):
+    """Never cut a line mid-sentence. Short enough: kept whole. Too long: cut at the last
+    sentence or clause break inside the limit. No break to cut at: dropped ("")."""
+    text = " ".join(str(text or "").split()).strip().strip('"').strip()
+    words = text.split()
+    if len(words) <= limit:
+        return text
+    head = " ".join(words[:limit])
+    cut = max(head.rfind(mark) for mark in (". ", "! ", "? ", "; ", ", ", " - "))
+    for mark in (".", "!", "?"):  # the limit fell right after a full sentence
+        if head.endswith(mark):
+            return head
+    if cut <= 0 or len(head[:cut].split()) < 3:
+        return ""  # no clean place to cut: better nothing than half a thought
+    kept = head[:cut + 1].rstrip(",;- ").strip()
+    return kept if kept[-1:] in ".!?" else kept + "."
+
+
 def _plain(text):
     return re.sub(r"[^a-z0-9' ]+", " ", str(text).lower()).split()
 
 
 def _quote_from(answers, typed):
-    """Caesar's quote, but only if it's an exact run of 3+ whole words from ONE of their answers,
-    returned in their original wording. Otherwise a short real clip of their first answer."""
+    """Caesar's quote, but only if it's an exact run of 3+ whole words from ONE of their lines,
+    returned in their original wording. Otherwise a short real clip of their first line.
+    The quote stays in the saved card for grounding and evaluation; the screen doesn't show it."""
     wanted = [w.strip("'") for w in _plain(typed)]
     if len(wanted) >= 3:
         for answer in answers:
@@ -712,26 +733,29 @@ def _quote_from(answers, typed):
     return _words(first, 16)
 
 
-def host_interview_followup(name, lines):
-    """Standard only: one short follow-up question built on what the contestant just said."""
+def host_interview_question(name, intro, rng=random):
+    """Line 2: Caesar's ONE question for this contestant, built on the self-intro they just
+    gave out loud (public, so nothing he couldn't know). Falls back to a stock question."""
+    who = host_name(name)
     question = (
-        "OPENING NIGHT. Your interview so far:\n" + "\n".join(lines)
-        + f"\n\nAsk {host_name(name)} ONE short follow-up question (under 20 words) that builds on "
-        "what they just said: pick up a word they used, gently push on it, or rescue them if they "
-        "stumbled. Say their name. Never mention a personality type, a secret or a strategy. "
-        "Reply with only the question."
+        f"OPENING NIGHT. {who} just introduced themselves to the whole island:\n"
+        f"\"{intro}\"\n\n"
+        f"Ask {who} ONE interview question: playful, a little pointed, under 25 words, and built on "
+        "what they just said (pick up the detail and push on what it suggests about how they'll play). "
+        "Say their name. Never quote their whole line back. Never mention a personality type, a secret, "
+        "a strategy you couldn't know, or who might be human. Reply with only the question."
     )
-    import llm
-    reply = "" if getattr(llm, "FAKE_AI", False) else str(ask_ai(HOST_PERSONALITY, question, max_tokens=200) or "").strip().strip('"')
-    if not reply or NOTEBOOK_BANNED.search(reply):
-        reply = f"{host_name(name)}, I need more. What does that look like on an island full of strangers?"
+    reply = _fit(str(ask_ai(HOST_PERSONALITY, question, max_tokens=200) or ""), 30)  # fake mode: usually the stock question
+    if not reply or NOTEBOOK_BANNED.search(reply) or who.lower() not in reply.lower():
+        text = rng.choice(FALLBACK_QUESTIONS).format(name=who)
+        reply = text[0].upper() + text[1:]
     return reply
 
 
 def host_interview_close(name, lines, answers):
     """Caesar's public reaction plus his private notebook entry, in one AI call.
     lines: the whole interview so far, like ["Caesar: ...", "Selena: ..."]
-    answers: just this contestant's answers (the quote must come from these).
+    answers: just this contestant's own lines, self-intro included (the quote must come from these).
     Returns {"reaction": str, "entry": {observation, quote, storyline, aside} or None}."""
     who = host_name(name)
     question = (
@@ -761,13 +785,13 @@ def host_interview_close(name, lines, answers):
     if not isinstance(result, dict):
         result = {}
 
-    reaction = _words(result.get("reaction"), 45)
+    reaction = _fit(result.get("reaction"), 45)
     if not reaction or NOTEBOOK_BANNED.search(reaction):
         reaction = f"{who}, thank you, darling. The island is already talking."
 
     entry = {}
     for field in NOTEBOOK_FIELDS:
-        text = _words(result.get(field), 14)  # asked for 12; a little slack so we don't cut mid-phrase
+        text = _fit(result.get(field), 18)  # asked for 12; slack, then a clean cut or nothing
         if field == "quote":
             text = _quote_from(answers, text)
         if text and not NOTEBOOK_BANNED.search(text):

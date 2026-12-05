@@ -1,1459 +1,1694 @@
-"""app.py - play Agent Island in the browser, in a cozy pixel-art style.
+"""Agent Island's rule engine and terminal runner.
 
-Run it:   python -m streamlit run app.py
-Fake AI:  tick "Fake AI" in the sidebar (no tokens), or set FAKE_AI=1 in .env.
-
-The page drives Bella's engine the same way the terminal does: call
-game.step() until the engine says what it's waiting for (state["waiting_for"]),
-show the matching input, then send the player's answer back into step().
-
-Words the player reads (tips, phase lines, How to Play) live in show_words.py.
-Base colors live in .streamlit/config.toml; the pixel look is CSS below.
+Run this file to start the terminal game.
+Importing it does not initialize an AI client or start a game.
+Published team functions are connected; the launcher uses confirmed team policies.
 """
 
-import html
-import json
-import traceback
+import inspect
+import io
+import random
+import re
+import uuid
+from contextlib import redirect_stdout
+from copy import deepcopy
 from pathlib import Path
 
-import pandas as pd
-import streamlit as st
 
-import agents
-import evaluate
-import game
-import host
-import human
-import island
-import llm
-import screen_extras
-import show_words
-from game import HUMAN_NAME, NO_INPUT
+HUMAN_NAME = "You"
+DEFAULT_PRIVATE_VISIBILITY = "participants"
+DEFAULT_QUOTA_POLICY = "starter"
 
-st.set_page_config(page_title="Agent Island", page_icon="🏝️", layout="wide")
-
-MAX_STEPS_PER_CLICK = 3000  # safety net so a bug can't spin forever
-
-PHASE_TITLES = {
-    "partner_chat": "Partner strategy",
-    "notebook": "Your notebook",
-    "jury_deliberation": "Jury deliberation",
-    "final_guesses": "Final private guesses",
-    "opening": "Opening",
-    "intro": "Introductions",
-    "pairing": "Pairs",
-    "island_hour": "Island Time",
-    "talk": "Group talk",
-    "confessionals": "Confessionals",
-    "vote": "Vote",
-    "elimination": "Elimination",
-    "final_pitches": "Final pitches",
-    "jury_vote": "Jury vote",
-    "final_result": "Final result",
-}
-
-# The progress tabs across the top, and which engine phases light each one up
-PHASE_TABS = [
-    ("Intros", {"name", "opening", "intro"}),
-    ("Pairs", {"pairing", "round_twist"}),
-    ("Partners", {"partner_chat"}),
-    ("Island Time", {"island_hour", "talk"}),
-    ("Notebook", {"notebook"}),
-    ("Confessional", {"confessionals"}),
-    ("Vote", {"vote"}),
-    ("Elimination", {"elimination"}),
-    ("Final", {"final_pitches", "jury_deliberation", "jury_vote", "final_result", "final_guesses", "finished"}),
+DEFAULT_PLAYERS = [
+    HUMAN_NAME,
+    "Charmer",
+    "Villain",
+    "Loyalist",
+    "Observer",
+    "Chaos Agent",
 ]
+QUICK_PLAYERS = [HUMAN_NAME, "Charmer", "Villain", "Loyalist", "Chaos Agent", "Paranoid"]
+STANDARD_PLAYERS = DEFAULT_PLAYERS + ["Paranoid", "Strategist"]
 
-ROOM_STYLE = {  # room -> (css key, background)
-    "Fire Pit": ("firepit", "#f6cfa6"),
-    "Beach": ("beach", "#f3e0a8"),
-    "Kitchen": ("kitchen", "#ead3b4"),
-    "Hammocks": ("hammocks", "#d8e6c3"),
-}
-AVATAR_COLORS = ["#8e4686", "#9c4244", "#25825b", "#495e8d", "#af451b", "#756021", "#3d7d7a", "#6b4f9e"]
-YOU_COLOR = "#447baa"
+NO_INPUT = object()
 
 
-# ---------- the pixel look ----------
+def future_hooks():
+    """Placeholders to connect after agreeing on team interfaces."""
+    return {
+        "guess_human": None,
+        "human_ever_named": None,
+        "partner_line": None,
+        "deliberation_line": None,
+        "pick_spokesperson": None,
+        "choose_pairs": None,
+        "interview_bio": None,
+        "interview_questions": None,
+        "interview_answer": None,
+        "pair_pitch": None,
+        "jury_vote": None,
+        "break_tie": None,
+        "write_notes": None,
+        # Engine adapter slots only; external formats are not yet agreed.
+        "island_action": None,
+        "decode_island_action": None,
+        "island_line": None,
+        "island_offscreen": None,
+        "decode_island_offscreen": None,
+        "island_reflect": None,
+        "decode_island_reflection": None,
+        "island_vote": None,
+        "decode_island_vote": None,
+        "human_island_action": None,
+        "round_twist": None,
+        "decode_round_twist": None,
+        "host_prediction": None,
+        "decode_host_prediction": None,
+        "round_decision": None,
+    }
 
-def inject_css():
-    rooms_css = "\n".join(
-        f'.st-key-room_{key}, .st-key-room_{key}_mine {{ background: {color}; }}'
-        for key, color in ROOM_STYLE.values()
+
+def load_services(hooks=None, *, connect_team=True):
+    """Load published team adapters, optionally disabling them for rule tests."""
+    from agents import (
+        PERSONALITIES,
+        SHOW_NAMES,
+        agent_intro,
+        agent_speak,
+        agent_confess,
+        agent_vote,
+        agent_write_notes,
     )
-    st.markdown(f"""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Silkscreen:wght@400;700&family=Space+Mono:wght@400;700&display=swap');
-
-:root {{
-  --teal: #25463f; --teal-deep: #142a25; --cream: #f8ebcb; --paper: #fbf4e1;
-  --ink: #392511; --line: #2a1a0c; --rust: #a5512c; --rust-dark: #7e3a1d;
-  --gold: #f1c26a; --cocoa: #3b2414;
-}}
-
-.stApp {{ background: var(--teal); }}
-[data-testid="stHeader"] {{ background: transparent; }}
-.block-container {{ padding-top: 2.2rem; max-width: 1280px; }}
-
-.stApp p, .stApp li, .stApp label, .stApp input, .stApp textarea,
-.stApp [data-testid="stMarkdownContainer"] {{ font-family: 'Space Mono', monospace; }}
-.stApp h1, .stApp h2, .stApp h3, .stApp h4, .pix {{
-  font-family: 'Pixelify Sans', sans-serif !important; color: var(--ink); letter-spacing: .3px;
-}}
-
-/* cream panels with a hard pixel shadow */
-[class*="st-key-panel"] {{
-  background: var(--cream); border: 3px solid var(--line); border-radius: 0;
-  box-shadow: 6px 6px 0 var(--teal-deep); padding: 14px 16px 16px;
-}}
-[class*="st-key-dark"] {{
-  background: var(--cocoa); border: 3px solid var(--line); border-radius: 0;
-  box-shadow: 6px 6px 0 var(--teal-deep); padding: 14px 16px;
-}}
-[class*="st-key-dark"] p, [class*="st-key-dark"] li, [class*="st-key-dark"] label {{ color: #f3e3c3; }}
-[class*="st-key-dark"] textarea {{ background: #2a170c !important; color: #f3e3c3 !important; border-color: var(--gold) !important; }}
-
-/* rooms */
-[class*="st-key-room_"] {{ border: 2px solid var(--line); border-radius: 0; padding: 10px 12px 12px; min-height: 170px; }}
-[class*="st-key-room_"][class*="_mine"] {{ border: 3px solid var(--rust); box-shadow: 0 0 0 2px #f1c26a inset; }}
-{rooms_css}
-
-/* buttons */
-[data-testid="stMain"] button[data-testid^="stBaseButton"], [data-testid="stSidebar"] button[data-testid^="stBaseButton"], [role="dialog"] button[data-testid^="stBaseButton"] {{
-  font-family: 'Pixelify Sans', sans-serif; font-size: 1rem; border-radius: 0;
-  border: 2.5px solid var(--line); box-shadow: 3px 3px 0 var(--line);
-  transition: transform .05s, box-shadow .05s;
-}}
-[data-testid="stMain"] button[data-testid^="stBaseButton"]:hover, [data-testid="stSidebar"] button[data-testid^="stBaseButton"]:hover, [role="dialog"] button[data-testid^="stBaseButton"]:hover {{ transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--line); }}
-[data-testid="stMain"] button[data-testid^="stBaseButton"]:active, [data-testid="stSidebar"] button[data-testid^="stBaseButton"]:active, [role="dialog"] button[data-testid^="stBaseButton"]:active {{ transform: translate(3px, 3px); box-shadow: none; }}
-[data-testid="stMain"] button[data-testid="stBaseButton-primary"], [data-testid="stSidebar"] button[data-testid="stBaseButton-primary"],
-[data-testid="stMain"] button[data-testid="stBaseButton-primaryFormSubmit"] {{ background: var(--rust); color: #fbf1dc; }}
-[data-testid="stMain"] button[data-testid="stBaseButton-secondary"], [data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"],
-[data-testid="stMain"] button[data-testid="stBaseButton-secondaryFormSubmit"], [role="dialog"] button[data-testid="stBaseButton-secondary"] {{ background: var(--paper); color: var(--ink); }}
-[class*="st-key-room_"] button[data-testid^="stBaseButton"] {{ font-size: .9rem; min-height: 2.1rem; padding: 2px 10px; }}
-[data-testid="stMain"] [class*="st-key-dark"] button[data-testid^="stBaseButton"] {{ background: var(--gold); color: var(--ink); }}
-[class*="st-key-dark"] button p {{ color: var(--ink) !important; }}
-[class*="st-key-dark"] textarea::placeholder {{ color: #a48a66 !important; opacity: 1; }}
-[class*="st-key-room_"] button[data-testid^="stBaseButton"] p {{ white-space: normal; overflow: visible; text-overflow: clip;
-  font-size: .82rem; line-height: 1.15; }}
-
-/* text boxes */
-.stApp textarea, .stApp input {{ border-radius: 0 !important; }}
-.stApp [data-baseweb="textarea"], .stApp [data-baseweb="input"] {{
-  border: 2px solid var(--line) !important; border-radius: 0 !important; background: var(--paper);
-}}
-.stApp [data-testid="stForm"] {{ border: none; padding: 0; }}
-
-/* sidebar */
-[data-testid="stSidebar"] {{ background: var(--cream); border-right: 3px solid var(--line); }}
-
-/* header */
-.ai-head {{ display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-bottom: 6px; }}
-.ai-title {{ font-family: 'Silkscreen', monospace; font-weight: 700; font-size: 2.3rem; color: #f6e8c6;
-  text-shadow: 3px 3px 0 var(--teal-deep); line-height: 1; }}
-.ai-sub {{ font-family: 'Space Mono', monospace; color: #e8dcbc; font-size: .9rem; }}
-.ai-tabs {{ display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }}
-.ai-tab {{ font-family: 'Pixelify Sans', sans-serif; font-size: .85rem; padding: 4px 10px; border: 2px solid #f6e8c6; }}
-.ai-tab.done {{ background: #f6e8c6; color: var(--ink); }}
-.ai-tab.now {{ background: var(--rust); color: #fbf1dc; border-color: var(--line); box-shadow: 2px 2px 0 var(--line); }}
-.ai-tab.next {{ color: #cfd9cf; border-style: dashed; border-color: #8fa89c; }}
-.ai-now {{ background: var(--gold); color: var(--ink); border: 3px solid var(--line); box-shadow: 4px 4px 0 var(--teal-deep);
-  padding: 8px 14px; margin: 10px 0 18px; font-family: 'Space Mono', monospace; font-size: .92rem; }}
-.ai-now b {{ font-family: 'Pixelify Sans', sans-serif; font-size: 1rem; margin-right: 6px; }}
-
-/* small bits */
-.ai-kicker {{ font-family: 'Pixelify Sans', sans-serif; font-size: .78rem; letter-spacing: 1.5px;
-  text-transform: uppercase; color: #8a6a43; margin-bottom: 2px; }}
-[class*="st-key-dark"] .ai-kicker {{ color: var(--gold); }}
-.ai-h {{ font-family: 'Pixelify Sans', sans-serif; font-weight: 700; font-size: 1.35rem; color: var(--ink); margin: 0 0 6px; }}
-[class*="st-key-dark"] .ai-h {{ color: var(--gold); }}
-.ai-tip {{ font-size: .82rem; color: #6f5435; margin: 4px 0 6px; }}
-[class*="st-key-dark"] .ai-tip {{ color: #d9c39b; }}
-.ai-room-head {{ display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 8px; }}
-.ai-room-name {{ font-family: 'Pixelify Sans', sans-serif; font-weight: 700; font-size: 1.1rem; color: var(--ink); }}
-.ai-here {{ font-family: 'Pixelify Sans', sans-serif; font-size: .7rem; background: var(--rust); color: #fbf1dc;
-  padding: 2px 6px; border: 2px solid var(--line); }}
-.ai-people {{ display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; min-height: 52px; }}
-.ai-av {{ text-align: center; width: 52px; }}
-.ai-tile {{ width: 34px; height: 34px; margin: 0 auto; border: 2px solid var(--line); color: #fbf1dc;
-  display: flex; align-items: center; justify-content: center; font-family: 'Pixelify Sans', sans-serif;
-  font-size: 1.05rem; box-shadow: 2px 2px 0 rgba(42,26,12,.45); }}
-.ai-tile.me {{ outline: 2px solid var(--gold); outline-offset: 1px; }}
-.ai-nm {{ font-size: .7rem; margin-top: 3px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
-.ai-empty {{ font-size: .82rem; color: #7d6446; }}
-.ai-whisper {{ display: flex; gap: 8px; align-items: center; font-size: .78rem; color: var(--ink); margin: 2px 0 8px; }}
-.ai-bubble {{ background: var(--paper); border: 2px solid var(--line); border-radius: 8px; padding: 2px 7px;
-  font-family: 'Pixelify Sans', sans-serif; font-size: .8rem; line-height: 1; }}
-
-.ai-typing {{ display: flex; gap: 8px; align-items: center; font-size: .8rem; color: #7d6446; margin: 2px 0 4px; }}
-
-/* evaluation tiles */
-.ai-stat {{ background: var(--paper); border: 2px solid var(--line); padding: 10px 12px; margin-bottom: 12px; min-height: 118px; }}
-.ai-stat-num {{ font-family: 'Silkscreen', monospace; font-weight: 700; font-size: 1.9rem; color: var(--rust); line-height: 1.1; }}
-.ai-stat-label {{ font-family: 'Pixelify Sans', sans-serif; font-weight: 700; color: var(--ink); margin: 2px 0; }}
-
-/* the reveal */
-[class*="st-key-box_"] {{ background: var(--paper); border: 2px solid var(--line); padding: 10px 12px 14px;
-  height: auto !important; overflow: visible; }}
-[class*="st-key-box_"] [data-testid="stMarkdownContainer"] {{ overflow: visible; }}
-.ai-reveal-title {{ font-family: 'Silkscreen', monospace; font-weight: 700; font-size: 2.2rem; color: var(--rust); line-height: 1.1; }}
-.ai-bar-row {{ display: grid; grid-template-columns: 110px 1fr 150px; gap: 12px; align-items: center; margin: 0 0 10px; }}
-.ai-bar-name {{ font-family: 'Pixelify Sans', sans-serif; font-weight: 700; color: var(--ink); }}
-.ai-bar {{ position: relative; height: 18px; background: var(--paper); border: 2px solid var(--line); }}
-.ai-bar-mid {{ position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; background: var(--line); }}
-.ai-bar-fill {{ position: absolute; top: 0; bottom: 0; }}
-.ai-bar-word {{ font-size: .82rem; color: var(--ink); }}
-.stTabs [role="tablist"] {{ background: var(--cream); border: 3px solid var(--line); padding: 4px 10px 0;
-  box-shadow: 4px 4px 0 var(--teal-deep); gap: 6px; }}
-.stTabs [role="tab"] p {{ font-family: 'Pixelify Sans', sans-serif; font-size: 1rem; color: var(--ink); }}
-.stTabs [role="tab"][aria-selected="true"] p {{ color: var(--rust); font-weight: 700; }}
-
-/* Caesar's How to Play cards */
-.ai-caesar {{ display: flex; gap: 14px; align-items: flex-start; }}
-.ai-caesar-tile {{ width: 56px; height: 56px; flex: 0 0 56px; font-size: 1.6rem; background: var(--rust);
-  box-shadow: 3px 3px 0 var(--line); }}
-.ai-speech {{ background: var(--paper); border: 2.5px solid var(--line); padding: 12px 14px; font-size: .95rem;
-  line-height: 1.55; color: var(--ink); min-height: 96px; box-shadow: 3px 3px 0 rgba(42,26,12,.35); }}
-
-/* feed + chat (column-reverse keeps the newest line in view) */
-.ai-scroll {{ display: flex; flex-direction: column-reverse; overflow-y: auto; }}
-.ai-feed-line {{ font-size: .86rem; margin: 0 0 6px; color: var(--ink); line-height: 1.45; }}
-.ai-feed-line b {{ font-family: 'Pixelify Sans', sans-serif; font-size: .95rem; }}
-.ai-feed-line.host b {{ color: var(--rust); }}
-.ai-feed-phase {{ font-family: 'Pixelify Sans', sans-serif; font-size: .8rem; letter-spacing: 1.5px; text-transform: uppercase;
-  color: #fbf1dc; background: var(--teal); display: inline-block; padding: 2px 8px; margin: 8px 0 8px; }}
-.ai-chat {{ background: var(--paper); border: 2px solid #d9bf8f; padding: 10px; min-height: 160px; max-height: 300px; }}
-.ai-msg {{ max-width: 82%; border: 2px solid var(--line); padding: 6px 9px; margin: 0 0 8px; font-size: .85rem;
-  background: #fffaf0; color: var(--ink); }}
-.ai-msg.mine {{ margin-left: auto; background: var(--gold); }}
-.ai-chat-head {{ display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }}
-.ai-whispers li {{ font-size: .82rem; margin-bottom: 6px; }}
-.ai-note {{ font-size: .75rem; opacity: .75; }}
-</style>
-""", unsafe_allow_html=True)
-
-
-# ---------- game setup + engine loop ----------
-
-def start_game(mode, fake):
-    """Use the same confirmed configuration and adapter set as the terminal."""
-    llm.FAKE_AI = fake
-    options = game.startup_config(mode)
-    services = game.load_services()
-    state = game.new_game(**options)
-    st.session_state.update(
-        state=state, services=services, feed=[], last_phase=None,
-        error=None, saved=False, mode=mode, moves=[], notice_cursor=0, shown=0, show_reveal=False, seen_tips=set(),
+    from host import (
+        host_open,
+        host_announce_pairs,
+        host_announce_elimination,
     )
-    run_until_input(NO_INPUT)
+    from human import human_speak, human_vote, human_pick_name, is_valid_player_name
+    from save import save_game
+
+    services = {
+        "names": SHOW_NAMES,
+        "active_roles": set(PERSONALITIES),
+        "intro": agent_intro,
+        "speak": agent_speak,
+        "confess": agent_confess,
+        "vote": agent_vote,
+        "host_open": host_open,
+        "host_pairs": host_announce_pairs,
+        "host_elimination": host_announce_elimination,
+        "human_speak": human_speak,
+        "human_vote": human_vote,
+        "human_pick_name": human_pick_name,
+        "validate_name": is_valid_player_name,
+        **future_hooks(),
+        "write_notes": agent_write_notes,
+        "save_game": save_game,
+    }
+
+    if connect_team:
+        from adapters import island_hooks
+        services.update(island_hooks())
+        from agents import interview_bio, agent_interview_answer, agent_self_intro
+        from host import host_interview_questions, host_interview_question, host_interview_close
+        services.update(interview_bio=interview_bio,
+                        interview_questions=host_interview_questions,  # the old 2-line batch
+                        interview_self_intro=agent_self_intro,
+                        interview_question=host_interview_question,
+                        interview_answer=agent_interview_answer,
+                        interview_close=host_interview_close)
+        services["team_private_visibility"] = DEFAULT_PRIVATE_VISIBILITY
+
+    import llm
+    fake = getattr(llm, "FAKE_AI", None)
+    services["ai_mode"] = ("fake" if fake else "real") if type(fake) is bool else "unknown"
+    services["model"] = getattr(llm, "MODEL", None)
+    services["provider"] = getattr(llm, "AI_PROVIDER", None)
+
+    if hooks is not None:
+        unknown = set(hooks) - set(future_hooks())
+        if unknown:
+            raise ValueError("Unknown future adapter key.")
+        if any(value is not None and not callable(value) for value in hooks.values()):
+            raise ValueError("Future adapters must be callable or None.")
+        services.update(hooks)
+
+    return services
 
 
-def add_to_feed(kind, text):
-    st.session_state.feed.append((kind, text))
+def new_game(players=None, *, island_mode=None, private_visibility=None,
+             quota_policy=None, pick_name=False):
+    players = list(
+        (QUICK_PLAYERS if island_mode == "quick" else DEFAULT_PLAYERS) if players is None else players
+    )
+
+    if len(players) < 4 or len(players) % 2:
+        raise ValueError(
+            "The game needs an even number of at least four players."
+        )
+
+    if any(
+        not isinstance(name, str) or not name
+        for name in players
+    ):
+        raise ValueError(
+            "Every player needs a non-empty role key."
+        )
+
+    if (
+        len(set(players)) != len(players)
+        or players.count(HUMAN_NAME) != 1
+    ):
+        raise ValueError(
+            "Players must be unique and include exactly one 'You'."
+        )
+
+    if island_mode is not None:
+        from island import SETTINGS
+        if island_mode not in SETTINGS:
+            raise ValueError("Only Quick and Standard are in the final-week scope.")
+        if len(players) != SETTINGS[island_mode]["players"]:
+            raise ValueError("The initial roster does not match the selected game length.")
+    if private_visibility not in (None, "participants", "room"):
+        raise ValueError("Unknown private-room visibility policy.")
+    if quota_policy not in (None, "both", "starter"):
+        raise ValueError("Unknown invitation quota policy.")
+
+    return {
+        "phase": "name" if pick_name else "opening",
+        "island_mode": island_mode,
+        "island_policies": {"private_visibility": private_visibility, "quota_policy": quota_policy},
+        "round": 0,
+        "cast": players[:],
+        "public_order": {person: i for i, person in enumerate(random.sample(players, len(players)))},
+        "features": {},
+        "human_guesses": [],
+        "required_guesses": [],
+        "human_named": None,
+        "secret_win": False,
+        "jury_winner": None,
+        "pair_chats": [],
+        "player_picks": [],
+        "interview_bios": {},
+        "interview_questions": {},
+        "interview_asked": [],
+        "intro_answers": {},
+        "players": players,
+        "pairs": [],
+        "pairing_status": None,
+        "pairing_announcement": None,
+        "transcript": [],
+        "confessionals": {},
+        "notes": {},
+        "player_notebook": [],
+        "votes": {},
+        "eliminated": [],
+        "round_history": [],
+        "final_pitches": {},
+        "jury_votes": {},
+        "winner": None,
+        "reveal_data": None,
+        "scores": {},
+        "turn_index": 0,
+        "waiting_for": None,
+        "blocked_reason": None,
+        "events": [],
+        "immune_pairs": [],
+        "_host_predictions": [],
+        "popularity_policy": {"minimum_weight": 1.0, "popularity_scale": 1.0},
+        "action_notices": [],
+        "dialogue_log": [],
+        "recording_version": 1,
+        "ai_mode": "unknown",
+        "provider": None,
+    }
 
 
-def run_until_input(answer):
-    """Step the engine until it needs the player, finishes, or gets stuck."""
-    state = st.session_state.state
-    services = st.session_state.services
-    try:
-        for _ in range(MAX_STEPS_PER_CLICK):
-            phase = state["phase"]
-            if phase != st.session_state.last_phase:
-                st.session_state.last_phase = phase
-                if phase in PHASE_TITLES:
-                    round_text = f" · round {state['round']}" if state.get("round") else ""
-                    add_to_feed("phase", PHASE_TITLES[phase] + round_text)
+def show(name, names):
+    if name not in names and name != HUMAN_NAME:
+        raise ValueError(
+            "A contestant is missing a show-name mapping."
+        )
 
-            game.step(state, services, answer)
-            record_moves(state)
-            answer = NO_INPUT
-            for event in state["events"]:
-                add_to_feed("line", event)
-
-            if state["phase"] == "finished" or state["blocked_reason"] or state["waiting_for"]:
-                break
-        else:
-            st.session_state.error = "The engine ran too many steps without needing you. Probably a loop bug."
-    except island.MissingAgreement as error:
-        state["blocked_reason"] = str(error)
-    except llm.SetupError as error:
-        st.session_state.error = "SETUP: " + str(error)
-    except Exception:
-        st.session_state.error = traceback.format_exc()
-
-    if state["phase"] == "finished" and not st.session_state.saved:
-        game.save_progress(state, services)
-        st.session_state.saved = True
+    return names.get(name, name)
 
 
-def submit(answer):
-    st.session_state.shown = len(st.session_state.feed)  # you answered: show everything before it
-    with st.spinner("The island is talking..."):
-        run_until_input(answer)
-    st.rerun()
+def format_pairs(pairs, names):
+    # Player-facing, so pairs are numbered from 1 (the code still counts from 0)
+    return "\n".join(
+        f"Pair {i + 1}: {show(a, names)} & {show(b, names)}"
+        for i, (a, b) in enumerate(pairs)
+    )
 
 
-# ---------- who moved where (notices) ----------
+def totals_text(totals, pairs, names):
+    """Vote totals in words, one line per pair: 'Pair 1 (Abel & Dylan): 2 votes'."""
+    from show_words import vote_line
+    return "\n".join(
+        vote_line(i + 1, f"{show(pairs[i][0], names)} & {show(pairs[i][1], names)}", totals.get(i, 0))
+        for i in range(len(pairs))
+    )
 
 
+def make_pairs(players):
+    if (
+        not players
+        or len(players) % 2
+        or len(set(players)) != len(players)
+    ):
+        raise ValueError(
+            "Pairing needs a non-empty, unique, even-sized roster."
+        )
 
-def name_of(person):
-    return game.show(person, st.session_state.services["names"])
+    shuffled = list(players)
+    random.shuffle(shuffled)
 
-
-def record_moves(state):
-    """Use the engine's notice records rather than guessing from snapshots."""
-    notices = state.get("action_notices", [])
-    cursor = st.session_state.get("notice_cursor", 0)
-    for notice in notices[cursor:]:
-        st.session_state.moves.append({
-            "time": human.island_clock({"clock": notice["clock"], "settings": state["settings"]}),
-            "text": screen_extras.notice_line(notice, st.session_state.services["names"]),
-            "visible": HUMAN_NAME in notice["visible_to"] or (HUMAN_NAME in state["cast"] and HUMAN_NAME not in state["players"]), "round": notice["round"],
-        })
-    st.session_state.notice_cursor = len(notices)
-
-
-# ---------- small html helpers ----------
-
-def esc(text):
-    return html.escape(str(text))
+    return [
+        (shuffled[i], shuffled[i + 1])
+        for i in range(0, len(shuffled), 2)
+    ]
 
 
-def avatar_color(person):
-    if person == HUMAN_NAME:
-        return YOU_COLOR
-    players = st.session_state.state["players"] + st.session_state.state.get("eliminated", [])
-    index = players.index(person) if person in players else 0
-    return AVATAR_COLORS[index % len(AVATAR_COLORS)]
+def checked_pairing(result, players):
+    """Validate the engine-owned pairing adapter contract, not a guessed AI API.
+
+    An adapter returns {'pairs': [[role, role], ...], 'announcement': public_text}.
+    This matches the published host_pick_pairs return format.
+    Every active role must occur exactly once, with no invented contestants.
+    """
+    if not isinstance(result, dict):
+        raise ValueError("A pairing adapter must return pairs and a public announcement.")
+    pairs = result.get("pairs")
+    if not isinstance(pairs, (list, tuple)) or len(pairs) * 2 != len(players):
+        raise ValueError("The pairing must cover the entire active roster.")
+    flattened, checked = [], []
+    for pair in pairs:
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            raise ValueError("Each pair must contain exactly two role keys.")
+        if any(not isinstance(name, str) or name not in players for name in pair):
+            raise ValueError("Pairs may contain only active role keys.")
+        checked.append(tuple(pair))
+        flattened.extend(pair)
+    if len(set(flattened)) != len(players) or set(flattened) != set(players):
+        raise ValueError("Every active contestant must appear exactly once.")
+    return checked, checked_text(result.get("announcement"))
 
 
-def avatar(person):
-    name = name_of(person)
-    me = " me" if person == HUMAN_NAME else ""
-    shown = "You" if person == HUMAN_NAME else name
-    return (f"<div class='ai-av'><div class='ai-tile{me}' style='background:{avatar_color(person)}'>"
-            f"{esc(name[:1].upper())}</div><div class='ai-nm'>{esc(shown)}</div></div>")
+def prepare_pairing(state, services):
+    """Choose pairs once; invalid adapter output falls back to random pairing.
+
+    choose_pairs is connected to the published host_pick_pairs function through
+    the shared adapters module. Only public data reaches that adapter.
+    """
+    if state.get("pairing_status") is not None:
+        return
+    callback = services.get("choose_pairs")
+    pairs, announcement = None, None
+    reason = "adapter_not_connected"
+    if callback is not None:
+        view = {
+            "players": state["players"][:], "transcript": state["transcript"][:],
+            "player_picks": state.get("player_picks", [])[:],
+            "bios": deepcopy(state.get("interview_bios", {})),
+            "questions": deepcopy(state.get("interview_questions", {})),
+            "answers": deepcopy(state.get("intro_answers", {})),
+            "names": {name: show(name, services["names"]) for name in state["players"]},
+            "notebook": deepcopy(state.get("caesar_notebook") or {}),  # Caesar's own interview notes
+        }
+        try:
+            with redirect_stdout(io.StringIO()):
+                result = callback(view)
+            pairs, announcement = checked_pairing(result, state["players"])
+        except (ValueError, TypeError):
+            reason = "invalid_adapter_output"
+    if callback is not None:
+        output_check(state, "pairing", pairs is not None)
+    if pairs is None:
+        pairs = make_pairs(state["players"])
+        state["pairing_status"] = {"source": "random", "reason": reason}
+    else:
+        state["pairing_status"] = {"source": "host", "reason": None}
+    state["pairs"] = pairs
+    state["pairing_announcement"] = announcement
 
 
-def tip_line(kind):
-    return f"<div class='ai-tip'>{esc(show_words.INPUT_TIPS[kind]['tip'])}</div>"
+def find_my_pair(name, pairs):
+    for i, pair in enumerate(pairs):
+        if name in pair:
+            return i
 
-
-def card_heading(kicker, title, tip_kind=None):
-    tip = tip_line(tip_kind) if tip_kind else ""
-    st.markdown(f"<div class='ai-kicker'>{esc(kicker)}</div><div class='ai-h'>{esc(title)}</div>{tip}",
-                unsafe_allow_html=True)
-
-
-# ---------- header ----------
-
-def show_header():
-    state = st.session_state.get("state")
-    phase = state["waiting_for"] if state and state["waiting_for"] == "name" else (state or {}).get("phase")
-    bits = []
-    if state:
-        if state.get("round"):
-            bits.append(f"Round {state['round']}")
-        if phase in PHASE_TITLES:
-            bits.append(PHASE_TITLES[phase])
-        if phase == "island_hour" and state.get("rooms"):
-            bits.append(island.clock_text(state))
-            moves = state.get("moves_left", {}).get(HUMAN_NAME)
-            if moves is not None:
-                bits.append(f"{moves} move{'s' if moves != 1 else ''} left")
-        partner = next((b if a == HUMAN_NAME else a for a, b in state.get("pairs", [])
-                        if HUMAN_NAME in (a, b)), None)
-        if partner:
-            bits.append(f"Partner: {name_of(partner)}")
-
-    tabs = ""
-    if state:
-        current = next((i for i, (_, phases) in enumerate(PHASE_TABS) if phase in phases), -1)
-        for i, (label, _) in enumerate(PHASE_TABS):
-            status = "now" if i == current else ("done" if i < current else "next")
-            arrow = "▶ " if status == "now" else ""
-            tabs += f"<span class='ai-tab {status}'>{arrow}{esc(label)}</span>"
-
-    st.markdown(
-        f"<div class='ai-head'><span class='ai-title'>AGENT ISLAND</span>"
-        f"<span class='ai-sub'>{esc(' · '.join(bits))}</span>"
-        f"<div class='ai-tabs'>{tabs}</div></div>", unsafe_allow_html=True)
-
-    if state:
-        line = show_words.PHASE_NOW.get(phase)
-        if line:
-            title, _, rest = line.partition(": ")
-            text = f"<b>{esc(title)}:</b>{esc(rest)}" if rest else esc(line)
-            st.markdown(f"<div class='ai-now'>{text}</div>", unsafe_allow_html=True)
-
-
-# ---------- How to Play ----------
-
-# Julia's script lives in host.py (HOW_TO_PLAY): a list of (title, what Caesar says).
-# Shown one card at a time: before the first game, and from the Rules buttons.
-
-def how_to_play_card(key, on_finish, finish_label):
-    """One How to Play card with Back / Next. key keeps each place's page separate.
-    on_finish runs when the player presses the button on the last card."""
-    cards = host.how_to_play(standard=st.session_state.get("mode", st.session_state.get("selected_mode", "quick")) == "standard")
-    page = min(st.session_state.get(key, 0), len(cards) - 1)
-    scope = "fragment" if key == "rules_page" else "app"  # inside the pop-up, only redraw the pop-up
-    title, words = cards[page]
-    dots = "".join(
-        f"<span style='display:inline-block;width:10px;height:10px;margin-right:5px;border:2px solid #2a1a0c;"
-        f"background:{'#a5512c' if i == page else ('#f1c26a' if i < page else '#fbf4e1')}'></span>"
-        for i in range(len(cards)))
-    st.markdown(
-        f"<div class='ai-kicker'>How to Play · {page + 1} of {len(cards)}</div>"
-        f"<div class='ai-caesar'><div class='ai-tile ai-caesar-tile'>C</div>"
-        f"<div><div class='ai-h' style='margin-bottom:4px'>{esc(title)}</div>"
-        f"<div class='ai-speech'>{esc(words)}</div>"
-        f"<div class='ai-note' style='margin-top:6px'>Caesar, your host</div></div></div>"
-        f"<div style='margin:12px 0 10px'>{dots}</div>", unsafe_allow_html=True)
-
-    back, nxt = st.columns(2)
-    if page > 0 and back.button("Back", key=f"{key}_back", width="stretch"):
-        st.session_state[key] = page - 1
-        st.rerun(scope=scope)
-    if page < len(cards) - 1:
-        if nxt.button("Next", key=f"{key}_next", type="primary", width="stretch"):
-            st.session_state[key] = page + 1
-            st.rerun(scope=scope)
-    elif nxt.button(finish_label, key=f"{key}_done", type="primary", width="stretch"):
-        st.session_state[key] = 0
-        on_finish()
-
-
-@st.dialog("How to Play", width="large")
-def rules_dialog():
-    state = st.session_state.get("state", {})
-    mapping = {"intro": "interviews", "partner_chat": "partner_chat", "island_hour": "island_time",
-               "notebook": "notebook", "vote": "vote", "final_pitches": "final_pitch",
-               "jury_deliberation": "deliberation", "jury_vote": "jury_vote", "finished": "reveal"}
-    seen = st.session_state.setdefault("seen_tips", set())
-    topic = mapping.get(state.get("phase"))
-    if topic:
-        seen.add(topic)
-    features = {key for key, value in state.get("features", {}).items() if value}
-    features.update({"notebook"} if state else set())
-    for item in show_words.rules_for(seen, standard=st.session_state.get("mode", st.session_state.get("selected_mode", "quick")) == "standard", features=features):
-        with st.expander(item["title"]):
-            if item["locked"]:
-                st.caption(item["lock_text"])
-            else:
-                for line in item["lines"]:
-                    st.write(line)
-
-
-def open_rules():
-    st.session_state.rules_page = 0
-    rules_dialog()
-
-
-# ---------- feed ----------
-
-# ---------- pacing ----------
-# New feed lines appear one at a time instead of all at once. st.session_state.shown
-# counts how many feed entries are visible. A fragment with run_every reveals the
-# next one on a timer, without rerunning the whole page. The player's input stays
-# usable the whole time; answering early shows the rest instantly.
-
-PACE_SECONDS = {"Normal": 1.8, "Fast": 0.8}  # "Click Next" and "All at once" use no timer
-PACE_OPTIONS = ["Normal", "Fast", "Click Next", "All at once"]
-
-
-def reveal_next():
-    """Show the next feed entry (phase headers come along with the line after them)."""
-    feed = st.session_state.feed
-    shown = st.session_state.shown
-    while shown < len(feed) and feed[shown][0] == "phase":
-        shown += 1
-    st.session_state.shown = min(shown + 1, len(feed))
-
-
-def next_speaker():
-    feed = st.session_state.feed
-    for kind, text in feed[st.session_state.shown:]:
-        if kind == "line":
-            speaker, sep, _ = str(text).partition(": ")
-            if sep and len(speaker) <= 24 and "Pair" not in speaker:
-                return speaker.strip()
-            return None
     return None
 
 
-def notebook_tags():
-    """Caesar line -> "Selena's interview, Dylan's interview", for lines that cite his notebook."""
-    state = st.session_state.state
-    notebook = state.get("caesar_notebook") or {}
-    names = {e["id"]: e.get("name", "") for e in notebook.values() if e}
-    return {line.strip(): ", ".join(f"{names[i]}'s interview" for i in ids if i in names)
-            for line, ids in (state.get("notebook_citations") or {}).items() if any(i in names for i in ids)}
-
-
-def feed_html(height):
-    citations = notebook_tags()
-    rows = []
-    for kind, text in st.session_state.feed[:st.session_state.shown]:
-        if kind == "phase":
-            rows.append(f"<div><span class='ai-feed-phase'>{esc(text)}</span></div>")
-            continue
-        for line in str(text).split("\n"):
-            speaker, sep, words = line.partition(": ")
-            if sep and len(speaker) <= 24 and "Pair" not in speaker:
-                host = " host" if speaker.strip() == "Caesar" else ""
-                rows.append(f"<div class='ai-feed-line{host}'><b>{esc(speaker)}:</b> {esc(words)}</div>")
-                if host and words.strip() in citations:  # Caesar drew on his notebook for this line
-                    rows.append(f"<div class='ai-note' style='margin:-2px 0 6px 12px'>From his notebook · "
-                                f"{esc(citations[words.strip()])}</div>")
-            elif line.strip():
-                rows.append(f"<div class='ai-feed-line'>{esc(line)}</div>")
-    if st.session_state.shown < len(st.session_state.feed):
-        who = next_speaker()
-        typing = f"{esc(who)} is talking" if who else "Something's happening"
-        rows.append(f"<div class='ai-typing'><span class='ai-bubble'>• • •</span>{typing}</div>")
-    body = "".join(rows) or "<div class='ai-empty'>Nothing yet.</div>"
-    return f"<div class='ai-scroll' style='max-height:{height}px'><div>{body}</div></div>"
-
-
-def feed_body(height):
-    pace = st.session_state.get("pace", "Normal")
-    full_run = st.session_state.pop("full_run", False)
-    if pace == "All at once":
-        st.session_state.shown = len(st.session_state.feed)
-    elif pace in PACE_SECONDS and not full_run:
-        reveal_next()  # a timer tick
-
-    st.markdown(feed_html(height), unsafe_allow_html=True)
-
-    left = len(st.session_state.feed) - st.session_state.shown
-    if left > 0:
-        screen_extras.render_waiting_quip(st.session_state.shown)
-        nxt, skip = st.columns(2)
-        if pace == "Click Next" and nxt.button("Next line", key="feed_next", type="primary", width="stretch"):
-            reveal_next()
-            st.rerun(scope="fragment")
-        if skip.button(f"Skip ({left} more)", key="feed_skip", width="stretch"):
-            st.session_state.shown = len(st.session_state.feed)
-            st.rerun(scope="fragment")
-    elif not full_run and pace in PACE_SECONDS:
-        st.rerun(scope="app")  # caught up: one full redraw stops the timer
-
-
-def show_feed(height=460):
-    pending = st.session_state.shown < len(st.session_state.feed)
-    every = PACE_SECONDS.get(st.session_state.get("pace")) if pending else None
-    st.session_state.full_run = True  # the first run of the fragment belongs to this page draw
-    with st.container(key="panel_feed"):
-        card_heading("Live feed", "What you hear")
-        st.fragment(run_every=every)(feed_body)(height)
-
-
-# ---------- Island Hour: the map ----------
-
-def show_island():
-    state = st.session_state.state
-    view = island.agent_view(state, HUMAN_NAME) if HUMAN_NAME in state["players"] else None
-    my_room = next((r for r, people in state["rooms"].items() if HUMAN_NAME in people), None)
-    can_act = state["waiting_for"] == "island_action" and view is not None
-    menu = human.island_menu(view) if can_act else []
-    actions = [action for _, action in menu]
-    in_convo = {person: c for c in state["convos"] for person in c["people"]}
-
-    with st.container(key="panel_island"):
-        st.markdown(
-            "<div class='ai-room-head'><span class='ai-h' style='margin:0'>The island</span>"
-            "<span class='ai-tip' style='margin:0'>Walk to a room, then pick someone there to talk to.</span></div>",
-            unsafe_allow_html=True)
-
-        rooms = ["Fire Pit"] if HUMAN_NAME not in state["players"] else list(island.ROOMS)
-        for row in (rooms[:2], rooms[2:]):
-            columns = st.columns(2)
-            for column, room in zip(columns, row):
-                with column:
-                    room_card(state, room, room == my_room, actions, in_convo)
-
-        if can_act:
-            stay_and_leave(actions, in_convo.get(HUMAN_NAME))
-
-
-def room_card(state, room, mine, actions, in_convo):
-    key, _ = ROOM_STYLE[room]
-    people = state["rooms"].get(room, [])
-    with st.container(key=f"room_{key}{'_mine' if mine else ''}"):
-        here = "<span class='ai-here'>YOU ARE HERE</span>" if mine else ""
-        talks = ""
-        for convo in state["convos"]:
-            if convo["room"] == room:
-                a, b = convo["people"]
-                if HUMAN_NAME in (a, b):
-                    other = b if a == HUMAN_NAME else a
-                    text = f"You &amp; {esc(name_of(other))} are talking"
-                else:
-                    text = f"{esc(name_of(a))} &amp; {esc(name_of(b))} are whispering"
-                talks += f"<div class='ai-whisper'><span class='ai-bubble'>• • •</span>{text}</div>"
-        faces = "".join(avatar(p) for p in people) or "<span class='ai-empty'>Nobody here</span>"
-        st.markdown(
-            f"<div class='ai-room-head'><span class='ai-room-name'>{esc(room)}</span>{here}</div>"
-            f"<div class='ai-people'>{faces}</div>{talks}", unsafe_allow_html=True)
-
-        if mine:
-            starts = [action for action in actions if action["kind"] == "start"]
-            columns = st.columns(2)
-            for number, action in enumerate(starts):
-                label = f"Talk to {name_of(action['target'])}"
-                if columns[number % 2].button(label, key=f"talk_{action['target']}", width="stretch"):
-                    submit(action)
-            if {"kind": "speak"} in actions:
-                with st.form("fire_pit", clear_on_submit=True, border=False):
-                    tip = show_words.INPUT_TIPS["fire_pit"]
-                    text = st.text_input(tip["label"], placeholder=tip["example"], help=tip["tip"])
-                    if st.form_submit_button("Say it out loud", width="stretch"):
-                        if human.is_valid_speech(text):
-                            submit({"kind": "speak", "text": text.strip()})
-                        st.warning("Type what you want to say first.")
-        elif {"kind": "move", "room": room} in actions:
-            if st.button("Walk here", key=f"walk_{key}"):
-                submit({"kind": "move", "room": room})
-
-
-def stay_and_leave(actions, my_convo):
-    buttons = []
-    if {"kind": "leave"} in actions and my_convo:
-        other = next(p for p in my_convo["people"] if p != HUMAN_NAME)
-        buttons.append((f"Walk out on {name_of(other)}", {"kind": "leave"}))
-    if {"kind": "stay"} in actions:
-        buttons.append(("Stay in the conversation" if my_convo else "Stay put and listen", {"kind": "stay"}))
-    columns = st.columns(len(buttons) or 1)
-    for column, (label, action) in zip(columns, buttons):
-        if column.button(label, key=f"act_{action['kind']}", width="stretch"):
-            submit(action)
-
-
-# ---------- Island Hour: the right side ----------
-
-def show_island_side():
-    state = st.session_state.state
-    screen_extras.render_last_call(state)
-    screen_extras.render_turn_banner(state)
-    if state["waiting_for"] == "jury_watch":
-        with st.container(key="panel_turn"):
-            st.markdown(f"<div class='ai-kicker'>You're on the jury</div><div class='ai-h'>The jury box</div>"
-                        f"<div class='ai-tip'>{esc(show_words.TIPS['jury_box'])}</div>", unsafe_allow_html=True)
-            if st.button("Watch next hour", type="primary", width="stretch"):
-                submit(True)
-        show_whispers(None)
-        return
-    my_convo = next((c for c in state["convos"] if HUMAN_NAME in c["people"]), None)
-    if my_convo:
-        show_chat(my_convo)
-    else:
-        with st.container(key="panel_turn"):
-            if state["waiting_for"] == "island_action":
-                view = island.agent_view(state, HUMAN_NAME)
-                card_heading("Island Time", "Your move", "island_action")
-                screen_extras.render_hints(state, st.session_state.services["names"])
-                for line in human.island_situation(view)[2:]:  # [1] is in the turn banner
-                    if line.startswith("Here with you"):
-                        continue
-                    st.markdown(f"<div style='font-size:.85rem'>{esc(line.strip('- '))}</div>",
-                                unsafe_allow_html=True)
-            else:
-                card_heading("Island Time", "Watching the island")
-                st.markdown("<div class='ai-tip'>Nothing to do right now.</div>", unsafe_allow_html=True)
-    show_whispers(my_convo)
-
-
-def show_chat(convo):
-    state = st.session_state.state
-    other = next(p for p in convo["people"] if p != HUMAN_NAME)
-    me = name_of(HUMAN_NAME)
-    where = ("everyone here can hear" if convo["room"] == "Fire Pit" else "just the two of you")
-    bubbles = []
-    for line in convo["lines"]:
-        speaker, _, words = line.partition(": ")
-        mine = " mine" if speaker == me else ""
-        bubbles.append(f"<div class='ai-msg{mine}'>{esc(words)}</div>")
-    body = "".join(bubbles) or "<div class='ai-empty'>Say hello!</div>"
-
-    with st.container(key="panel_chat"):
-        st.markdown(
-            f"<div class='ai-chat-head'>{avatar(other)}<div><div class='ai-h' style='margin:0;font-size:1.15rem'>"
-            f"Talking with {esc(name_of(other))}</div><div class='ai-tip' style='margin:0'>"
-            f"{esc(convo['room'])} · {where} · {convo['lines_left']} lines left</div></div></div>"
-            f"<div class='ai-scroll ai-chat'><div>{body}</div></div>", unsafe_allow_html=True)
-        if state["waiting_for"] == "island_line":
-            tip = show_words.INPUT_TIPS["island_line"]
-            with st.form("island_line", clear_on_submit=True, border=False):
-                text = st.text_area(tip["label"], placeholder=tip["example"], height=80)
-                st.markdown(tip_line("island_line"), unsafe_allow_html=True)
-                if st.form_submit_button("Send", type="primary", width="stretch"):
-                    if human.is_valid_speech(text):
-                        submit(text.strip())
-                    st.warning("Say something! You can't skip your turn.")
-
-
-def show_whispers(my_convo):
-    state = st.session_state.state
-    items = [f"{esc(name_of(c['people'][0]))} &amp; {esc(name_of(c['people'][1]))} are talking at the {esc(c['room'])}"
-             for c in state["convos"] if c is not my_convo and HUMAN_NAME in state["players"]]
-    recent = [m for m in st.session_state.moves if m["round"] == state["round"] and m.get("visible", False)][-6:]
-    items += [f"<span class='ai-note'>{esc(m['time'])}</span> {esc(m['text'])}" for m in reversed(recent)]
-    with st.container(key="dark_whispers"):
-        st.markdown("<div class='ai-h' style='font-size:1.1rem'>Whispers around the island</div>",
-                    unsafe_allow_html=True)
-        listed = "".join(f"<li>{item}</li>" for item in items) or "<li>All quiet... for now.</li>"
-        st.markdown(f"<ul class='ai-whispers' style='padding-left:18px;margin:0'>{listed}</ul>"
-                    "<div class='ai-note' style='color:#d9c39b'>What they said is revealed at the end of the game.</div>",
-                    unsafe_allow_html=True)
-
-
-# ---------- every other turn: one card on the right ----------
-
-def text_turn(kind, kicker, title, button, dark=False):
-    tip = show_words.INPUT_TIPS[kind]
-    state = st.session_state.state
-    question = ((state.get("interview_current_question") or state.get("interview_questions", {}).get(HUMAN_NAME))
-                if kind == "intro" else None)
-    if question:
-        kicker, title, button = "Opening interview", "Caesar has a question for you", "Answer Caesar"
-    with st.container(key=f"{'dark' if dark else 'panel'}_turn"):
-        card_heading(kicker, title, kind)
-        if question:
-            st.markdown(f"**Caesar:** {esc(question)}")
-        with st.form(kind, clear_on_submit=True, border=False):
-            text = st.text_area("Your answer" if question else tip["label"],
-                                placeholder=tip["example"], height=110)
-            if st.form_submit_button(button, type="primary", width="stretch"):
-                if human.is_valid_speech(text):
-                    submit(text.strip())
-                st.warning("Say something! You can't skip your turn.")
-
-
-def name_turn():
-    """Name + the three casting picks, on one card (picks are optional)."""
-    tip = show_words.INPUT_TIPS["name"]
-    with st.container(key="panel_turn"):
-        card_heading("Casting", "Who are you?", "name")
-        with st.form("name", border=False):
-            name = st.text_input(tip["label"], placeholder=tip["example"], max_chars=human.MAX_NAME_LENGTH)
-            fact = screen_extras.fun_fact_input()
-            st.markdown(f"<div class='ai-kicker' style='margin-top:10px'>{esc(show_words.INPUT_TIPS['casting']['label'])}</div>"
-                        f"{tip_line('casting')}", unsafe_allow_html=True)
-            answers = []
-            for number, (left, right, _, _) in enumerate(show_words.CASTING_PICKS):
-                answers.append(st.radio(f"{left} or {right}?", [left, right], index=None,
-                                        horizontal=True, key=f"pick_{number}"))
-            if st.form_submit_button("Join the island", type="primary", width="stretch"):
-                if human.is_valid_player_name(name):
-                    save_casting_picks(answers)
-                    screen_extras.save_fun_fact(st.session_state.state, fact)
-                    human.set_player_name(name)
-                    submit(name.strip())
-                st.warning("Pick a different name: letters only, up to 15 characters, "
-                           "and not another contestant's name.")
-
-
-def save_casting_picks(answers):
-    """Store the picks where the interview can read them:
-    state["player_picks"] = ["funny", "a planner", ...] and state["player_bio"] = Caesar's bio line."""
-    picks = []
-    for answer, (left, right, left_words, right_words) in zip(answers, show_words.CASTING_PICKS):
-        if answer == left:
-            picks.append(left_words)
-        elif answer == right:
-            picks.append(right_words)
-    state = st.session_state.state
-    state["player_picks"] = picks
-    state["player_bio"] = agents.player_casting_bio(picks)
-
-
-def vote_turn():
-    state = st.session_state.state
-    options = game.eligible_pairs(state, HUMAN_NAME)  # skips your pair and immune pairs
-    labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p])}" for p in options}  # shown from 1
-    with st.container(key="panel_turn"):
-        card_heading("Vote phase", "Who goes home?", "vote")
-        choice = st.radio(show_words.INPUT_TIPS["vote"]["label"], options, format_func=labels.get)
-        if st.button("Cast vote", type="primary", width="stretch"):
-            submit([choice] if human.RANKED_VOTES else choice)
-
-
-def jury_turn():
-    state = st.session_state.state
-    labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p])}" for p in (0, 1)}  # shown from 1
-    with st.container(key="panel_turn"):
-        card_heading("Jury vote", "Crown the winners", "jury_vote")
-        choice = st.radio(show_words.INPUT_TIPS["jury_vote"]["label"], (0, 1), format_func=labels.get)
-        if st.button("Cast jury vote", type="primary", width="stretch"):
-            submit(choice)
-
-
-TEXT_TURNS = {  # kind -> (kicker, title, button, dark panel?)
-    "intro": ("Introductions", "Tell the island who you are", "Introduce myself", False),
-    "speak": ("Group talk", "Your turn to talk", "Say it", False),
-    "confess": ("Private", "Confessional", "Save confession", True),
-    "pitch": ("The final", "Make your pitch", "Make my pitch", False),
-    "island_line": ("Island Time", "Your line", "Send", False),
-}
-
-
-def show_turn():
-    state = st.session_state.state
-    if st.session_state.error and st.session_state.error.startswith("SETUP: "):
-        with st.container(key="panel_turn"):
-            card_heading("Setup needed", "The AI can't connect yet")
-            st.markdown(esc(st.session_state.error[len("SETUP: "):]))
-            st.markdown("<div class='ai-tip'>Fix it, stop Streamlit with Ctrl+C, run it again, and start a new game. "
-                        "Or tick Simulated replies in the sidebar to play without the AI.</div>", unsafe_allow_html=True)
-        return
-    if st.session_state.error:
-        with st.container(key="panel_turn"):
-            card_heading("Uh oh", "Something crashed")
-            st.caption("Copy this for the group chat:")
-            st.code(st.session_state.error)
-        return
-    if state["blocked_reason"]:
-        with st.container(key="panel_turn"):
-            card_heading("Paused", "Waiting on the team")
-            st.markdown(esc(state["blocked_reason"]))
-        return
-    if state["phase"] == "finished":
-        with st.container(key="panel_turn"):
-            card_heading("Game over", "That's a wrap!")
-            st.markdown(f"<div class='ai-speech'>{esc(show_words.PHASE_INTROS.get('reveal', ''))}</div>",
-                        unsafe_allow_html=True)
-            st.write("")
-            if st.button("Open the reveal", type="primary", key="open_reveal", width="stretch"):
-                st.session_state.show_reveal = True
-                st.rerun()
-        return
-
-    kind = state["waiting_for"]
-    if kind == "name":
-        name_turn()
-    elif kind == "notebook":
-        notebook_turn()
-    elif kind in ("partner_line", "jury_line"):
-        pair_chat_turn(kind)
-    elif kind == "vote":
-        vote_turn()
-    elif kind == "jury_vote":
-        jury_turn()
-    elif kind in TEXT_TURNS:
-        kicker, title, button, dark = TEXT_TURNS[kind]
-        text_turn(kind, kicker, title, button, dark)
-    elif kind:
-        with st.container(key="panel_turn"):
-            card_heading("Hmm", "Unexpected turn")
-            st.markdown(f"The engine is waiting for '{esc(kind)}', which this page can't answer yet.")
-    else:
-        with st.container(key="panel_turn"):
-            card_heading("Hold on", "The island is talking")
-
-
-# ---------- the reveal (end of game) ----------
-# Everything here was hidden during play: secret roles, every private 1-on-1 the
-# player missed, and how each AI really felt. Data: state["private_log"],
-# state["opinions"] / ["opinion_history"], and Bella's state["reveal_data"].
-# Words come from show_words.REVEAL_HEADINGS (Julia's).
-
-def role_tagline(role):
-    """First sentence of the personality, turned from 'You are a...' into 'A...'."""
-    text = agents.PERSONALITIES.get(role, "")
-    first = text.split(". ")[0].strip().rstrip(".")
-    for start, article in (("You are an ", "An "), ("You are a ", "A "), ("You are ", "")):
-        if first.startswith(start):
-            return article + first[len(start):] + "."
-    return first + "." if first else ""
-
-
-def eliminated_round(state):
-    """person -> the round their pair was voted out."""
-    out = {}
-    for row in state.get("round_history", []):
-        for person in row.get("eliminated") or []:
-            out[person] = row["round"]
-    return out
-
-
-FELT_PHRASES = {"can't stand": "couldn't stand you", "dislikes": "disliked you",
-                "neutral": "felt neutral about you", "likes": "liked you", "loves": "loved you"}
-
-
-def felt_about_you(score):
-    """'liked you', 'felt neutral about you', ... from a -5..+5 score."""
-    if score is None:
-        return "never made up their mind about you"
-    return FELT_PHRASES.get(show_words.relationship_word(score), "felt something about you")
-
-
-def feeling_bar(score):
-    """A -5..+5 bar growing left (red) or right (green) from the middle."""
-    if score is None:
-        return "<span class='ai-note'>no score</span>"
-    width = abs(score) * 10  # % of the full bar; 5 = half the bar
-    color = "#4f8a3c" if score > 0 else "#b4462b"
-    left = 50 if score >= 0 else 50 - width
-    return (f"<div class='ai-bar'><div class='ai-bar-mid'></div>"
-            f"<div class='ai-bar-fill' style='left:{left}%;width:{width}%;background:{color}'></div></div>")
-
-
-def everyone(state):
-    """Every contestant in the game, still playing or voted out."""
-    return list(state["players"]) + [p for p in state.get("eliminated", []) if p not in state["players"]]
-
-
-def render_reveal():
-    state = st.session_state.state
-    words = show_words.REVEAL_HEADINGS
-    winner = tuple(state.get("winner") or ())
-    out_round = eliminated_round(state)
-    first_pairs = (state.get("round_history") or [{}])[0].get("pairs") or state["pairs"]
-    partner = next((p for pair in first_pairs if HUMAN_NAME in pair for p in pair if p != HUMAN_NAME), None)
-
-    title = "You won!" if HUMAN_NAME in winner else "The winners"
-    names = " & ".join(name_of(p) for p in winner) or "Nobody"
-    with st.container(key="panel_reveal_head"):
-        st.markdown(
-            f"<div class='ai-kicker'>The reveal</div>"
-            f"<div class='ai-reveal-title'>{esc(title)}</div>"
-            f"<div class='ai-people' style='margin:6px 0 4px'>{''.join(avatar(p) for p in winner)}</div>"
-            f"<div class='ai-tip' style='font-size:.95rem'>{esc(names)} take the island.</div>",
-            unsafe_allow_html=True)
-        if state.get("jury_winner") and tuple(state["jury_winner"]) != winner:
-            st.caption("Jury's choice: " + " & ".join(name_of(p) for p in state["jury_winner"]))
-        if st.button("Back to the game summary", key="end_reveal"):
-            st.session_state.show_reveal = False
-            st.rerun()
-
-    st.write("")
-    reveal = state.get("reveal_data") or {}
-    tabs = [words["fooled"], words["roles"], words["relationships"], words["missed_chats"],
-            words["popularity"], "Your reads vs reality", words["vs_caesar"]]
-    panes = dict(zip(tabs, st.tabs(tabs)))
-
-    def on_panel(tab, key):  # cream panel under a tab, so text isn't on the teal
-        with panes[tab]:
-            return st.container(key=f"panel_tab_{key}")
-
-    with on_panel(words["fooled"], "fooled"):
-        reveal_guesses(state)
-    with panes[words["roles"]]:
-        reveal_roles(state, winner, out_round, partner)
-    with on_panel(words["relationships"], "feelings"):
-        reveal_feelings(state)
-    with on_panel(words["missed_chats"], "chats"):
-        reveal_chats(state)
-    with on_panel(words["popularity"], "popularity"):
-        reveal_popularity(reveal)
-    with on_panel("Your reads vs reality", "reads"):
-        reveal_reads(reveal.get("reads_vs_reality", []))
-    with on_panel(words["vs_caesar"], "caesar"):
-        reveal_predictions(state, reveal)
-
-
-def reveal_roles(state, winner, out_round, partner):
-    feelings = {p: state.get("opinions", {}).get(p, {}).get(HUMAN_NAME) for p in everyone(state)}
-    people = [p for p in everyone(state) if p != HUMAN_NAME]
-    columns = st.columns(2)
-    for number, person in enumerate(people):
-        if person in winner:
-            status = "Winner"
-        elif person in out_round:
-            status = f"Voted out in round {out_round[person]}"
-        else:
-            status = "Finalist"
-        if person == partner:
-            status += " · your partner"
-        felt = felt_about_you(feelings.get(person))
-        with columns[number % 2]:
-            with st.container(key=f"panel_role_{number}"):
-                st.markdown(
-                    f"<div class='ai-chat-head'>{avatar(person)}<div>"
-                    f"<div class='ai-kicker' style='margin:0'>{esc(status)}</div>"
-                    f"<div class='ai-h' style='margin:0'>{esc(name_of(person))} was the {esc(person)}</div></div></div>"
-                    f"<div style='font-size:.85rem;margin-bottom:6px'>{esc(role_tagline(person))}</div>"
-                    f"<div class='ai-tip' style='margin:0'>By the end, {esc(name_of(person))} {esc(felt)}.</div>",
-                    unsafe_allow_html=True)
-
-
-def reveal_feelings(state):
-    opinions = state.get("opinions", {})
-    people = [p for p in everyone(state) if p != HUMAN_NAME and p in opinions]
-    st.markdown("<div class='ai-h' style='font-size:1.1rem'>How everyone felt about you</div>"
-                "<div class='ai-tip'>From can't stand (-5) to loves (+5), at the end of the game.</div>",
-                unsafe_allow_html=True)
-    rows = []
-    for person in sorted(people, key=lambda p: -(opinions[p].get(HUMAN_NAME) or 0)):
-        score = opinions[person].get(HUMAN_NAME)
-        number = "" if score is None else f" ({score:+d})"
-        rows.append(f"<div class='ai-bar-row'><div class='ai-bar-name'>{esc(name_of(person))}</div>"
-                    f"{feeling_bar(score)}<div class='ai-bar-word'>{esc(show_words.relationship_word(score))}{number}</div></div>")
-    st.markdown("".join(rows) or "<div class='ai-empty'>No scores were saved.</div>", unsafe_allow_html=True)
-
-    history = state.get("opinion_history", [])
-    if history:
-        st.write("")
-        st.markdown("<div class='ai-h' style='font-size:1.1rem'>Round by round</div>", unsafe_allow_html=True)
-        table = pd.DataFrame({
-            f"Round {row['round']}": {name_of(p): row["opinions"].get(p, {}).get(HUMAN_NAME) for p in people}
-            for row in history
-        })
-        st.dataframe(table, width="stretch")
-
-    with st.expander("Everyone about everyone"):
-        table = pd.DataFrame({
-            name_of(target): {name_of(p): opinions[p].get(target) for p in people}
-            for target in everyone(state)
-        })
-        st.caption("Row = how that contestant felt about each column, -5 to +5.")
-        st.dataframe(table, width="stretch")
-
-
-def reveal_chats(state):
-    me = name_of(HUMAN_NAME)
-    rows = state.get("private_log", []) + state.get("pair_chats", [])
-    missed = [c for c in rows if HUMAN_NAME not in c.get("listeners", c.get("people", []))
-              and not c.get("visible_to_player", False)]
-    if not missed:
-        st.markdown("<div class='ai-empty'>You were there for every chat on the island.</div>", unsafe_allow_html=True)
-        return
-    st.markdown(f"<div class='ai-tip'>{len(missed)} private 1-on-1{'s' if len(missed) != 1 else ''} "
-                f"you weren't there for. Chats that mention you are open and marked.</div>", unsafe_allow_html=True)
-    for convo in missed:
-        people = convo["people"]
-        b = people[-1]
-        about_you = any(me.lower() in line.lower() for line in convo["lines"])
-        mark = " · mentions you" if about_you else ""
-        where = convo.get("room") or {"partner_chat": "Partner strategy", "jury_deliberation": "Jury talk",
-                                      "jury_debate": "Jury debate"}.get(convo.get("kind"), "Private chat")
-        with st.expander(f"Round {convo.get('round', '?')} · {where} · " + " & ".join(name_of(p) for p in people) + mark,
-                         expanded=about_you):
-            bubbles = []
-            for line in convo["lines"]:
-                speaker, _, said = line.partition(": ")
-                side = " mine" if speaker == name_of(b) else ""
-                text = esc(said).replace(esc(me), f"<b>{esc(me)}</b>")
-                bubbles.append(f"<div class='ai-msg{side}'><b>{esc(speaker)}:</b> {text}</div>")
-            st.markdown(f"<div class='ai-chat' style='max-height:none'>{''.join(bubbles)}</div>",
-                        unsafe_allow_html=True)
-
-
-def reveal_popularity(reveal):
-    rounds = [r for r in reveal.get("popularity", []) if r.get("available")]
-    if not rounds:
-        st.markdown("<div class='ai-empty'>No popularity data for this game.</div>", unsafe_allow_html=True)
-        return
-    st.markdown("<div class='ai-tip'>How much everyone liked each contestant, added up after each round.</div>",
-                unsafe_allow_html=True)
-    columns = st.columns(min(len(rounds), 3))
-    for number, row in enumerate(rounds):
-        lines = []
-        for entry in row["ranking"]:
-            you = entry["player"] == HUMAN_NAME
-            name = "You" if you else name_of(entry["player"])
-            style = "font-weight:700;color:#a5512c" if you else ""
-            lines.append(f"<div style='font-size:.88rem;{style}'>#{entry['rank']} &nbsp;{esc(name)} "
-                         f"<span class='ai-note'>({entry['score']:+d})</span></div>")
-        with columns[number % len(columns)]:
-            with st.container(key=f"box_pop_{number}"):
-                st.markdown(f"<div class='ai-kicker'>Round {row['round']}</div>{''.join(lines)}",
-                            unsafe_allow_html=True)
-
-
-def reveal_reads(rows):
-    if not rows:
-        st.markdown("<div class='ai-empty'>You didn't save any notebook reads this game.</div>", unsafe_allow_html=True)
-        return
-    labels = {"trust_most": "You trusted most", "trust_least": "You trusted least",
-              "meet_next": "You wanted to meet", "partner_trust": "Your partner"}
-    for row in rows:
-        if row.get("skipped"):
-            st.markdown(f"<div class='ai-note'>Round {row['round']}: notebook skipped.</div>", unsafe_allow_html=True)
-            continue
-        lines = []
-        for item in row["comparisons"]:
-            target, felt = item.get("target"), item.get("feeling_toward_player")
-            if not target:
-                continue
-            number = "" if felt is None else f" ({felt:+d})"
-            lines.append(f"<li>{esc(labels.get(item['field'], item['field']))}: <b>{esc(name_of(target))}</b>. "
-                         f"They actually {esc(felt_about_you(felt))}{number}.</li>")
-        if lines:
-            with st.container(key=f"box_reads_{row['round']}"):
-                st.markdown(f"<div class='ai-kicker'>Round {row['round']}</div><ul style='margin:0'>{''.join(lines)}</ul>",
-                            unsafe_allow_html=True)
-
-
-def reveal_predictions(state, reveal):
-    predictions = reveal.get("predictions", {})
-
-    def score(result):
-        if not result or not result.get("assessed"):
-            return "No bets"
-        return f"{result['correct']} of {result['assessed']}"
-
-    for column, who, key, note in zip(st.columns(2), ("You", "Caesar"), ("player", "caesar"),
-                                      ("Your notebook guesses of who'd go home.", "Caesar's secret bets.")):
-        with column:
-            with st.container(key=f"box_pred_{key}"):
-                st.markdown(f"<div class='ai-kicker'>{who}</div><div class='ai-reveal-title' style='font-size:1.6rem'>"
-                            f"{esc(score(predictions.get(key)))}</div><div class='ai-tip'>{note}</div>",
-                            unsafe_allow_html=True)
-    for round_number, ranking in state.get("caesar_rankings", {}).items():
-        pairs = ranking.get("pairs", [])
-        order = [" & ".join(name_of(p) for p in pairs[i]) for i in ranking.get("ranking", [])
-                 if type(i) is int and 0 <= i < len(pairs)]
-        if order:
-            listed = "".join(f"<li>{esc(names)}</li>" for names in order)
-            st.markdown(f"<div class='ai-kicker' style='margin-top:12px'>Caesar's danger ranking, round {esc(round_number)}</div>"
-                        f"<ol style='margin:0'>{listed}</ol>", unsafe_allow_html=True)
-
-
-def reveal_guesses(state):
-    if not state.get("features", {}).get("detection"):
-        st.markdown("<div class='ai-empty'>Human detection wasn't on in this game.</div>", unsafe_allow_html=True)
-        return
-    guesses = state.get("human_guesses", [])
-    result = state.get("human_named")  # False = nobody named you (secret win), True = named, None = undecided
-    st.markdown(f"<div class='ai-speech'>{esc(show_words.secret_win_line(result, name_of(HUMAN_NAME)))}</div>",
-                unsafe_allow_html=True)
-    named = {g.get("guesser") for g in guesses if g.get("guess") == HUMAN_NAME}
-    verdict = {False: "secret_win_yes", True: "secret_win_no"}.get(result, "secret_win_unknown")
-    st.markdown(f"<div class='ai-tip' style='margin-top:8px'>{esc(show_words.REVEAL_HEADINGS['named_count'])}: "
-                f"<b>{len(named)}</b> · {esc(show_words.REVEAL_HEADINGS['secret_win'])}: "
-                f"<b>{esc(show_words.REVEAL_HEADINGS[verdict])}</b></div>", unsafe_allow_html=True)
-    table = pd.DataFrame([{"Round": "Final" if g.get("kind") == "final" else str(g.get("round")),
-                           "Who guessed": name_of(g.get("guesser")),
-                           "Their guess": name_of(g["guess"]) if g.get("guess") else "Invalid",
-                           "Why": g.get("why", "")} for g in guesses])
-    if not table.empty:
-        st.dataframe(table, width="stretch", hide_index=True)
-
-
-def notebook_turn():
-    state = st.session_state.state
-    choices = state["players"] if HUMAN_NAME in state["players"] else state["cast"]
-    choices = [None] + [person for person in choices if person != HUMAN_NAME]
-    label = lambda person: name_of(person) if person else "Skip this question"
-    with st.container(key="panel_turn"):
-        notebook_form(state, choices, label)
-
-
-def notebook_form(state, choices, label):
-    st.markdown(f"<div class='ai-kicker'>Only you see this</div><div class='ai-h'>Your notebook</div>"
-                f"<div class='ai-tip'>{esc(show_words.TIPS['notebook'])}</div>", unsafe_allow_html=True)
-    with st.form("notebook", border=False):
-        trust = st.select_slider("How much do you trust your partner?", options=[1, 2, 3, 4, 5], value=3)
-        most = st.selectbox("Who do you trust most?", choices, format_func=label)
-        least = st.selectbox("Who do you trust least?", choices, format_func=label)
-        meet = st.selectbox("Who do you want to get to know next?", choices, format_func=label)
-        pairs = [None] + [i for i in range(len(state["pairs"])) if i not in state.get("immune_pairs", [])]
-        prediction = st.selectbox("Which pair will go home?", pairs,
-                                  format_func=lambda i: "Skip prediction" if i is None else f"Pair {i + 1}: " + " & ".join(name_of(p) for p in state["pairs"][i]))
-        save = st.form_submit_button("Save notebook", type="primary")
-        skip = st.form_submit_button("Skip notebook")
-        if save:
-            submit({"partner_trust": trust, "trust_most": most, "trust_least": least,
-                    "meet_next": meet, "prediction": prediction})
-        elif skip:
-            submit(None)
-
-
-def pair_chat_turn(kind):
-    state = st.session_state.state
-    convo = state["_pair_chat"]["current"]
-    with st.container(key="panel_turn"):
-        pair_chat_body(kind, convo)
-
-
-def pair_chat_body(kind, convo):
-    title = "Partner strategy" if kind == "partner_line" else "Jury deliberation"
-    topic = "partner_chat" if kind == "partner_line" else ("spokesperson" if convo["kind"] == "jury_debate" else "deliberation")
-    me = name_of(HUMAN_NAME)
-    bubbles = []
-    for line in convo["lines"]:
-        speaker, _, said = line.partition(": ")
-        mine = " mine" if speaker == me else ""
-        bubbles.append(f"<div class='ai-msg{mine}'><b>{esc(speaker)}:</b> {esc(said)}</div>")
-    st.markdown(f"<div class='ai-kicker'>Private</div><div class='ai-h'>{title}</div>"
-                f"<div class='ai-tip'>{esc(show_words.TIPS[topic])}</div>"
-                f"<div class='ai-scroll ai-chat'><div>{''.join(bubbles) or '<div class=ai-empty>Start the conversation.</div>'}</div></div>",
-                unsafe_allow_html=True)
-    if kind == "partner_line":
-        with st.expander("Caesar's coaching · only you can see this"):
-            helping_hand_badge()
-            st.caption(show_words.PARTNER_COACHING_INTRO)
-            for i, question in enumerate(show_words.PARTNER_COACHING):
-                if st.button(question, key=f"coach_{i}"):
-                    st.session_state[kind + "_draft"] = question
-    with st.form(kind, clear_on_submit=True):
-        text = st.text_area("Your line", key=kind + "_draft")
-        if st.form_submit_button("Send", type="primary"):
-            if human.is_valid_speech(text):
-                submit(text.strip())
-            st.warning("Please write your line first.")
-
-
-# ---------- Caesar's notebook (for the human's eyes only) ----------
-# Caesar lets the human look because they're alone against the whole cast. Contestants never
-# see it. Entries come only from the public interviews (game.py fills state["caesar_notebook"]).
-
-def helping_hand_badge():
-    """The small badge on every bit of help Caesar gives the human: his notebook and his
-    partner-chat coaching."""
-    st.markdown(
-        "<span style='display:inline-flex;align-items:center;gap:5px;font-size:.72rem;font-weight:600;"
-        "letter-spacing:.02em;padding:2px 9px;border-radius:999px;border:1px solid #a64f2c;color:#a64f2c;"
-        "background:#fff6ea;margin:2px 0 6px'>"
-        "<svg aria-hidden='true' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' "
-        "stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M18 11V6a2 2 0 0 0-4 0'/>"
-        "<path d='M14 10V4a2 2 0 0 0-4 0v2'/><path d='M10 10.5V6a2 2 0 0 0-4 0v8'/>"
-        "<path d='M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15'/></svg>"
-        f"{esc(show_words.HELPING_HAND)}</span>", unsafe_allow_html=True)
-
-
-def show_caesar_notebook():
-    state = st.session_state.state
-    notebook = state.get("caesar_notebook") or {}
-    if not notebook:
-        return
-    interviewing = state.get("phase") == "intro"  # the engine's name for the interview phase
-    with st.container(key="panel_notebook"):
-        with st.expander("Caesar's notebook · for your eyes only", expanded=interviewing):
-            # Kicker and heading so it never looks like the player's own notebook
-            card_heading("From the host's desk", "Caesar's notebook")
-            helping_hand_badge()
-            st.markdown("<div class='ai-tip'>Darling, between us: here's what I'm noticing. "
-                        "Don't let them see you looking.</div>", unsafe_allow_html=True)
-            if state.get("notebook_used"):
-                st.markdown(f"<div class='ai-tip'>{esc(show_words.TIPS['caesar_notebook_used'])}</div>",
-                            unsafe_allow_html=True)
-            order = state.get("interview_order") or list(notebook)
-            used = set(state.get("notebook_used") or [])
-            for role in reversed([r for r in order if r in notebook]):  # newest first
-                entry = notebook[role]
-                title = "Caesar's read on you" if role == HUMAN_NAME else name_of(role)  # never the hidden role
-                if entry and entry.get("id") in used:
-                    title += " · just used"  # the card Caesar drew on most recently
-                st.markdown(f"**{esc(title)}**")
-                if not entry:
-                    st.markdown("<div class='ai-note'>Caesar is keeping this one to himself.</div>",
-                                unsafe_allow_html=True)
-                    continue
-                rows = [("Revealed", entry.get("observation")), ("Quote", entry.get("quote")),
-                        ("Storyline", entry.get("storyline"))]
-                for name, text in rows:
-                    if text:
-                        shown = f"\u201c{esc(text)}\u201d" if name == "Quote" else esc(text)
-                        st.markdown(f"<div style='font-size:.86rem'><b>{name}:</b> {shown}</div>",
-                                    unsafe_allow_html=True)
-                if entry.get("aside"):
-                    st.markdown(f"<div class='ai-tip'><i>{esc(entry['aside'])}</i></div>", unsafe_allow_html=True)
-
-
-# ---------- producer view (hidden info, for testing) ----------
-
-def label(role):
-    """Show name plus the hidden role, e.g. 'Selena (Villain)'."""
-    shown = name_of(role)
-    return shown if role == HUMAN_NAME else f"{shown} ({role})"
-
-
-# ---------- evaluation numbers (producer view) ----------
-# Bella's evaluate.py, run on this game and on every saved game in games/.
-# Real and simulated games are kept apart: only real games count for the deck.
-
-def pct(value):
-    return "—" if value is None else f"{value:.0%}"
-
-
-def stat_tile(column, number, label, note):
-    column.markdown(
-        f"<div class='ai-stat'><div class='ai-stat-num'>{esc(number)}</div>"
-        f"<div class='ai-stat-label'>{esc(label)}</div><div class='ai-note'>{esc(note)}</div></div>",
-        unsafe_allow_html=True)
-
-
-def saved_reports():
-    reports = []
-    for path in sorted(Path("games").rglob("*.json")):
-        try:
-            reports.append(evaluate.evaluate_game(json.loads(path.read_text(encoding="utf-8"))))
-        except (OSError, ValueError, TypeError, KeyError):
-            continue  # old or partial files are skipped, like evaluate.py does
-    return reports
-
-
-def show_stat_tiles(summary, finished=True):
-    detection = dict(summary.get("human_detection", {}))
-    if not finished:  # end-of-game numbers would read as 0% mid-game
-        detection.update(undetected_win_rate=None, game_completion_rate=None)
-    tiles = [
-        (pct(summary.get("informative_hit_rate")), "Votes follow feelings",
-         f"vs {pct(summary.get('uniform_chance_baseline'))} by chance · {summary.get('informative_votes', 0)} votes"),
-        (pct(summary.get("host_accuracy")), "Caesar's predictions",
-         f"{summary.get('host_correct', 0)} of {summary.get('host_predictions', 0)} right"),
-        (pct(detection.get("detection_rate")), "AIs spotted the human",
-         f"{detection.get('valid_guesses', 0)} guesses"),
-        (pct(detection.get("undetected_win_rate")), "Human never named",
-         "secret wins" if finished else "known at the end"),
-        (str(summary.get("privacy_routing_violations", 0)), "Privacy leaks",
-         f"{summary.get('privacy_phrase_candidates', 0)} phrases to review"),
-        (pct(detection.get("game_completion_rate")), "Games finished" if finished else "Game finished",
-         f"{pct(detection.get('invalid_output_rate'))} unusable AI replies"),
+def eligible_pairs(state, name):
+    own_pair = find_my_pair(name, state["pairs"])
+
+    if own_pair is None:
+        raise ValueError(
+            "An active voter is missing from the pairs."
+        )
+
+    return [
+        i
+        for i in range(len(state["pairs"]))
+        if i != own_pair and i not in state.get("immune_pairs", [])
     ]
-    columns = st.columns(3)
-    for number, (value, label, note) in enumerate(tiles):
-        stat_tile(columns[number % 3], value, label, note)
 
 
-def show_evaluation():
-    state = st.session_state.state
-    st.markdown("<div class='ai-h' style='font-size:1.1rem;margin-top:14px'>Evaluation numbers</div>"
-                "<div class='ai-tip'>Code-only checks from evaluate.py. They describe what happened, "
-                "not why.</div>", unsafe_allow_html=True)
-    this_game, all_games = st.tabs(["This game", "All saved games"])
-    with this_game:
-        try:
-            show_stat_tiles(evaluate.aggregate([evaluate.evaluate_game(state)], include_groups=False),
-                            finished=state["phase"] == "finished")
-        except (ValueError, TypeError, KeyError):
-            st.caption("Numbers appear after the first vote.")
-    with all_games:
-        reports = saved_reports()
-        if not reports:
-            st.caption("No saved games yet. Each finished game is saved in the games folder.")
-            return
-        summary = evaluate.aggregate(reports)
-        groups = summary.get("by_ai_mode", {})
-        for mode, title in (("real", "Real AI games"), ("fake", "Simulated games")):
-            if mode in groups:
-                st.markdown(f"<div class='ai-kicker' style='margin-top:8px'>{title} · {groups[mode]['games']} "
-                            f"game{'s' if groups[mode]['games'] != 1 else ''}</div>", unsafe_allow_html=True)
-                show_stat_tiles(groups[mode])
-        st.caption("Only the real AI games count for the deck. Simulated replies are random.")
+def apply_immunity(state, pair_number):
+    """Apply a validated immunity decision; never ask AI to enforce it."""
+    if not state.get("settings", {}).get("twists", False) or state.get("round") != 1:
+        raise ValueError("Immunity is available only in Standard round one.")
+    if len(state["pairs"]) <= 2 or type(pair_number) is not int or not 0 <= pair_number < len(state["pairs"]):
+        raise ValueError("Immunity requires a valid pair in an elimination round.")
+    if state.get("immune_pairs") and state["immune_pairs"] != [pair_number]:
+        raise ValueError("Only one pair can receive immunity in a round.")
+    state["immune_pairs"] = [pair_number]
 
 
-def show_producer_view():
-    state = st.session_state.state
-    with st.container(key="panel_producer"):
-        card_heading("Producer view · hidden from the player", "Behind the scenes")
-        left, right = st.columns(2)
-        with left:
-            if state.get("convos"):
-                st.markdown("**1-on-1s happening now**")
-                for convo in state["convos"]:
-                    with st.expander(f"{convo['room']}: " + " & ".join(label(p) for p in convo["people"])):
-                        for line in convo["lines"] or ["(no lines yet)"]:
-                            st.markdown(esc(line))
-            if state.get("pairs"):
-                st.markdown("**Pairs**")
-                for number, (a, b) in enumerate(state["pairs"]):
-                    st.markdown(f"- Pair {number + 1}: {label(a)} & {label(b)}")
-            total = llm.token_totals()["TOTAL"]
-            estimate = " (estimated)" if llm.FAKE_AI else f" ({llm.AI_PROVIDER}: {llm.MODEL})"
-            st.markdown(f"**Tokens so far{estimate}:** {total['total']:,} in {total['calls']} calls")
-        with right:
-            if state.get("opinions"):
-                st.markdown("**Relationship scores** (row = how they feel about each column, -5 to +5)")
-                table = pd.DataFrame({
-                    label(observer): {label(target): score for target, score in row.items()}
-                    for observer, row in state["opinions"].items()
-                }).T
-                st.dataframe(table, width="stretch")
-                history = state.get("opinion_history", [])
-                if history and history[-1].get("changes"):
-                    with st.expander(f"Score changes in round {history[-1]['round']}"):
-                        for change in history[-1]["changes"]:
-                            st.markdown(
-                                f"{label(change['observer'])} -> {label(change['target'])}: "
-                                f"{change['before']:+d} to {change['after']:+d} "
-                                f"({change['reason'].replace('_', ' ')})")
-        screen_extras.render_producer_extras(state, label)
-        show_evaluation()
+def record_host_prediction(state, pair_number):
+    """Store a secret prediction without publishing it or awarding scores."""
+    if type(pair_number) is not int or not 0 <= pair_number < len(state["pairs"]):
+        raise ValueError("The prediction must select an active pair.")
+    if pair_number in state.get("immune_pairs", []):
+        raise ValueError("The host cannot predict an immune pair's elimination.")
+    if any(row["round"] == state["round"] for row in state["_host_predictions"]):
+        raise ValueError("The host already predicted this round.")
+    state["_host_predictions"].append({
+        "round": state["round"], "pair_number": pair_number, "pairs": state["pairs"][:],
+    })
 
 
-# ---------- page ----------
+def validate_ballot(ballot, options):
+    """Accept current single votes or future complete rankings."""
+    if type(ballot) is int:
+        if ballot not in options:
+            raise ValueError(
+                "Vote must target an eligible pair."
+            )
 
-inject_css()
+        return ballot
 
-with st.sidebar:
-    st.markdown("<div class='ai-h'>Agent Island</div>", unsafe_allow_html=True)
-    if st.button("Rules", width="stretch", key="rules_side"):
-        open_rules()
-    mode = st.selectbox("Mode", ["quick", "standard"], format_func=str.title, key="selected_mode")
-    fake = st.checkbox("Simulated replies (test mode)", value=llm.FAKE_AI)
-    if st.button("New game", type="primary", width="stretch"):
-        start_game(mode, fake)
-        st.rerun()
-    st.divider()
-    st.selectbox("Line speed", PACE_OPTIONS, key="pace",
-                 help="How new lines appear. Your input works the whole time; answering shows the rest at once.")
-    producer = st.toggle("Producer view", value=False)
-    st.caption("Private conversations are heard only by the two people in them.")
+    if isinstance(ballot, list):
+        if (
+            any(type(item) is not int for item in ballot)
+            or len(ballot) != len(options)
+            or len(set(ballot)) != len(ballot)
+            or set(ballot) != set(options)
+        ):
+            raise ValueError(
+                "A ranking must include each eligible pair exactly once."
+            )
 
-show_header()
+        return ballot[:]
 
-def begin_from_welcome():
-    start_game(mode, fake)
-    st.rerun()
+    raise ValueError(
+        "Vote must be a pair number or a complete ranking."
+    )
 
 
-if "state" not in st.session_state:
-    _, middle, _ = st.columns([1, 3, 1])
-    with middle:
-        with st.container(key="panel_welcome"):
-            how_to_play_card("welcome_page", on_finish=begin_from_welcome, finish_label="Let's play!")
-        st.write("")
-        if st.button("Skip the intro and start", key="skip_intro"):
-            begin_from_welcome()
-        st.markdown("<div class='ai-sub' style='margin-top:6px'>Pick Quick or Standard in the sidebar first. "
-                    "The Rules button brings these cards back anytime.</div>", unsafe_allow_html=True)
-    st.stop()
+def vote_result(votes, pair_count=None):
+    if not votes:
+        raise ValueError(
+            "Cannot count votes: no votes provided."
+        )
 
-state = st.session_state.state
-with st.sidebar.expander("My Notebook"):
-    for entry in state.get("player_notebook", []):
-        st.write(f"Round {entry['round']}")
-        if entry["skipped"]:
-            st.caption("Skipped")
+    ballots = list(votes.values())
+
+    ranked = all(
+        isinstance(ballot, list)
+        for ballot in ballots
+    )
+
+    if not ranked and not all(
+        type(ballot) is int
+        for ballot in ballots
+    ):
+        raise ValueError(
+            "All ballots must use the same voting format."
+        )
+
+    if ranked:
+        for ballot in ballots:
+            if not ballot:
+                raise ValueError(
+                    "Ranked ballots cannot be empty."
+                )
+
+            if (
+                any(
+                    type(item) is not int or item < 0
+                    for item in ballot
+                )
+                or len(set(ballot)) != len(ballot)
+                or (
+                    pair_count is not None
+                    and any(
+                        item >= pair_count
+                        for item in ballot
+                    )
+                )
+            ):
+                raise ValueError(
+                    "Ranked ballots contain invalid or duplicate pair numbers."
+                )
+
+    tally = (
+        {}
+        if pair_count is None
+        else dict.fromkeys(range(pair_count), 0)
+    )
+
+    for ballot in ballots:
+        choice = ballot[0] if ranked else ballot
+
+        if type(choice) is not int or choice < 0:
+            raise ValueError("Invalid pair number.")
+
+        if pair_count is not None and choice not in tally:
+            raise ValueError(
+                "Vote targets a pair outside the ballot."
+            )
+
+        tally[choice] = tally.get(choice, 0) + 1
+
+    highest = max(tally.values())
+
+    tied = [
+        number
+        for number, count in tally.items()
+        if count == highest
+    ]
+
+    second_counts = {}
+
+    if ranked and len(tied) > 1:
+        second_counts = dict.fromkeys(tied, 0)
+
+        for ballot in ballots:
+            if (
+                len(ballot) > 1
+                and ballot[1] in second_counts
+            ):
+                second_counts[ballot[1]] += 1
+
+        highest_second = max(second_counts.values())
+
+        tied = [
+            number
+            for number in tied
+            if second_counts[number] == highest_second
+        ]
+
+    return {
+        "totals": tally,
+        "second_choices": second_counts,
+        "tied": tied,
+        "ranked": ranked,
+    }
+
+
+def count_votes(votes):
+    result = vote_result(votes)
+
+    if len(result["tied"]) > 1:
+        raise ValueError(
+            "A vote tie requires the host tie-break hook."
+        )
+
+    return result["tied"][0]
+
+
+def eliminate_pair(state, pair_number):
+    if (
+        type(pair_number) is not int
+        or not 0 <= pair_number < len(state["pairs"])
+    ):
+        raise ValueError(
+            "Invalid elimination pair number."
+        )
+
+    pair = state["pairs"][pair_number]
+
+    if (
+        len(pair) != 2
+        or any(
+            name not in state["players"]
+            for name in pair
+        )
+    ):
+        raise ValueError(
+            "The selected pair is not an active pair."
+        )
+
+    state["players"] = [
+        name
+        for name in state["players"]
+        if name not in pair
+    ]
+
+    state["pairs"].pop(pair_number)
+    state["eliminated"].extend(pair)
+
+    return pair
+
+
+def output_check(state, kind, valid):
+    """Count normalized provider outcomes, never store raw private model output."""
+    state.setdefault("structured_output_audit", []).append(
+        {"kind": kind, "round": state["round"], "valid": bool(valid)})
+
+
+def checked_text(text):
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError(
+            "A turn must contain non-empty text."
+        )
+
+    return text.strip()
+
+
+def public_line(state, speaker, text):
+    text = checked_text(text)
+    message = f"{speaker}: {text}"
+
+    state["transcript"].append(message)
+    state["events"].append(message)
+    for heard in state.get("_heard", {}).values():
+        heard.append(message)
+    from island import record_dialogue
+    record_dialogue(state, speaker, text, "public", state.get("cast", state["players"]))
+
+
+def move_to(state, phase):
+    state.update(
+        phase=phase,
+        turn_index=0,
+        waiting_for=None,
+        blocked_reason=None,
+    )
+
+
+def need_input(state, kind, value):
+    if value is NO_INPUT:
+        state["waiting_for"] = kind
+        return True
+
+    return False
+
+
+def block(state, message):
+    state["blocked_reason"] = message
+    return state
+
+
+def call_with_notes(callback, arguments, state, name):
+    """Pass only this contestant's own private notes."""
+    parameters = inspect.signature(callback).parameters
+    private = {}
+    if "my_notes" in parameters:
+        private["my_notes"] = state["notes"].get(name, [])[:]
+    if "my_opinions" in parameters:
+        private["my_opinions"] = deepcopy(state.get("opinions", {}).get(name, {}))
+    return callback(*arguments, **private)
+
+
+def heard_transcript(state, name):
+    if state.get("island_mode") and name in state.get("_heard", {}):
+        return state["_heard"][name][:]
+    return state["transcript"][:]
+
+
+def begin_social_phase(state):
+    if state.get("island_mode") is None:
+        move_to(state, "talk")
+        return
+    from island import SETTINGS
+    state["settings"] = dict(SETTINGS[state["island_mode"]])
+    state["settings"]["twists"] = state["settings"]["twists"] and state["round"] == 1
+    move_to(state, "round_twist")
+
+
+def host_tie_break(state, services, result, purpose):
+    callback = services.get("break_tie")
+
+    if callback is None:
+        block(
+            state,
+            "Waiting for a team-provided host tie-break adapter.",
+        )
+        return None
+
+    decision = callback(
+        state["transcript"][:],
+        state["pairs"][:],
+        result["tied"][:],
+        purpose,
+        **caesar_memory_kwargs(callback, state),
+    )
+
+    if decision is None:
+        block(state, "Caesar's tie-break is unavailable after one retry.")
+        return None
+    if (
+        not isinstance(decision, dict)
+        or type(decision.get("pair_number")) is not int
+        or decision["pair_number"] not in result["tied"]
+        or not isinstance(decision.get("reason"), str)
+        or not decision["reason"].strip()
+    ):
+        raise ValueError(
+            "Host tie-break must choose a tied pair and give a reason."
+        )
+
+    def pair_names(match):
+        number = int(match.group(1))
+        if 0 <= number < len(state["pairs"]):
+            return " & ".join(show(person, services["names"]) for person in state["pairs"][number])
+        return "that pair"
+    reason = re.sub(r"\bPair\s+(\d+)\b", pair_names, decision["reason"], flags=re.I)
+    public_line(state, "Caesar", reason)
+
+    return decision["pair_number"]
+
+
+def announce_immunity(state, names, pair_number, announcement=None):
+    """Show the checked outcome and Caesar's public line, never the raw decision."""
+    pair = state["pairs"][pair_number]
+    label = f"{show(pair[0], names)} & {show(pair[1], names)}"
+    public_line(state, "Game", f"IMMUNITY: {label}")
+    text = announcement.strip() if isinstance(announcement, str) else ""
+    # The announcement is a public field. Reject obvious prediction disclosure;
+    # this guard does not claim to prove the meaning of arbitrary model text.
+    if not text or re.search(r"\b(?:predict\w*|forecast\w*|secret\w*)\b", text, re.I):
+        text = f"{label}, your pair is safe from elimination this round."
+    public_line(state, "Caesar", text)
+
+
+def advance_interview(state, services, player_input):
+    """Published interview API. One public line per step, so the screen can pace them.
+
+    With Julia's interview services (the real game), every interview is 4 lines:
+      1. the contestant's self-intro (services["interview_self_intro"]; the human's is built
+         from their casting answers, so they don't type anything here)
+      2. Caesar's question, built on that intro (services["interview_question"])
+      3. their answer (the human types this one)
+      4. Caesar's reaction plus his notebook card (services["interview_close"])
+    Without them, it's the old 2-line interview from one up-front batch of questions.
+    Host callbacks get only role keys and public lines, never the game state.
+    """
+    required = ("interview_bio", "interview_questions", "interview_answer")
+    if any(not callable(services.get(key)) for key in required):
+        return block(state, "Waiting for the complete published interview interface.")
+    self_intro = services.get("interview_self_intro")
+    ask_one = services.get("interview_question")
+    close = services.get("interview_close")
+    four_lines = callable(self_intro) and callable(ask_one)
+    if not state.get("interview_order"):
+        picks = state.get("player_picks", [])
+        if (not isinstance(picks, list) or len(picks) > 3 or
+                any(not isinstance(pick, str) or not pick.strip() or len(pick) > 100 for pick in picks)):
+            raise ValueError("Casting picks must contain up to three non-empty phrases.")
+        roster = state["players"][:]
+        with redirect_stdout(io.StringIO()):
+            bios = {name: checked_text(services["interview_bio"](name, picks[:])) for name in roster}
+            questions = {} if four_lines else services["interview_questions"](roster[:], dict(bios))
+        if not four_lines:
+            if not isinstance(questions, dict) or set(questions) != set(roster):
+                raise ValueError("Interview questions must map every active role key to one question.")
+            questions = {name: checked_text(questions[name]) for name in roster}
+        state["interview_bios"] = bios
+        state["player_bio"] = bios[HUMAN_NAME]
+        state["interview_questions"] = questions  # four-line interviews fill this one at a time
+        # Interview in a random order: state["players"] starts with the human, so
+        # going in that order meant the human always answered first (a giveaway)
+        state["interview_order"] = random.sample(roster, len(roster))
+    order = state["interview_order"]
+    name = order[state["turn_index"]]
+    speaker = show(name, services["names"])
+    asked = state.setdefault("interview_asked", [])
+    log = state.setdefault("interview_log", {}).setdefault(name, [])  # this interview, line by line
+    intros = state.setdefault("interview_self_intros", {})
+
+    # Line 1: the self-intro
+    if four_lines and name not in intros:
+        with redirect_stdout(io.StringIO()):
+            if name == HUMAN_NAME:
+                line = self_intro(name, state["interview_bios"][name],
+                                  state.get("player_fun_fact"), state.get("player_picks", [])[:])
+            else:
+                line = self_intro(name, state["interview_bios"][name])
+        line = checked_text(line)
+        public_line(state, speaker, line)
+        log.append(f"{speaker}: {line}")
+        intros[name] = line
+        return state
+
+    # Line 2: Caesar's question
+    if name not in asked:
+        if four_lines:
+            with redirect_stdout(io.StringIO()):
+                state["interview_questions"][name] = checked_text(ask_one(name, intros[name]))
+        question = state["interview_questions"][name]
+        public_line(state, "Caesar", question)
+        log.append(f"Caesar: {question}")
+        state["interview_current_question"] = question
+        asked.append(name)
+        return state
+
+    # Line 3: the answer
+    answers = state.setdefault("interview_answers", {}).setdefault(name, [])
+    if not answers:
+        if name == HUMAN_NAME:
+            if need_input(state, "intro", player_input):
+                return state
+            answer = checked_text(player_input)
         else:
-            for key, value in entry["answers"].items():
-                if key == "prediction" and type(value) is int:
-                    value = " & ".join(name_of(p) for p in entry["pairs"][value])
-                elif isinstance(value, str):
-                    value = st.session_state.services["names"].get(value, value)
-                st.write(key.replace("_", " ").title() + ": " + str(value if value is not None else "—"))
-in_island_hour = state.get("phase") == "island_hour" and state.get("rooms")
+            earlier = log[:-1] if four_lines else None  # their own intro, so the answer stays consistent
+            with redirect_stdout(io.StringIO()):
+                if earlier:
+                    answer = checked_text(services["interview_answer"](name, state["interview_current_question"], earlier))
+                else:
+                    answer = checked_text(services["interview_answer"](name, state["interview_current_question"]))
+        public_line(state, speaker, answer)
+        log.append(f"{speaker}: {answer}")
+        answers.append(answer)
+        state.setdefault("intro_answers", {})[name] = answer
+        state["waiting_for"] = None
+        if callable(close):
+            return state  # Caesar speaks next
 
-if state["phase"] == "finished" and st.session_state.get("show_reveal"):
-    render_reveal()
-    st.stop()
+    # Line 4: Caesar's reaction and his notebook card
+    elif callable(close):
+        own_lines = ([intros[name]] if name in intros else []) + answers
+        with redirect_stdout(io.StringIO()):
+            result = close(name, log[:], own_lines)
+        reaction = checked_text(result.get("reaction") or "Thank you, darling.")
+        public_line(state, "Caesar", reaction)
+        log.append(f"Caesar: {reaction}")
+        entry = result.get("entry")
+        notebook = state.setdefault("caesar_notebook", {})  # shown to the human, never to contestants
+        notebook[name] = ({"id": f"interview_{name}", "contestant": name, "name": speaker,
+                           "phase": "interview", "source_lines": log[:], **entry} if entry else None)
 
-main_column, side_column = st.columns([3, 2], gap="medium")
-with main_column:
-    if in_island_hour:
-        show_island()
-        st.write("")
-        screen_extras.render_collapsible_feed(feed_html(260))
+    state["interview_current_question"] = None
+    state["turn_index"] += 1
+    if state["turn_index"] == len(state["players"]):
+        move_to(state, "pairing")
+    return state
+
+
+def caesar_memory_kwargs(callback, state):
+    """Hand Caesar his notebook, but only to host functions that accept it (memory=...)."""
+    try:
+        accepts = "memory" in inspect.signature(callback).parameters
+    except (TypeError, ValueError):
+        accepts = False
+    return {"memory": deepcopy(state.get("caesar_notebook") or {})} if accepts else {}
+
+
+# Caesar moments whose notebook citations the player may see as they happen. Immunity and
+# secret predictions stay hidden until the reveal.
+PUBLIC_CAESAR_MOMENTS = {"pairing", "elimination", "tie-break"}
+
+
+def collect_caesar_traces(state):
+    """After each step: store what Caesar retrieved and cited, and which notebook cards he used.
+    Traces stay in the saved state for the reveal, Producer view and evaluation."""
+    try:
+        import caesar_memory
+    except ImportError:
+        return
+    notebook_ids = {e["id"] for e in (state.get("caesar_notebook") or {}).values() if e}
+    for trace in caesar_memory.drain_traces():
+        state.setdefault("caesar_trace", []).append(trace)  # every trace, kept private until the reveal
+        if trace["moment"] not in PUBLIC_CAESAR_MOMENTS:
+            continue  # immunity reasoning and secret predictions never light anything up
+        used = [i for i in trace["cited"] if i in notebook_ids]
+        state["notebook_used"] = used  # only his LATEST public decision's cards; [] clears the marks
+        if used:
+            state.setdefault("notebook_citations", {})[trace["line"]] = used
+        heard = [i for i in trace["cited"] if str(i).startswith("line_")]  # something said on the island
+        if heard and not trace.get("fallback"):
+            state.setdefault("island_citations", {})[trace["line"]] = heard
+
+
+def step(state, services, player_input=NO_INPUT):
+    try:
+        import caesar_memory
+        caesar_memory.reset_traces()  # nothing left over from another game or a crashed step
+    except ImportError:
+        pass
+    result = _step(state, services, player_input)
+    collect_caesar_traces(state)
+    return result
+
+
+def _step(state, services, player_input=NO_INPUT):
+    """Advance one action or wait for input or a missing adapter.
+
+    Only events and public transcript entries are public.
+    The full state contains private information.
+    """
+    state["events"] = []
+    state["blocked_reason"] = None
+    if state.get("ai_mode", "unknown") == "unknown":
+        state["ai_mode"] = services.get("ai_mode", "unknown")
+        state["model"] = services.get("model")
+        state["provider"] = services.get("provider")
+
+    features = state.setdefault("features", {})
+    features.update(detection=bool(services.get("guess_human") and state.get("island_mode")),
+                    partner_chat=bool(services.get("partner_line") and state.get("island_mode")),
+                    starting_rooms=bool(services.get("partner_line") and state.get("island_mode")),
+                    deliberation=bool(services.get("deliberation_line") and state.get("island_mode")))
+    names = services["names"]
+    phase = state["phase"]
+
+    if phase == "finished":
+        return state
+
+    if (
+        player_input is not NO_INPUT
+        and state["waiting_for"] is None
+    ):
+        raise ValueError(
+            "The engine is not waiting for player input."
+        )
+
+    if phase == "name":
+        if need_input(state, "name", player_input):
+            return state
+        name = checked_text(player_input)
+        validator = services.get("validate_name")
+        if validator is None or not validator(name):
+            raise ValueError("Choose an available, valid show name.")
+        names[HUMAN_NAME] = name
+        state["player_display_name"] = name
+        move_to(state, "opening")
+
+    elif phase == "opening":
+        for name in state["cast"]:
+            show(name, names)
+
+            if (
+                name != HUMAN_NAME
+                and name not in services["active_roles"]
+            ):
+                raise ValueError(
+                    "A selected AI personality is not enabled in agents.py."
+                )
+
+        public_line(
+            state,
+            "Caesar",
+            services["host_open"](random.sample(state["cast"], len(state["cast"]))),
+        )
+
+        move_to(state, "intro")
+
+    elif phase in ("partner_chat", "notebook", "final_guesses", "jury_deliberation"):
+        from round_flow import advance
+        advance(state, services, player_input)
+
+    elif phase == "confessionals" and features["detection"]:
+        from round_flow import confessionals
+        confessionals(state, services)
+
+    elif phase == "intro" and any(services.get(key) is not None for key in
+                                   ("interview_bio", "interview_questions", "interview_answer")):
+        advance_interview(state, services, player_input)
+
+    elif phase in (
+        "intro",
+        "talk",
+        "confessionals",
+        "vote",
+    ):
+        name = state["players"][state["turn_index"]]
+
+        kind = {
+            "intro": "intro",
+            "talk": "speak",
+            "confessionals": "confess",
+            "vote": "vote",
+        }[phase]
+
+        if (
+            name == HUMAN_NAME
+            and need_input(state, kind, player_input)
+        ):
+            return state
+
+        if name == HUMAN_NAME:
+            answer = player_input
+
+        elif phase == "intro":
+            answer = services["intro"](name)
+
+        elif phase in ("talk", "confessionals"):
+            callback = services[
+                "speak" if phase == "talk" else "confess"
+            ]
+
+            answer = call_with_notes(
+                callback,
+                (
+                    name,
+                    heard_transcript(state, name),
+                    state["pairs"][:],
+                ),
+                state,
+                name,
+            )
+
+        else:
+            # Suppress private reasoning printed by agent_vote.
+            captured = io.StringIO()
+
+            with redirect_stdout(captured):
+                if state.get("island_mode"):
+                    callback = services.get("island_vote")
+                    decoder = services.get("decode_island_vote")
+                    if callback is None or decoder is None:
+                        return block(state, "Waiting for agreed opinion-aware voting adapters.")
+                    from island import agent_view
+                    raw = callback(name, agent_view(state, name))
+                    answer = decoder(raw)
+                else:
+                    answer = call_with_notes(
+                        services["vote"],
+                        (
+                            name,
+                            heard_transcript(state, name),
+                            state["pairs"][:],
+                            "" if features["detection"] else state["confessionals"].get(name, ""),
+                        ),
+                        state,
+                        name,
+                    )
+
+            if "[ask_ai]" in captured.getvalue():
+                state["events"].append(
+                    "AI vote encountered a retry or fallback."
+                )
+
+        if phase == "vote":
+            try:
+                ballot = validate_ballot(answer, eligible_pairs(state, name))
+            except ValueError:
+                if name != HUMAN_NAME:
+                    output_check(state, "vote", False)
+                raise
+            if name != HUMAN_NAME:
+                output_check(state, "vote", True)
+            previous = next(iter(state["votes"].values()), NO_INPUT)
+            if previous is not NO_INPUT and isinstance(previous, list) != isinstance(ballot, list):
+                raise ValueError(
+                    "Human and AI ballots must use the same format. "
+                    "Keep ranked voting disabled until both input providers support it."
+                )
+            state["votes"][name] = ballot
+
+        elif phase == "confessionals":
+            state["confessionals"][name] = checked_text(answer)
+
+        else:
+            public_line(
+                state,
+                show(name, names),
+                answer,
+            )
+
+        state["waiting_for"] = None
+        state["turn_index"] += 1
+
+        if state["turn_index"] == len(state["players"]):
+            next_phase = {
+                "intro": "pairing",
+                "talk": "confessionals",
+                "confessionals": "vote",
+                "vote": "elimination",
+            }[phase]
+
+            move_to(state, next_phase)
+
+            if next_phase == "vote":
+                state["votes"] = {}
+
+                state["events"].append(
+                    format_pairs(state["pairs"], names)
+                )
+
+    elif phase == "pairing":
+        prepare_pairing(state, services)
+
+        public_line(
+            state,
+            "Caesar",
+            state["pairing_announcement"] or services["host_pairs"](state["pairs"][:]),
+        )
+
+        state["events"].append(
+            format_pairs(state["pairs"], names)
+        )
+
+        if len(state["pairs"]) > 2:
+            state["round"] = 1
+            begin_social_phase(state)
+        else:
+            move_to(state, "final_pitches")
+
+    elif phase == "round_twist":
+        combined = services.get("round_decision")
+        if combined is not None:
+            view = {key: deepcopy(state[key]) for key in ("players", "pairs", "transcript", "settings", "round")}
+            view["caesar_notebook"] = deepcopy(state.get("caesar_notebook") or {})
+            for _ in range(2):
+                try:
+                    with redirect_stdout(io.StringIO()):
+                        result = combined(view)
+                    if not isinstance(result, dict) or result.get("kind") not in ("none", "immunity"):
+                        raise ValueError("Only no twist or immunity is enabled for the demo.")
+                    immune = result.get("pair_number") if result["kind"] == "immunity" and state["settings"]["twists"] else None
+                    if immune is not None and (type(immune) is not int or immune not in range(len(state["pairs"]))):
+                        raise ValueError("Immunity requires a valid pair number.")
+                    if result["kind"] == "immunity" and state["settings"]["twists"] and immune is None:
+                        raise ValueError("Immunity requires a valid target.")
+                    prediction = result.get("prediction")
+                    if type(prediction) is not int or prediction not in range(len(state["pairs"])) or prediction == immune:
+                        raise ValueError("Prediction must target a non-immune pair.")
+                    break
+                except ValueError:
+                    continue
+            else:
+                return block(state, "Team host decision remains invalid after one retry.")
+            if immune is not None:
+                apply_immunity(state, immune)
+                announce_immunity(state, names, immune, result.get("announcement"))
+            record_host_prediction(state, prediction)
+            if result.get("ranking"):  # Caesar's risk ranking, for the reveal's "You vs Caesar" tab
+                state.setdefault("caesar_rankings", {})[str(state["round"])] = {
+                    "ranking": list(result["ranking"]),   # pair numbers, most at risk first
+                    "pairs": deepcopy(state["pairs"]),    # the pairs those numbers meant that round
+                }
+            state["_round_decision_ready"] = state["round"]
+            move_to(state, "prediction")
+            return state
+        if state["settings"]["twists"]:
+            callback = services.get("round_twist")
+            decoder = services.get("decode_round_twist")
+            if callback is None or decoder is None:
+                return block(state, "Waiting for agreed immunity-twist adapters.")
+            for _ in range(2):
+                raw = callback(state["transcript"][:], state["pairs"][:])
+                try:
+                    result = decoder(raw)
+                    if not isinstance(result, dict) or result.get("kind") not in ("none", "immunity"):
+                        raise ValueError("Only no twist or immunity is enabled for the demo.")
+                    if result["kind"] == "immunity":
+                        number = result.get("pair_number")
+                        apply_immunity(state, number)
+                        announcement = raw.get("announcement") if isinstance(raw, dict) else None
+                        announce_immunity(state, names, number, announcement)
+                    break
+                except ValueError:
+                    continue
+            else:
+                state["events"].append("No twist applied after one invalid-decision retry.")
+        move_to(state, "prediction")
+
+    elif phase == "prediction":
+        if state.get("_round_decision_ready") == state["round"]:
+            from round_flow import start_social
+            start_social(state, services)
+            return state
+        callback = services.get("host_prediction")
+        decoder = services.get("decode_host_prediction")
+        if callback is None or decoder is None:
+            return block(state, "Waiting for agreed secret host-prediction adapters.")
+        for _ in range(2):
+            raw = callback(state["transcript"][:], state["pairs"][:])
+            try:
+                number = decoder(raw)
+                record_host_prediction(state, number)
+                break
+            except ValueError:
+                continue
+        else:
+            return block(state, "Host prediction remains invalid after one retry; review its adapter.")
+        from round_flow import start_social
+        start_social(state, services)
+
+    elif phase == "island_hour":
+        from island_engine import advance
+        return advance(state, services, player_input, player_input is not NO_INPUT)
+
+    elif phase == "elimination":
+        if set(state["votes"]) != set(state["players"]):
+            raise ValueError(
+                "Every active contestant must cast one ballot."
+            )
+
+        for name, ballot in state["votes"].items():
+            validate_ballot(
+                ballot,
+                eligible_pairs(state, name),
+            )
+
+        result = vote_result(
+            state["votes"],
+            len(state["pairs"]),
+        )
+
+        # Every elimination tie, in every mode, must be decided by Caesar.
+        if len(result["tied"]) > 1:
+            out = host_tie_break(
+                state,
+                services,
+                result,
+                "eliminate",
+            )
+
+            if out is None:
+                return state
+
+        else:
+            out = result["tied"][0]
+
+        before = state["pairs"][:]
+        pair = before[out]
+
+        announcement = services["host_elimination"](
+            pair,
+            state["transcript"][:],
+            **caesar_memory_kwargs(services["host_elimination"], state),
+        )
+
+        public_line(
+            state,
+            "Caesar",
+            announcement,
+        )
+
+        state["events"].append(
+            "Vote totals:\n" + totals_text(result["totals"], state["pairs"], names)
+        )
+
+        eliminate_pair(state, out)
+
+        official = (
+            f"ELIMINATED: "
+            f"{show(pair[0], names)} & {show(pair[1], names)}"
+        )
+
+        state["transcript"].append(
+            f"Game: {official}"
+        )
+        state["events"].append(official)
+
+        state["round_history"].append({
+            "round": state["round"],
+            "pairs": before,
+            "votes": {
+                name: (
+                    ballot[:]
+                    if isinstance(ballot, list)
+                    else ballot
+                )
+                for name, ballot in state["votes"].items()
+            },
+            "confessionals": dict(state["confessionals"]),
+            "totals": result["totals"],
+            "eliminated": pair,
+            "immune_pairs": state.get("immune_pairs", [])[:],
+        })
+
+        state["immune_pairs"] = []
+
+        move_to(state, "round_end")
+        if services.get("write_notes") is not None and state.get("island_mode") is None:
+            state["events"].append("Recording private memory notes...")
+
+    elif phase == "round_end":
+        callback = services.get("write_notes") if state.get("island_mode") is None else None
+
+        if callback is not None:
+            participants = [
+                name
+                for pair in state["round_history"][-1]["pairs"]
+                for name in pair
+                if name != HUMAN_NAME
+            ]
+            index = state["turn_index"]
+            if index < len(participants):
+                name = participants[index]
+                previous = state["notes"].get(name, [])
+
+                notes = callback(
+                    name,
+                    state["transcript"][:],
+                    state["pairs"][:],
+                    previous[:],
+                )
+
+                if (
+                    not isinstance(notes, list)
+                    or not 1 <= len(notes) <= 2
+                    or any(
+                        not isinstance(note, str)
+                        or not note.strip()
+                        for note in notes
+                    )
+                ):
+                    raise ValueError(
+                        "Memory notes must be one or two non-empty strings."
+                    )
+
+                state["notes"][name] = previous + notes
+                state["turn_index"] += 1
+                state["events"].append(
+                    f"Private memory notes recorded: {state['turn_index']}/{len(participants)}."
+                )
+                if state["turn_index"] < len(participants):
+                    return state
+
+        if len(state["pairs"]) == 2:
+            state["events"].append(
+                "FINALISTS:\n"
+                + format_pairs(state["pairs"], names)
+            )
+
+            move_to(state, "final_pitches")
+
+        else:
+            state["round"] += 1
+            begin_social_phase(state)
+
+    elif phase == "final_pitches":
+        pair_number = state["turn_index"]
+
+        if (
+            pair_number == 0
+            and services.get("pair_pitch") is None
+        ):
+            return block(
+                state,
+                "Waiting for a team-provided finalist-pair pitch adapter.",
+            )
+
+        pair = state["pairs"][pair_number]
+
+        if HUMAN_NAME in pair:
+            if need_input(state, "pitch", player_input):
+                return state
+
+            text = checked_text(player_input)
+
+        else:
+            callback = services.get("pair_pitch")
+
+            if callback is None:
+                return block(
+                    state,
+                    "Waiting for a team-provided finalist-pair pitch adapter.",
+                )
+
+            text = checked_text(
+                callback(
+                    pair,
+                    state["transcript"][:],
+                )
+            )
+
+        state["final_pitches"][pair_number] = text
+
+        label = (
+            f"{show(pair[0], names)} & {show(pair[1], names)}"
+        )
+
+        public_line(state, label, text)
+
+        state["waiting_for"] = None
+        state["turn_index"] += 1
+
+        if state["turn_index"] == 2:
+            if features["deliberation"]:
+                from round_flow import start_jury
+                start_jury(state)
+            else:
+                move_to(state, "jury_vote")
+
+    elif phase == "jury_vote":
+        if not state["eliminated"]:
+            return block(
+                state,
+                "The jury final needs eliminated contestants.",
+            )
+
+        name = state["eliminated"][state["turn_index"]]
+
+        if name == HUMAN_NAME:
+            if need_input(state, "jury_vote", player_input):
+                return state
+
+            ballot = player_input
+
+        else:
+            callback = services.get("jury_vote")
+
+            if callback is None:
+                return block(
+                    state,
+                    "Waiting for a team-provided jury vote-to-win adapter.",
+                )
+
+            ballot = call_with_notes(
+                callback,
+                (
+                    name,
+                    heard_transcript(state, name),
+                    state["pairs"][:],
+                    "" if features["detection"] else state["confessionals"].get(name, ""),
+                ),
+                state,
+                name,
+            )
+
+        if name != HUMAN_NAME:
+            output_check(state, "jury_vote", type(ballot) is int and ballot in (0, 1))
+        if type(ballot) is not int or ballot not in (0, 1):
+            raise ValueError(
+                "A jury vote must select finalist pair 0 or 1 to win."
+            )
+
+        state["jury_votes"][name] = ballot
+        state["waiting_for"] = None
+        state["turn_index"] += 1
+
+        if state["turn_index"] == len(state["eliminated"]):
+            move_to(state, "final_result")
+
+    elif phase == "final_result":
+        jury = state["eliminated"]
+        if not jury or len(jury) != len(set(jury)):
+            raise ValueError("The jury must contain unique eliminated contestants.")
+        if len(state["pairs"]) != 2:
+            raise ValueError("The final requires exactly two finalist pairs.")
+        if set(state["jury_votes"]) != set(jury):
+            raise ValueError("Every eliminated contestant must cast exactly one jury vote.")
+        if any(type(vote) is not int or vote not in (0, 1) for vote in state["jury_votes"].values()):
+            raise ValueError("Jury votes must select finalist pair 0 or 1 to win.")
+        totals = {
+            number: list(
+                state["jury_votes"].values()
+            ).count(number)
+            for number in (0, 1)
+        }
+
+        highest = max(totals.values())
+
+        tied = [
+            number
+            for number, count in totals.items()
+            if count == highest
+        ]
+
+        if len(tied) > 1:
+            winner = host_tie_break(
+                state,
+                services,
+                {"tied": tied},
+                "win",
+            )
+
+            if winner is None:
+                return state
+
+        else:
+            winner = tied[0]
+
+        state["winner"] = state["pairs"][winner]
+        pair = state["winner"]
+
+        state["events"].append(
+            "Jury totals:\n" + totals_text(totals, state["pairs"], names)
+        )
+
+        public_line(
+            state,
+            "Game",
+            (
+                f"WINNERS: "
+                f"{show(pair[0], names)} & {show(pair[1], names)}"
+            ),
+        )
+
+        state["jury_winner"] = tuple(state["winner"])
+        if features["detection"]:
+            move_to(state, "final_guesses")
+        else:
+            from round_flow import finish
+            finish(state)
+
     else:
-        show_feed()
-with side_column:
-    _, rules_spot = st.columns([3, 1])
-    if rules_spot.button("Rules", key="rules_game", width="stretch"):
-        open_rules()
-    if in_island_hour and not st.session_state.error and not state["blocked_reason"]:
-        show_island_side()
-    else:
-        show_turn()
-    st.write("")
-    show_caesar_notebook()
+        raise ValueError("Unknown game phase.")
 
-if producer:
-    st.write("")
-    show_producer_view()
+    return state
+
+
+def read_player_input(state, services):
+    kind = state["waiting_for"]
+
+    if kind == "name":
+        return services["human_pick_name"]()
+    if kind == "jury_watch":
+        return True
+    if kind == "notebook":
+        return None  # Optional notebook: the terminal skips; the web form collects it.
+    if kind in ("partner_line", "jury_line"):
+        return services["human_speak"]("Your line to your partner or fellow jurors: ")
+
+    if kind == "island_action":
+        callback = services.get("human_island_action")
+        if callback is None:
+            from island import MissingAgreement
+            raise MissingAgreement("Waiting for the team's Island Hour human-input adapter.")
+        from island import agent_view
+        return callback(agent_view(state, HUMAN_NAME))
+
+    if kind == "island_line":
+        return services["human_speak"]("Your line in this conversation: ")
+
+    if kind == "jury_vote":
+        print(
+            "Jury vote: choose the pair you want to WIN."
+        )
+
+        print(
+            format_pairs(
+                state["pairs"],
+                services["names"],
+            )
+        )
+
+        while True:
+            choice = services["human_speak"](
+                "Vote for the winning pair [1, 2]: "
+            ).strip()
+
+            if choice in ("1", "2"):
+                return int(choice) - 1
+
+            print("Please enter 1 or 2.")
+
+    if kind == "vote":
+        own_pair = find_my_pair(
+            HUMAN_NAME,
+            state["pairs"],
+        )
+
+        return services["human_vote"](
+            eligible_pairs(state, HUMAN_NAME),
+            own_pair,
+            pairs=state["pairs"][:],
+        )
+
+    prompts = {
+        "intro": "Your answer to Caesar: " if state.get("interview_questions") else "Introduce yourself: ",
+        "speak": "Your turn to talk: ",
+        "confess": "Your private confessional: ",
+        "pitch": "Make your finalist pair's pitch: ",
+    }
+
+    return services["human_speak"](
+        prompts[kind]
+    )
+
+
+def save_progress(state, services):
+    """Save each game in its own folder."""
+    callback = services.get("save_game")
+
+    if callback is None:
+        return
+
+    game_id = state.setdefault(
+        "game_id",
+        uuid.uuid4().hex,
+    )
+    folder = str(Path("games") / game_id)
+
+    try:
+        snapshot = deepcopy(state)
+        for convo in snapshot.get("convos", []):
+            convo.pop("_pending_lines", None)
+        state["save_path"] = callback(
+            snapshot,
+            folder=folder,
+        )
+
+    except Exception as error:
+        state["save_error"] = type(error).__name__
+
+        print(
+            f"WARNING: Game could not be saved "
+            f"({type(error).__name__})."
+        )
+
+
+def run_game(services=None, players=None, *, island_mode=None,
+             private_visibility=None, quota_policy=None, pick_name=False):
+    services = (
+        load_services()
+        if services is None
+        else services
+    )
+
+    state = new_game(players, island_mode=island_mode, private_visibility=private_visibility,
+                     quota_policy=quota_policy, pick_name=pick_name)
+    previous_phase = None
+    answer = NO_INPUT
+
+    try:
+        if island_mode is not None and (private_visibility is None or quota_policy is None):
+            from island import MissingAgreement
+            raise MissingAgreement("Agree private-room visibility and invitation quotas before enabling Island Hour.")
+        if island_mode is not None and services.get("team_private_visibility") is not None and private_visibility not in (None, services["team_private_visibility"]):
+            from island import MissingAgreement
+            raise MissingAgreement("Team dialogue prompts currently require participants-only privacy; align prompts before room-wide visibility.")
+        while state["phase"] != "finished":
+            if state["phase"] != previous_phase:
+                print(
+                    f"\nCurrent phase: {state['phase']} "
+                    f"(round {state['round']})"
+                )
+
+                previous_phase = state["phase"]
+
+            step(state, services, answer)
+            answer = NO_INPUT
+
+            for event in state["events"]:
+                print(event)
+
+            if state["blocked_reason"]:
+                state["stop_reason"] = "missing_team_interface"
+
+                print(
+                    "\nPAUSED:",
+                    state["blocked_reason"],
+                )
+                print(
+                    "The engine has not declared a winner."
+                )
+
+                return state
+
+            if state["waiting_for"]:
+                answer = read_player_input(
+                    state,
+                    services,
+                )
+
+        state["stop_reason"] = "finished"
+        return state
+
+    except KeyboardInterrupt:
+        state["stop_reason"] = "interrupted"
+        raise
+
+    except Exception as error:
+        from island import MissingAgreement
+        if isinstance(error, MissingAgreement):
+            state["stop_reason"] = "missing_team_interface"
+            state["blocked_reason"] = str(error)
+            print("\nPAUSED:", state["blocked_reason"])
+            return state
+        state["stop_reason"] = "error"
+        state["error_type"] = type(error).__name__
+        raise
+
+    finally:
+        save_progress(state, services)
+
+
+def startup_config(mode="quick", *, private_visibility=DEFAULT_PRIVATE_VISIBILITY,
+                   quota_policy=DEFAULT_QUOTA_POLICY):
+    """Shared terminal/Streamlit setup with the team's confirmed policy defaults.
+
+    Streamlit: options = startup_config(...); state = new_game(**options).
+    Terminal: run_game(**startup_config(...)). Both use load_services().
+    """
+    if mode not in ("quick", "standard", "classic"):
+        raise ValueError("Choose Quick, Standard, or Classic mode.")
+    players = {"quick": QUICK_PLAYERS, "standard": STANDARD_PLAYERS,
+               "classic": DEFAULT_PLAYERS}[mode][:]
+    options = {
+        "players": players, "island_mode": None if mode == "classic" else mode,
+        "private_visibility": private_visibility, "quota_policy": quota_policy,
+        "pick_name": True,
+    }
+    new_game(**options)  # Validate settings without importing any AI modules.
+    if mode != "classic":
+        from island import MissingAgreement
+        if private_visibility is None or quota_policy is None:
+            raise MissingAgreement(
+                "Island Hour requires visibility and quota settings. "
+                "Use startup_config() to load the confirmed participants/starter defaults."
+            )
+        if private_visibility == "room":
+            raise MissingAgreement(
+                "Team dialogue prompts currently specify participants-only privacy. "
+                "Align those prompts before enabling room-wide listening."
+            )
+    return options
+
+
+def main(argv=None):
+    """Official Island Hour launcher; Classic is an explicit fallback."""
+    import argparse
+    parser = argparse.ArgumentParser(description="Play Agent Island. Quick is the default mode.")
+    parser.add_argument("--mode", choices=("quick", "standard", "classic"), default="quick")
+    parser.add_argument("--private-visibility", choices=("participants", "room"),
+                        default=DEFAULT_PRIVATE_VISIBILITY)
+    parser.add_argument("--quota-policy", choices=("both", "starter"),
+                        default=DEFAULT_QUOTA_POLICY)
+    args = parser.parse_args(argv)
+    from island import MissingAgreement
+    try:
+        options = startup_config(args.mode, private_visibility=args.private_visibility,
+                                 quota_policy=args.quota_policy)
+    except (ValueError, MissingAgreement) as error:
+        print("SETUP REQUIRED:", error)
+        return 2
+    try:
+        state = run_game(**options)
+        return 0 if state["phase"] == "finished" else 2
+    except KeyboardInterrupt:
+        print("\nGame stopped by the player.")
+        return 130
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -103,7 +103,7 @@ TIPS = {
     "blend_in": "The contestants are reading how you talk. Blend in.",
     "notebook": "Only you see your notebook. It comes back at the end.",
     "caesar_notebook": "A peek at Caesar's notebook, since you're outnumbered. His notes, not yours.",
-    "caesar_notebook_used": "Caesar just drew on his notebook. The card he used is marked.",
+    "caesar_notebook_used": "Caesar just drew on his notebook. The card he used is marked Referenced.",
     "confessionals": "The contestants are confessing to the camera. Only the audience hears them.",
     "immunity": "An immune pair can't be voted out this round.",
     "vote": "Vote out the pair that's most dangerous to you. You can't vote for your own pair or an immune one.",

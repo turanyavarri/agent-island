@@ -109,15 +109,14 @@ def load_services(hooks=None, *, connect_team=True):
     if connect_team:
         from adapters import island_hooks
         services.update(island_hooks())
-        from agents import interview_bio, agent_interview_answer
-        from host import (host_interview_questions, host_interview_followup,
-                          host_interview_close, interview_length)
+        from agents import interview_bio, agent_interview_answer, agent_self_intro
+        from host import host_interview_questions, host_interview_question, host_interview_close
         services.update(interview_bio=interview_bio,
-                        interview_questions=host_interview_questions,
+                        interview_questions=host_interview_questions,  # the old 2-line batch
+                        interview_self_intro=agent_self_intro,
+                        interview_question=host_interview_question,
                         interview_answer=agent_interview_answer,
-                        interview_followup=host_interview_followup,
-                        interview_close=host_interview_close,
-                        interview_length=interview_length)
+                        interview_close=host_interview_close)
         services["team_private_visibility"] = DEFAULT_PRIVATE_VISIBILITY
 
     import llm
@@ -687,16 +686,25 @@ def announce_immunity(state, names, pair_number, announcement=None):
 
 
 def advance_interview(state, services, player_input):
-    """Published interview API: public bios -> one question batch -> Q/A turns.
+    """Published interview API. One public line per step, so the screen can pace them.
 
-    The host callback gets only role keys and public bios, never the game state.
-    Each question is published once in its own step before requesting an answer.
-    Questions and answers remain in the saved state and public transcript.
+    With Julia's interview services (the real game), every interview is 4 lines:
+      1. the contestant's self-intro (services["interview_self_intro"]; the human's is built
+         from their casting answers, so they don't type anything here)
+      2. Caesar's question, built on that intro (services["interview_question"])
+      3. their answer (the human types this one)
+      4. Caesar's reaction plus his notebook card (services["interview_close"])
+    Without them, it's the old 2-line interview from one up-front batch of questions.
+    Host callbacks get only role keys and public lines, never the game state.
     """
     required = ("interview_bio", "interview_questions", "interview_answer")
     if any(not callable(services.get(key)) for key in required):
         return block(state, "Waiting for the complete published interview interface.")
-    if not state.get("interview_questions"):
+    self_intro = services.get("interview_self_intro")
+    ask_one = services.get("interview_question")
+    close = services.get("interview_close")
+    four_lines = callable(self_intro) and callable(ask_one)
+    if not state.get("interview_order"):
         picks = state.get("player_picks", [])
         if (not isinstance(picks, list) or len(picks) > 3 or
                 any(not isinstance(pick, str) or not pick.strip() or len(pick) > 100 for pick in picks)):
@@ -704,74 +712,83 @@ def advance_interview(state, services, player_input):
         roster = state["players"][:]
         with redirect_stdout(io.StringIO()):
             bios = {name: checked_text(services["interview_bio"](name, picks[:])) for name in roster}
-            questions = services["interview_questions"](roster[:], dict(bios))
-        if not isinstance(questions, dict) or set(questions) != set(roster):
-            raise ValueError("Interview questions must map every active role key to one question.")
-        questions = {name: checked_text(questions[name]) for name in roster}
+            questions = {} if four_lines else services["interview_questions"](roster[:], dict(bios))
+        if not four_lines:
+            if not isinstance(questions, dict) or set(questions) != set(roster):
+                raise ValueError("Interview questions must map every active role key to one question.")
+            questions = {name: checked_text(questions[name]) for name in roster}
         state["interview_bios"] = bios
         state["player_bio"] = bios[HUMAN_NAME]
-        state["interview_questions"] = questions
+        state["interview_questions"] = questions  # four-line interviews fill this one at a time
         # Interview in a random order: state["players"] starts with the human, so
         # going in that order meant the human always answered first (a giveaway)
         state["interview_order"] = random.sample(roster, len(roster))
-    order = state.get("interview_order") or state["players"]
+    order = state["interview_order"]
     name = order[state["turn_index"]]
-    question = state["interview_questions"][name]
+    speaker = show(name, services["names"])
     asked = state.setdefault("interview_asked", [])
     log = state.setdefault("interview_log", {}).setdefault(name, [])  # this interview, line by line
+    intros = state.setdefault("interview_self_intros", {})
+
+    # Line 1: the self-intro
+    if four_lines and name not in intros:
+        with redirect_stdout(io.StringIO()):
+            if name == HUMAN_NAME:
+                line = self_intro(name, state["interview_bios"][name],
+                                  state.get("player_fun_fact"), state.get("player_picks", [])[:])
+            else:
+                line = self_intro(name, state["interview_bios"][name])
+        line = checked_text(line)
+        public_line(state, speaker, line)
+        log.append(f"{speaker}: {line}")
+        intros[name] = line
+        return state
+
+    # Line 2: Caesar's question
     if name not in asked:
+        if four_lines:
+            with redirect_stdout(io.StringIO()):
+                state["interview_questions"][name] = checked_text(ask_one(name, intros[name]))
+        question = state["interview_questions"][name]
         public_line(state, "Caesar", question)
         log.append(f"Caesar: {question}")
         state["interview_current_question"] = question
         asked.append(name)
         return state
 
-    # Caesar's follow-up and reaction (Julia's host.py). Without them, it's the old 2-line interview.
-    close = services.get("interview_close")
-    followup = services.get("interview_followup")
-    long_form = (followup is not None and close is not None
-                 and services.get("interview_length", lambda mode: 3)(state.get("island_mode")) >= 5)
+    # Line 3: the answer
     answers = state.setdefault("interview_answers", {}).setdefault(name, [])
-    stage = len(answers)  # 0 = first answer due; 1 = follow-up or reaction next; 2 = reaction next
-
-    def get_answer(asked_now, earlier):
+    if not answers:
         if name == HUMAN_NAME:
             if need_input(state, "intro", player_input):
-                return None
-            return checked_text(player_input)
-        with redirect_stdout(io.StringIO()):
-            if earlier:
-                return checked_text(services["interview_answer"](name, asked_now, earlier))
-            return checked_text(services["interview_answer"](name, asked_now))
-
-    if stage == 0 or (stage == 1 and long_form and len(log) == 3):
-        earlier = log[:] if stage == 1 else None
-        answer = get_answer(state["interview_current_question"], earlier)
-        if answer is None:
-            return state
-        public_line(state, show(name, services["names"]), answer)
-        log.append(f"{show(name, services['names'])}: {answer}")
+                return state
+            answer = checked_text(player_input)
+        else:
+            earlier = log[:-1] if four_lines else None  # their own intro, so the answer stays consistent
+            with redirect_stdout(io.StringIO()):
+                if earlier:
+                    answer = checked_text(services["interview_answer"](name, state["interview_current_question"], earlier))
+                else:
+                    answer = checked_text(services["interview_answer"](name, state["interview_current_question"]))
+        public_line(state, speaker, answer)
+        log.append(f"{speaker}: {answer}")
         answers.append(answer)
-        state.setdefault("intro_answers", {})[name] = " ".join(answers)
+        state.setdefault("intro_answers", {})[name] = answer
         state["waiting_for"] = None
-        if close is not None:
+        if callable(close):
             return state  # Caesar speaks next
-    elif stage == 1 and long_form and len(log) == 2:
+
+    # Line 4: Caesar's reaction and his notebook card
+    elif callable(close):
+        own_lines = ([intros[name]] if name in intros else []) + answers
         with redirect_stdout(io.StringIO()):
-            ask = checked_text(followup(name, log[:]))
-        public_line(state, "Caesar", ask)
-        log.append(f"Caesar: {ask}")
-        state["interview_current_question"] = ask
-        return state
-    elif close is not None:
-        with redirect_stdout(io.StringIO()):
-            result = close(name, log[:], answers[:])
+            result = close(name, log[:], own_lines)
         reaction = checked_text(result.get("reaction") or "Thank you, darling.")
         public_line(state, "Caesar", reaction)
         log.append(f"Caesar: {reaction}")
         entry = result.get("entry")
         notebook = state.setdefault("caesar_notebook", {})  # shown to the human, never to contestants
-        notebook[name] = ({"id": f"interview_{name}", "contestant": name, "name": show(name, services["names"]),
+        notebook[name] = ({"id": f"interview_{name}", "contestant": name, "name": speaker,
                            "phase": "interview", "source_lines": log[:], **entry} if entry else None)
 
     state["interview_current_question"] = None
@@ -811,6 +828,9 @@ def collect_caesar_traces(state):
         state["notebook_used"] = used  # only his LATEST public decision's cards; [] clears the marks
         if used:
             state.setdefault("notebook_citations", {})[trace["line"]] = used
+        heard = [i for i in trace["cited"] if str(i).startswith("line_")]  # something said on the island
+        if heard and not trace.get("fallback"):
+            state.setdefault("island_citations", {})[trace["line"]] = heard
 
 
 def step(state, services, player_input=NO_INPUT):

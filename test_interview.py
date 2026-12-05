@@ -124,27 +124,29 @@ class InterviewTests(unittest.TestCase):
         state = game.new_game()
         state["phase"] = "intro"
         services = game.load_services()
-        assert services["interview_questions"] is host.host_interview_questions
+        assert services["interview_question"] is host.host_interview_question
+        assert services["interview_self_intro"] is agents.agent_self_intro
         assert services["interview_answer"] is agents.agent_interview_answer
         assert services["interview_bio"] is agents.interview_bio
-        calls = []
-        def host_json(instructions, prompt, **kwargs):
-            calls.append(prompt)
-            assert "PRIVATE-SECRET" not in prompt
-            assert "A mystery" in prompt
-            assert agents.CASTING_BIOS["Villain"] in prompt
-            return {"questions": {"Abel": "Abel, what makes you a good teammate?"}}
+        prompts = []
+        def host_text(instructions, prompt, **kwargs):
+            prompts.append(prompt)
+            name = prompt.split("Ask ")[1].split(" ONE")[0] if "Ask " in prompt else "Darling"
+            return name + ", what makes you a good teammate?"
         state["notes"] = {"Villain": ["PRIVATE-SECRET"]}
-        with patch.object(host, "ask_ai_json", host_json):
-            for _ in range(40):
+        with patch.object(host, "ask_ai", host_text):
+            for _ in range(80):
                 if state["phase"] == "pairing":
                     break
                 game.step(state, services, "I am Bella." if state["waiting_for"] else game.NO_INPUT)
         assert state["phase"] == "pairing"
-        assert len(calls) == 1
+        assert "A mystery" in state["interview_bios"]["You"]
+        assert len(prompts) == len(state["players"])  # one question each, built on the intro
+        assert not any("PRIVATE-SECRET" in p for p in prompts)
         assert set(state["interview_questions"]) == set(state["players"])
         assert state["interview_questions"]["Charmer"] == "Abel, what makes you a good teammate?"
         assert len(state["intro_answers"]) == len(state["players"])
+        assert all(len(lines) == 4 for lines in state["interview_log"].values())
         ''')
 
     def test_published_ai_answer_falls_back_to_intro_only_when_needed(self):
@@ -161,10 +163,10 @@ class InterviewTests(unittest.TestCase):
         from streamlit.testing.v1 import AppTest
         from pathlib import Path
         calls = []
-        def questions(players, bios):
-            calls.append(dict(bios))
-            return {person: f"{agents.SHOW_NAMES.get(person, person)}, what matters to you?" for person in players}
-        with patch.object(host, "host_interview_questions", questions):
+        def question(name, intro, rng=None):
+            calls.append((name, intro))
+            return f"{agents.SHOW_NAMES.get(name, name)}, what matters to you?"
+        with patch.object(host, "host_interview_question", question):
             at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
             next(b for b in at.button if b.label == "New game").click().run()
             at.text_input[0].set_value("Bella")
@@ -175,7 +177,8 @@ class InterviewTests(unittest.TestCase):
             state = at.session_state["state"]
             assert state["waiting_for"] == "intro"
             assert state["player_picks"] == ["funny", "a planner", "trusting"]
-            assert len(calls) == 1 and "funny, a planner and trusting" in calls[0]["You"]
+            human_intro = dict(calls)["You"]
+            assert human_intro.startswith("Hi, I'm Bella, and") and "funny, a planner and trusting" in human_intro
             assert any(state["interview_questions"]["You"] in item.value for item in at.markdown)
             assert at.text_area[0].label == "Your answer"
             at.text_area[0].set_value("Trust matters to me.")
@@ -183,5 +186,4 @@ class InterviewTests(unittest.TestCase):
             assert not at.exception, str(at.exception)
             state = at.session_state["state"]
             assert state["intro_answers"]["You"] == "Trust matters to me."
-            assert len(calls) == 1
         ''')

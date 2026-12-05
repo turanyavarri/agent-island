@@ -15,7 +15,8 @@ Functions other files use:
 
   Opening night:
     interview_bio(name, player_picks)                          -> the casting bio Caesar reads (str)
-    agent_interview_answer(name, question)                     -> a contestant's interview answer (str)
+    agent_self_intro(name, bio, fun_fact, player_picks)        -> "Hi, I'm Selena, and ..." (str)
+    agent_interview_answer(name, question, earlier)            -> a contestant's interview answer (str)
 
   Island Time (players see "Island Time"; the code still calls it island hour):
     agent_partner_line(agent, convo, game)                     -> one line in the partner strategy chat (str)
@@ -587,12 +588,65 @@ def interview_bio(name, player_picks=None):
     return CASTING_BIOS.get(name, "A mystery. Didn't say much on their casting tape.")
 
 
-# Interview: the contestant answers Caesar's question. This answer IS their intro.
+# Interview, line 1: the contestant introduces themselves before Caesar asks anything.
+# Everyone's line has the SAME shape, "Hi, I'm <name>, and <a fun fact>.", so the human's
+# (built from the fun fact they typed at casting, no AI call) can't stand out by its style.
+# The fact hints at a personality without explaining it. Returns one sentence.
+SELF_INTRO_START = "Hi, I'm "
+
+
+def _intro_sentence(name, fact):
+    fact = " ".join(str(fact or "").split()).strip().strip('"').rstrip(".!")
+    if not fact:
+        return f"{SELF_INTRO_START}{name}."
+    if not re.match(r"I\b|I'", fact):
+        fact = fact[0].lower() + fact[1:]
+    return f"{SELF_INTRO_START}{name}, and {fact}."
+
+
+def player_self_intro(fun_fact=None, player_picks=None):
+    """The human's line 1, from their casting answers: their fun fact if they gave one,
+    otherwise their this-or-that picks. No extra typing."""
+    name = SHOW_NAMES.get("You", "You")  # set_player_name() fills this in the real game
+    if fun_fact and str(fun_fact).strip():
+        return _intro_sentence(name, fun_fact)
+    picks = [str(p).strip() for p in (player_picks or []) if str(p).strip()]
+    if picks:
+        described = picks[0] if len(picks) == 1 else ", ".join(picks[:-1]) + " and " + picks[-1]
+        return _intro_sentence(name, f"people say I'm {described}")
+    return _intro_sentence(name, "")
+
+
+def agent_self_intro(name, bio="", fun_fact=None, player_picks=None):
+    """Line 1 of an interview. The human's comes from their casting answers; a contestant's
+    comes from the AI, in the same "Hi, I'm <name>, and ..." shape."""
+    if name == "You":
+        return player_self_intro(fun_fact, player_picks)
+    shown = SHOW_NAMES.get(name, name)
+    instructions = f"Your name on the show is {shown}. " + GAME_RULES + " " + PERSONALITIES[name]
+    prompt = (
+        "It's opening night. Pairs have not been formed yet. Before Caesar, the host, asks you "
+        "anything, you introduce yourself to the whole island in ONE sentence, in exactly this shape:\n"
+        f"\"Hi, I'm {shown}, and <one fun fact about you>.\"\n\n"
+        "The fun fact is something real-sounding from your life (a habit, a job, a story, a hobby). "
+        "It should quietly hint at what you're like without explaining it. Under 22 words. "
+        "Never mention your strategy, your secret, or a personality type. "
+        "Reply with only the sentence."
+    )
+    reply = clean_line(name, ask_ai(instructions, prompt, max_tokens=LINE_TOKENS) or "")
+    if not reply or reply == "...":
+        return _intro_sentence(shown, "")
+    if not reply.lower().startswith(SELF_INTRO_START.lower()):
+        reply = f"{SELF_INTRO_START}{shown}. {reply}"
+    return reply
+
+
+# Interview, line 3: the contestant answers Caesar's question.
 # Returns 1-2 sentences. Falls back to a normal intro if the AI gives nothing usable.
-# earlier: the interview so far (Standard's follow-up), like ["Caesar: ...", "Selena: ..."]
+# earlier: the interview so far (your self-intro), like ["Caesar: ...", "Selena: ..."]
 def agent_interview_answer(name, question, earlier=None):
     instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
-    so_far = ("Your interview so far:\n" + "\n".join(earlier) + "\n\nNow he follows up:\n") if earlier else "He asks you:\n"
+    so_far = ("Your interview so far:\n" + "\n".join(earlier) + "\n\nNow he asks you:\n") if earlier else "He asks you:\n"
     prompt = (
         "It's opening night. Pairs have not been formed yet, and you're meeting everyone for the first time. "
         "Caesar, the host, is interviewing each contestant in front of the whole island. " + so_far +
