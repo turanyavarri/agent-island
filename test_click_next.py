@@ -73,6 +73,46 @@ class ClickNextTests(unittest.TestCase):
         assert any(b.label == "Answer Caesar" for b in at.button)
         ''')
 
+    def test_interview_and_pair_screens(self):
+        contract_tests.TeamAdapterTests.run_contract(self, '''
+        from pathlib import Path
+        from streamlit.testing.v1 import AppTest
+        at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
+        next(b for b in at.button if b.label == "New game").click().run()
+        at.text_input[0].set_value("Bella")
+        next(b for b in at.button if b.label == "Join the island").click().run()
+        html = lambda: " ".join(m.value for m in at.markdown)
+        saw_interview = saw_saved = False
+        for _ in range(150):
+            assert not at.exception, str(at.exception)
+            state = at.session_state["state"]
+            buttons = {b.key: b for b in at.button}
+            if "Interview 1 of" in html():
+                saw_interview = True
+                assert "ai-iv-door" in html()
+            if "Saved to Caesar's notebook" in html():
+                saw_saved = True
+            if "Here are your pairs" in html():
+                break
+            if "phase_card_continue" in buttons:
+                buttons["phase_card_continue"].click().run()
+            elif "feed_next" in buttons:
+                buttons["feed_next"].click().run()
+            elif state["waiting_for"] == "intro":
+                at.text_area[0].set_value("Trust matters to me.")
+                next(b for b in at.button if b.label == "Answer Caesar").click().run()
+            else:
+                raise AssertionError(state["waiting_for"])
+        assert saw_interview and saw_saved
+        assert "Pair 1" in html() and "YOUR PAIR" in html()
+        # Caesar's line for each pair goes on its card (fake mode pairs at random, so add some)
+        state = at.session_state["state"]
+        state["pairing_lines"] = [f"Line for pair {i + 1}." for i in range(len(state["pairs"]))]
+        state["pairing_send_off"] = "Off you go, darlings."
+        at.run()
+        assert "Line for pair 1." in html() and "Off you go, darlings." in html()
+        ''')
+
 
 if __name__ == "__main__":
     unittest.main()
