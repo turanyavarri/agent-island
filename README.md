@@ -182,6 +182,17 @@ Lexical disclosure checks are treated as indicators for manual review rather tha
 
 Character distinguishability, gameplay behavior, and system correctness are evaluated separately.
 
+### AI-judge checks and Caesar's memory
+
+These use real AI calls, so run them on your own machine with your `.env` (never with `FAKE_AI=1`).
+
+```bash
+python judge_check.py games --output logs/judge_report.json   # in-character score and invented events
+python compare_memory.py --games 2                             # Caesar's callbacks with memory on vs off
+```
+
+`judge_check.py` samples lines each AI contestant really said and asks a judge AI how well each fits the personality (1 to 5) and whether it claims a game event that never happened, using only what that contestant had heard. `compare_memory.py` plays Quick games with Caesar's retrieval on and off, then compares his pairing, elimination and tie-break lines: how often he calls back to something a contestant really said, whether he names the right person, his checked citations, and a judge's grounded vs invented verdict. Unusable judge replies are counted separately, never guessed.
+
 
 ## Friday Engine Integration
 
