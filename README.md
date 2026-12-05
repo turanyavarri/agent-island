@@ -267,3 +267,15 @@ function also rejects unresolved ties rather than choosing randomly.
 Terminal single and ranked ballots display one-based pair numbers and translate
 them back to the existing internal indices. Own and immune pairs remain excluded.
 Public totals use names, for example `Pair 1 (Abel & Dylan): 2 votes`.
+
+### Private partner wishes
+
+I connected the human partner-wish choice after the interviews and before Caesar pairs
+the contestants. The terminal accepts a numbered contestant or `skip`; the web form
+offers named contestants and No preference. The choice is optional and saved in
+`player_partner_wish`. Existing saved choices are reused. Julia's published AI wish
+function collects the other choices, and Caesar can consider all of them without being
+required to grant them. Wishes and reasons stay out of contestant views and the public
+transcript. The final reveal has a Partner wishes tab showing each wish and whether it
+was granted. This uses the documented end-of-game reveal; it adds no mid-game reveal
+twist, re-pairing rule or extra announcement model call.

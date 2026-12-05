@@ -130,7 +130,7 @@ class FinalAuditTests(unittest.TestCase):
         human.set_player_name("Bella")
         for mode in ("quick", "standard"):
             state = game.new_game(**game.startup_config(mode))
-            state.update(phase="pairing", player_picks=["funny", "a planner", "trusting"],
+            state.update(phase="pairing", player_partner_wish=None, player_picks=["funny", "a planner", "trusting"],
                          transcript=["Bella: I value teamwork."], notes={"Villain": ["SECRET-NOTE"]},
                          confessionals={"Villain": "SECRET-CONFESSION"})
             chosen = list(zip(state["players"][::2], state["players"][1::2]))
@@ -157,6 +157,7 @@ class FinalAuditTests(unittest.TestCase):
         for raw in (None, {}, {"pairs": [["Abel", "Abel"]], "announcement": "Bad pairs."}):
             state = game.new_game()
             state["phase"] = "pairing"
+            state["player_partner_wish"] = None
             services = game.load_services()
             announced = []
             services["host_pairs"] = lambda pairs: announced.append(pairs) or "Fallback pairs ready."

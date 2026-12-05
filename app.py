@@ -1038,6 +1038,21 @@ def show_whispers(my_convo):
 
 # ---------- every other turn: one card on the right ----------
 
+def partner_wish_turn():
+    state = st.session_state.state
+    candidates = [p for p in state["players"] if p != HUMAN_NAME]
+    names = dict(st.session_state.services["names"])
+    with st.container(key="panel_partner_wish"):
+        card_heading("Before the pairing", "Who would you like as your partner?")
+        st.caption("Only Caesar sees your wish until the final reveal. He considers it, but decides the pairs himself.")
+        with st.form("partner_wish", border=False):
+            choice = st.radio("Your private partner wish", [None] + candidates,
+                              format_func=lambda p: "No preference" if p is None else names.get(p, p),
+                              key="partner_wish_choice")
+            if st.form_submit_button("Send wish to Caesar", type="primary", width="stretch"):
+                submit(choice)
+
+
 def text_turn(kind, kicker, title, button, dark=False):
     tip = show_words.INPUT_TIPS[kind]
     state = st.session_state.state
@@ -1162,6 +1177,8 @@ def show_turn():
         waiting_card()
     elif kind == "name":
         name_turn()
+    elif kind == "partner_wish":
+        partner_wish_turn()
     elif kind == "notebook":
         notebook_turn()
     elif kind in ("partner_line", "jury_line"):
@@ -1275,7 +1292,7 @@ def render_reveal():
     st.write("")
     reveal = state.get("reveal_data") or {}
     tabs = [words["fooled"], words["roles"], words["relationships"], words["missed_chats"],
-            words["popularity"], "Your reads vs reality", words["vs_caesar"]]
+            words["popularity"], "Your reads vs reality", words["vs_caesar"], words["wishes"]]
     panes = dict(zip(tabs, st.tabs(tabs)))
 
     def on_panel(tab, key):  # cream panel under a tab, so text isn't on the teal
@@ -1296,6 +1313,18 @@ def render_reveal():
         reveal_reads(reveal.get("reads_vs_reality", []))
     with on_panel(words["vs_caesar"], "caesar"):
         reveal_predictions(state, reveal)
+    with on_panel(words["wishes"], "wishes"):
+        st.write("Before the pairing, everyone could privately tell Caesar who they wanted. Here is what happened.")
+        rows = reveal.get("partner_wishes") or []
+        if not rows:
+            st.info(words["wishes_none"])
+        else:
+            st.dataframe(pd.DataFrame([{
+                "Contestant": name_of(row["wisher"]),
+                "Wanted": name_of(row["wish"]) if row.get("wish") else "No preference / no valid answer",
+                "Outcome": ("Granted" if row.get("granted") else "Not granted") if row.get("wish") else "No wish",
+                "Reason": row.get("why") or "—",
+            } for row in rows]), hide_index=True, width="stretch")
 
 
 def reveal_roles(state, winner, out_round, partner):

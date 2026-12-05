@@ -101,6 +101,8 @@ class ClickNextTests(unittest.TestCase):
             elif state["waiting_for"] == "intro":
                 at.text_area[0].set_value("Trust matters to me.")
                 next(b for b in at.button if b.label == "Answer Caesar").click().run()
+            elif state["waiting_for"] == "partner_wish":
+                next(b for b in at.button if b.label == "Send wish to Caesar").click().run()
             else:
                 raise AssertionError(state["waiting_for"])
         assert saw_interview and saw_saved

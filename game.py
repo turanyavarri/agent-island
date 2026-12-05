@@ -1083,6 +1083,16 @@ def _step(state, services, player_input=NO_INPUT):
                 )
 
     elif phase == "pairing":
+        if (callable(services.get("partner_wish")) and HUMAN_NAME in state["players"]
+                and not state.get("partner_wishes") and "player_partner_wish" not in state):
+            if need_input(state, "partner_wish", player_input):
+                return state
+            if player_input is not None and (
+                    not isinstance(player_input, str) or player_input == HUMAN_NAME
+                    or player_input not in state["players"]):
+                raise ValueError("Choose another active contestant or skip your partner wish.")
+            state["player_partner_wish"] = player_input
+            state["waiting_for"] = None
         prepare_pairing(state, services)
 
         public_line(
@@ -1504,6 +1514,17 @@ def read_player_input(state, services):
 
     if kind == "name":
         return services["human_pick_name"]()
+    if kind == "partner_wish":
+        candidates = [p for p in state["players"] if p != HUMAN_NAME]
+        for number, person in enumerate(candidates, 1):
+            print(f"{number}: {services['names'].get(person, person)}")
+        while True:
+            answer = services["human_speak"]("Your private partner wish (number, or skip): ").strip()
+            if answer.lower() == "skip":
+                return None
+            if answer.isdigit() and 1 <= int(answer) <= len(candidates):
+                return candidates[int(answer) - 1]
+            print("Choose a listed number, or type skip.")
     if kind == "jury_watch":
         return True
     if kind == "notebook":

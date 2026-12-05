@@ -49,6 +49,10 @@ class WebIntegrationTests(unittest.TestCase):
                     at.text_area[0].set_value("I will support my partner and remember our promises.")
                     label = {"intro": "Answer Caesar", "speak": "Say it", "confess": "Save confession",
                              "pitch": "Make my pitch", "island_line": "Send"}[kind]
+                elif kind == "partner_wish":
+                    candidates = [p for p in state["players"] if p != "You"]
+                    at.radio(key="partner_wish_choice").set_value(candidates[0])
+                    label = "Send wish to Caesar"
                 elif kind == "island_action":
                     # buttons live in the room cards: "Walk here" (key walk_<room>), "Talk to X", stay/leave
                     buttons = list(at.button)
@@ -77,7 +81,10 @@ class WebIntegrationTests(unittest.TestCase):
                 card.click().run()
             next(b for b in at.button if b.label == "Open the reveal").click().run()
             assert not at.exception, str(at.exception)
-            assert len(at.tabs) == 7
+            assert len(at.tabs) == 8
+            assert any(tab.label == "Who wanted whom" for tab in at.tabs)
+            wish = next(row for row in state["reveal_data"]["partner_wishes"] if row["wisher"] == "You")
+            assert wish["wish"] == state["player_partner_wish"]
         records = [json.loads(p.read_text(encoding="utf-8")) for p in Path("games").glob("*/*.json")]
         assert len(records) == 2 and all(row["status"] == "finished" for row in records)
         ''')

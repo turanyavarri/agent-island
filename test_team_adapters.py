@@ -46,6 +46,8 @@ class TeamAdapterTests(unittest.TestCase):
             random.seed(9)
             services = game.load_services()
             def answer(prompt):
+                if "private partner wish" in prompt:
+                    return "skip"
                 if "winning pair" in prompt:
                     return "1"
                 if "Rank the pairs" in prompt:
@@ -80,6 +82,8 @@ class TeamAdapterTests(unittest.TestCase):
                 if "Vote for a pair" in prompt or "Rank the pairs" in prompt:
                     allowed = game.eligible_pairs(state, "You")
                     return ",".join(str(p + 1) for p in allowed) if ranked else str(allowed[0] + 1)
+                if "private partner wish" in prompt:
+                    return "skip"
                 if "winning pair" in prompt:
                     return "1"
                 return "I will support my partner."
