@@ -293,7 +293,7 @@ REVEAL_HEADINGS = {
     "popularity": "Popularity, round by round",
     "vs_caesar": "You vs Caesar",
     "wishes": "Who wanted whom",
-    "wishes_intro": "Before the pairing, everyone privately told Caesar who they wanted as a partner. Here's whose wish he granted.",
+    "wishes_intro": "Before the pairing, each contestant privately told Caesar who they wanted as a partner. Here's whose wish he granted.",
     "wishes_none": "No partner wishes were recorded in this game.",
     "caesar_ranking": "Caesar thought {safe} were in the most danger, saved them, and bet on {bet} going home instead.",
 }
@@ -638,4 +638,30 @@ LOADING = {
     "island_time": ("Contestants are taking their turns", "Never a dull moment on this island."),
     "vote": ("Collecting votes", "The suspense is simply unbearable!"),
     "final": ("The jury is getting ready", "Almost time to crown someone, darlings."),
+    "wishes": ("The contestants are telling Caesar who they want", "Everyone has a wish, darling. Not everyone gets one."),
+    "immunity": ("Caesar is deciding who's safe", "Somebody's about to breathe a little easier."),
+    "partner_chat": ("Partners are comparing notes", "A little privacy before the madness."),
+    "confessionals": ("The contestants are confessing to the camera", "Oh, the things people say when they think no one's listening."),
+    "elimination": ("Caesar is counting the votes", "Don't look at me like that. I don't make the rules. Well, I do."),
+    "pitches": ("The finalists are making their case", "One last chance to dazzle, darlings."),
+    "deliberation": ("The jury is talking it over", "Juries are like soufflés. Never rush them."),
+    "final_guesses": ("Everyone is making a final guess about the human", "Who's been hiding in plain sight?"),
+    "reveal": ("Opening the vault", "All the secrets, darling. Every last one."),
 }
+
+# Engine phase -> the LOADING entry to show while that phase is working.
+LOADING_FOR_PHASE = {
+    "name": "joining", "opening": "joining", "intro": "interview", "pairing": "pairing",
+    "round_twist": "immunity", "prediction": "immunity", "partner_chat": "partner_chat",
+    "island_hour": "island_time", "talk": "island_time", "notebook": "notebook",
+    "confessionals": "confessionals", "vote": "vote", "elimination": "elimination",
+    "round_end": "elimination", "final_pitches": "pitches", "jury_deliberation": "deliberation",
+    "jury_vote": "final", "final_guesses": "final_guesses", "final_result": "reveal", "finished": "reveal",
+}
+
+
+def loading_for(phase):
+    """What to show while the game works on this engine phase: (what's happening, Caesar's quip).
+    Turanya: use this instead of "The island is talking...". The pairing step also collects the
+    partner wishes first, so it starts with LOADING["wishes"] when that's the slow part."""
+    return LOADING[LOADING_FOR_PHASE.get(phase, "island_time")]

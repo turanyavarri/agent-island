@@ -300,5 +300,14 @@ class PartnerWishTests(unittest.TestCase):
             self.assertIsNone(agents.agent_partner_wish("Villain", [], self.PLAYERS)["wish"])
 
 
+class LoadingWordsTests(unittest.TestCase):
+    def test_every_engine_phase_has_a_waiting_line(self):
+        import show_words
+        for phase in show_words.PHASE_WORDS_KEY:
+            status, quip = show_words.loading_for(phase)
+            self.assertTrue(status and quip, phase)
+        self.assertNotIn("island is talking", repr(show_words.LOADING).lower())
+
+
 if __name__ == "__main__":
     unittest.main()
