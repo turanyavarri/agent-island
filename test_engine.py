@@ -8,7 +8,7 @@ import unittest
 
 import game
 import island
-import test_memory_save as offline  # Supplies a fake llm, never a real model.
+import test_memory_save as offline  # Scoped fake model calls; never a live client.
 
 
 NAMES = {"Charmer": "Abel", "Villain": "Selena", "Loyalist": "Dylan",
@@ -17,7 +17,7 @@ NAMES = {"Charmer": "Abel", "Villain": "Selena", "Loyalist": "Dylan",
 
 
 def services():
-    result = game.load_services(connect_team=False)
+    result = offline.offline_services(game.load_services(connect_team=False))
     result["names"] = dict(NAMES)
     result["active_roles"] = set(NAMES)
     result["human_pick_name"] = lambda: "Bella"

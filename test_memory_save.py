@@ -10,10 +10,10 @@ import random
 import re
 import sys
 import tempfile
-import types
+from functools import wraps
+from unittest.mock import patch
 import unittest
 
-fake_llm = types.ModuleType("llm")
 
 
 def ask_ai(instructions, question, max_tokens=1000):
@@ -33,14 +33,37 @@ def parse_vote(text, options):
     return vote if vote in options else None
 
 
-fake_llm.ask_ai = ask_ai
-fake_llm.parse_vote = parse_vote
-def ask_ai_json(*args, **kwargs):
+def ask_ai_json(instructions, question, **kwargs):
+    eliminated = re.search(r"The eliminated pair is ([^\n]+)\.\n", question)
+    if eliminated:
+        return {"announcement": "The votes are in. Goodbye, " + eliminated.group(1) + ".", "used": []}
     raise AssertionError("Configure a JSON response explicitly for this offline test.")
 
 
-fake_llm.ask_ai_json = ask_ai_json
-sys.modules["llm"] = fake_llm
+@contextlib.contextmanager
+def offline_model_calls():
+    """Patch imported call sites temporarily, regardless of test import order."""
+    import agents
+    import host
+    import llm
+    with contextlib.ExitStack() as stack:
+        for module in (agents, host, llm):
+            for name, replacement in (("ask_ai", ask_ai), ("ask_ai_json", ask_ai_json)):
+                if hasattr(module, name):
+                    stack.enter_context(patch.object(module, name, replacement))
+        yield
+
+
+def offline_services(services):
+    """Keep each callback offline without changing other tests' module state."""
+    def wrap(callback):
+        @wraps(callback)
+        def call(*args, **kwargs):
+            with offline_model_calls():
+                return callback(*args, **kwargs)
+        return call
+    return {key: wrap(value) if callable(value) else value
+            for key, value in services.items()}
 
 import game
 import agents
@@ -49,6 +72,7 @@ import human
 
 class IntegrationTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(offline_model_calls())
         self.folder = tempfile.TemporaryDirectory()
         self.original_cwd = os.getcwd()
         os.chdir(self.folder.name)
@@ -169,6 +193,30 @@ class IntegrationTests(unittest.TestCase):
 
     def test_plain_import_does_not_load_groq(self):
         self.assertNotIn("groq", sys.modules)
+
+
+class OfflineIsolationTests(unittest.TestCase):
+    def test_scoped_fakes_restore_imported_modules(self):
+        import host
+        import llm
+        modules = (agents, host, llm)
+        originals = [(module.ask_ai, module.ask_ai_json) for module in modules]
+        with offline_model_calls():
+            self.assertTrue(all(module.ask_ai is ask_ai for module in modules))
+        self.assertEqual(originals, [(module.ask_ai, module.ask_ai_json) for module in modules])
+        self.assertIs(sys.modules["llm"], llm)
+
+    def test_callbacks_never_reach_the_live_client(self):
+        import host
+        import llm
+        original = host.ask_ai
+        with patch.object(llm, "_call", side_effect=AssertionError("Live client forbidden.")):
+            callbacks = offline_services(game.load_services(connect_team=False))
+            self.assertEqual(callbacks["host_open"](["You", "Charmer"]), "Public test dialogue.")
+            line = callbacks["host_elimination"](("Charmer", "Villain"), [])
+            self.assertIn("Abel", line)
+            self.assertIn("Selena", line)
+        self.assertIs(host.ask_ai, original)
 
 
 if __name__ == "__main__":
