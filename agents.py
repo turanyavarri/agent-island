@@ -35,6 +35,9 @@ Functions other files use:
     agent_deliberation_line(agent, convo, game, finalists, pitches, stage)
                                                                -> one line of jury deliberation (str)
 
+  Before the pairing:
+    agent_partner_wish(name, heard, candidates)                -> {"wisher", "wish", "why"} (Caesar only)
+
   "Who's the human?" (the secret win):
     agent_guess_human(name, heard, candidates, round_number, kind)
                                                                -> one guess, in the format below
@@ -1451,6 +1454,38 @@ def agent_guess_human(name, heard, candidates, round_number, kind="confessional"
         if guess is not None:
             return human_guess_record(round_number, name, guess, clean_line(name, reason), kind)
     return human_guess_record(round_number, name, None, "", kind)
+
+
+# ---------- partner wishes (after the interviews, before Caesar pairs everyone) ----------
+# Each contestant privately tells Caesar who they'd like as a partner, from the interviews
+# alone. Only Caesar sees the wishes (he may grant or deny them); the reveal shows them all.
+# heard: the public interview lines. candidates: everyone else's role key.
+# Returns {"wisher", "wish", "why"}; wish is None if the reply was unusable.
+def agent_partner_wish(name, heard, candidates):
+    options = [p for p in candidates if p != name]
+    random.shuffle(options)  # the cast list puts the human first; shuffled so position isn't a clue
+    instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
+    question = (
+        "Tonight's interviews:\n" + "\n".join(heard[-40:])
+        + "\n\nCaesar, the host, is about to pair everyone up for the rest of the game. Privately, "
+        "only Caesar will hear this: who would you most like as your partner? Choose from: "
+        + names_text(options) + ". Base it only on what you heard tonight. "
+        "Give one short sentence of reasoning in your own voice, then end with exactly: "
+        "PARTNER: <name>"
+    )
+    import llm  # fake mode has canned replies with no "PARTNER:", so wish at random to keep the flow testable
+    if llm.FAKE_AI:
+        return {"wisher": name, "wish": random.choice(options) if options else None, "why": "(fake mode wish)"}
+    for attempt in range(2):  # retried once, then no wish
+        reply = ask_ai(instructions, question, max_tokens=LINE_TOKENS) or ""
+        if "PARTNER:" not in reply:
+            continue
+        reason, _, picked = reply.rpartition("PARTNER:")
+        typed = picked.strip().strip(".!\"'*").strip().lower()
+        wish = next((p for p in options if SHOW_NAMES.get(p, p).lower() == typed), None)
+        if wish is not None:
+            return {"wisher": name, "wish": wish, "why": clean_line(name, reason)}
+    return {"wisher": name, "wish": None, "why": ""}
 
 
 # ---------- the partner strategy chat (start of each round) ----------

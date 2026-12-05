@@ -71,5 +71,6 @@ def build_reveal(state):
     return deepcopy({"detection": {"named": state.get("human_named"), "secret_win": state.get("secret_win", False),
                                     "guesses": state.get("human_guesses", [])},
                      "popularity": popularity, "reads_vs_reality": reads,
+                     "partner_wishes": state.get("partner_wishes", []),
                      "predictions": {"player": prediction_results(player_predictions, rounds),
                                      "caesar": prediction_results(state.get("_host_predictions", []), rounds)}})

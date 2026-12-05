@@ -18,7 +18,8 @@ def render(state, names):
         st.caption("Jury choice: " + " & ".join(label(p) for p in state["jury_winner"]))
     headings = words.REVEAL_HEADINGS
     tabs = st.tabs([headings["roles"], headings["missed_chats"], headings["relationships"],
-                    headings["popularity"], "Your reads", headings["vs_caesar"], headings["fooled"]])
+                    headings["popularity"], "Your reads", headings["vs_caesar"], headings["fooled"],
+                    headings["wishes"]])
     with tabs[0]:
         st.dataframe(pd.DataFrame([{"Contestant": label(p), "Secret role": "Human" if p == "You" else p}
                                    for p in state["cast"]]), hide_index=True, width="stretch")
@@ -85,3 +86,14 @@ def render(state, names):
             st.dataframe(pd.DataFrame([{"Round": "Final" if row["kind"] == "final" else str(row["round"]),
                                         "Guesser": label(row["guesser"]), "Guess": label(row["guess"]) if row["guess"] else "Invalid",
                                         "Reason": row["why"]} for row in guesses]), hide_index=True, width="stretch")
+    with tabs[7]:
+        wishes = data.get("partner_wishes") or state.get("partner_wishes") or []
+        if not wishes:
+            st.info(headings["wishes_none"])
+        else:
+            st.write(headings["wishes_intro"])
+            st.dataframe(pd.DataFrame([{"Contestant": label(row["wisher"]),
+                                        "Wanted": label(row["wish"]) if row.get("wish") else "No answer",
+                                        "Why": row.get("why") or "—",
+                                        "Granted?": "Yes" if row.get("granted") else "No"}
+                                       for row in wishes]), hide_index=True, width="stretch")

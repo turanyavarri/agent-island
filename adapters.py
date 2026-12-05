@@ -185,7 +185,8 @@ def choose_pairs(view):
     """Use the published host picker with public interviews and casting picks."""
     return host.host_pick_pairs(view["players"][:], view["transcript"][:],
                                 player_picks=view.get("player_picks", [])[:],
-                                notebook=view.get("notebook") or {})
+                                notebook=view.get("notebook") or {},
+                                wishes=view.get("wishes") or [])
 
 
 def island_hooks():

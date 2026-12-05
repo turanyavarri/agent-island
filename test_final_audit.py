@@ -39,7 +39,7 @@ class FinalAuditTests(unittest.TestCase):
         self.assertEqual(state["pairs"], pairs)
         self.assertEqual(state["pairing_status"], {"source": "host", "reason": None})
         self.assertEqual(len(calls), 1)
-        self.assertEqual(set(calls[0]), {"players", "transcript", "player_picks", "bios", "questions", "answers", "names", "notebook"})  # notebook = Caesar's public interview notes
+        self.assertEqual(set(calls[0]), {"players", "transcript", "player_picks", "bios", "questions", "answers", "names", "notebook", "wishes"})  # notebook = Caesar's public interview notes; wishes = private, Caesar only
         self.assertNotIn("SECRET", repr(calls))
         self.assertEqual(state["interview_bios"]["You"], "Public bio.")
         self.assertEqual(len(state["players"]), 6)

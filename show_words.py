@@ -292,6 +292,9 @@ REVEAL_HEADINGS = {
     "relationships": "How everyone felt",
     "popularity": "Popularity, round by round",
     "vs_caesar": "You vs Caesar",
+    "wishes": "Who wanted whom",
+    "wishes_intro": "Before the pairing, everyone privately told Caesar who they wanted as a partner. Here's whose wish he granted.",
+    "wishes_none": "No partner wishes were recorded in this game.",
     "caesar_ranking": "Caesar thought {safe} were in the most danger, saved them, and bet on {bet} going home instead.",
 }
 

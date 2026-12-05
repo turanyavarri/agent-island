@@ -20,7 +20,7 @@ Functions other files use:
     host_pick_spokesperson(pair, pair_lines)    -> {"spokesperson": role, "announcement": str}
     host_choose_twist(game)                     -> {"twist", "target", "prediction", "announcement"}
     host_interview_questions(contestants, bios) -> {role: Caesar's question}
-    host_pick_pairs(players, transcript, player_picks)
+    host_pick_pairs(players, transcript, player_picks, notebook=None, wishes=None)
                                                 -> {"pairs": [...], "announcement": str,
                                                     "pair_lines": [one line per pair], "send_off": str} or None
     host_predict(transcript, pairs, immune_pairs=None, memory=None)
@@ -293,7 +293,19 @@ def _notebook_text(notebook):
     return "YOUR NOTEBOOK FROM TONIGHT (cite the ids you use in \"used\"):\n" + "\n".join(lines) + "\n\n"
 
 
-def host_pick_pairs(players, transcript=None, player_picks=None, rng=random, notebook=None):
+def _wishes_text(wishes):
+    """The private partner wishes for the pairing prompt. Only Caesar ever sees these."""
+    rows = [w for w in (wishes or []) if w.get("wish")]
+    if not rows:
+        return ""
+    lines = [f"- {host_name(w['wisher'])} wants {host_name(w['wish'])}" + (f": \"{w['why']}\"" if w.get("why") else "")
+             for w in rows]
+    return ("PRIVATE PARTNER WISHES (only you know these):\n" + "\n".join(lines) + "\n"
+            "Grant some and deny others, whichever makes better television. You may tease that some "
+            "wishes came true and some didn't, but never say who wished for whom.\n\n")
+
+
+def host_pick_pairs(players, transcript=None, player_picks=None, rng=random, notebook=None, wishes=None):
     if len(players) % 2 or len(set(players)) != len(players):
         return None
     order = players[:]
@@ -303,6 +315,7 @@ def host_pick_pairs(players, transcript=None, player_picks=None, rng=random, not
     question = (
         "You've just interviewed every contestant on opening night. Their casting tapes:\n" + tapes
         + "\n\nWhat they said in their interviews:\n" + heard + "\n\n" + _notebook_text(notebook)
+        + _wishes_text(wishes)
         + f"\n\nNow YOU decide the pairs: split all {len(players)} contestants into {len(players) // 2} pairs, "
         "for the most entertaining television. Odd couples, clashing styles, people who will have to "
         "work to trust each other. Base your choices ONLY on the casting tapes and what you heard "

@@ -242,5 +242,63 @@ class PhaseWordsTests(unittest.TestCase):
         self.assertIn(host.host_name("Charmer") + " and " + host.host_name("Villain"), line)
 
 
+class PartnerWishTests(unittest.TestCase):
+    PLAYERS = ["You", "Charmer", "Villain", "Loyalist"]
+
+    def state(self):
+        state = game.new_game()
+        state["players"] = self.PLAYERS[:]
+        state["transcript"] = ["Caesar: Hello!", "Abel: Hi, I'm Abel, and I bake."]
+        return state
+
+    def services(self, wishes, pairs):
+        seen = []
+        def choose(view):
+            seen.append(view["wishes"])
+            return {"pairs": pairs, "announcement": "Pairs!"}
+        return {"names": {r: r for r in self.PLAYERS}, "choose_pairs": choose,
+                "partner_wish": lambda name, heard, cast: {"wisher": name, "wish": wishes[name], "why": "Gut feeling."}}, seen
+
+    def test_wishes_reach_caesar_and_granted_ones_are_marked(self):
+        state = self.state()
+        services, seen = self.services({"Charmer": "You", "Villain": "Charmer", "Loyalist": "Villain"},
+                                       [["Charmer", "You"], ["Villain", "Loyalist"]])
+        game.prepare_pairing(state, services)
+        self.assertEqual({w["wisher"]: w["wish"] for w in seen[0]}, {"Charmer": "You", "Villain": "Charmer", "Loyalist": "Villain"})
+        granted = {w["wisher"]: w["granted"] for w in state["partner_wishes"]}
+        self.assertEqual(granted, {"Charmer": True, "Villain": False, "Loyalist": True})
+
+    def test_bad_wishes_are_kept_as_no_answer(self):
+        state = self.state()
+        services, _ = self.services({"Charmer": "Charmer", "Villain": "Nobody", "Loyalist": "You"},
+                                    [["Charmer", "You"], ["Villain", "Loyalist"]])
+        game.prepare_pairing(state, services)
+        wishes = {w["wisher"]: w["wish"] for w in state["partner_wishes"]}
+        self.assertEqual(wishes, {"Charmer": None, "Villain": None, "Loyalist": "You"})
+
+    def test_human_wish_counts_once_the_screen_offers_it(self):
+        state = self.state()
+        state["player_partner_wish"] = "Villain"
+        services, seen = self.services({"Charmer": "You", "Villain": "You", "Loyalist": "You"},
+                                       [["Charmer", "You"], ["Villain", "Loyalist"]])
+        game.prepare_pairing(state, services)
+        self.assertIn({"wisher": "You", "wish": "Villain", "why": "", "granted": False}, state["partner_wishes"])
+
+    def test_wishes_go_into_caesars_prompt_but_never_who_wished_in_public(self):
+        prompt = host._wishes_text([{"wisher": "Villain", "wish": "Charmer", "why": "He's useful."},
+                                    {"wisher": "Loyalist", "wish": None, "why": ""}])
+        self.assertIn(host.host_name("Villain") + " wants " + host.host_name("Charmer"), prompt)
+        self.assertIn("never say who wished for whom", prompt)
+        self.assertEqual(host._wishes_text([]), "")
+
+    def test_contestant_wish_needs_the_tag_and_a_real_name(self):
+        with patch.object(agents, "ask_ai", return_value="He seems steady. PARTNER: " + agents.SHOW_NAMES["Loyalist"]), \
+                patch("llm.FAKE_AI", False):
+            row = agents.agent_partner_wish("Villain", ["Caesar: Hi"], self.PLAYERS)
+        self.assertEqual(row["wish"], "Loyalist")
+        with patch.object(agents, "ask_ai", return_value="Nobody, really."), patch("llm.FAKE_AI", False):
+            self.assertIsNone(agents.agent_partner_wish("Villain", [], self.PLAYERS)["wish"])
+
+
 if __name__ == "__main__":
     unittest.main()

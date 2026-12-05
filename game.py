@@ -109,14 +109,15 @@ def load_services(hooks=None, *, connect_team=True):
     if connect_team:
         from adapters import island_hooks
         services.update(island_hooks())
-        from agents import interview_bio, agent_interview_answer, agent_self_intro
+        from agents import interview_bio, agent_interview_answer, agent_self_intro, agent_partner_wish
         from host import host_interview_questions, host_interview_question, host_interview_close
         services.update(interview_bio=interview_bio,
                         interview_questions=host_interview_questions,  # the old 2-line batch
                         interview_self_intro=agent_self_intro,
                         interview_question=host_interview_question,
                         interview_answer=agent_interview_answer,
-                        interview_close=host_interview_close)
+                        interview_close=host_interview_close,
+                        partner_wish=agent_partner_wish)
         services["team_private_visibility"] = DEFAULT_PRIVATE_VISIBILITY
 
     import llm
@@ -199,6 +200,7 @@ def new_game(players=None, *, island_mode=None, private_visibility=None,
         "pairing_announcement": None,
         "pairing_lines": None,  # Caesar's line for each pair, same order as "pairs" (None: random pairs)
         "pairing_send_off": None,
+        "partner_wishes": [],  # [{"wisher", "wish", "why", "granted"}]: Caesar and the reveal only
         "transcript": [],
         "confessionals": {},
         "notes": {},
@@ -304,6 +306,7 @@ def prepare_pairing(state, services):
     """
     if state.get("pairing_status") is not None:
         return
+    collect_partner_wishes(state, services)
     callback = services.get("choose_pairs")
     pairs, announcement = None, None
     reason = "adapter_not_connected"
@@ -316,6 +319,7 @@ def prepare_pairing(state, services):
             "answers": deepcopy(state.get("intro_answers", {})),
             "names": {name: show(name, services["names"]) for name in state["players"]},
             "notebook": deepcopy(state.get("caesar_notebook") or {}),  # Caesar's own interview notes
+            "wishes": deepcopy(state.get("partner_wishes") or []),  # private: only Caesar sees these
         }
         try:
             with redirect_stdout(io.StringIO()):
@@ -338,6 +342,36 @@ def prepare_pairing(state, services):
     state["pairing_announcement"] = announcement
     if state["pairing_status"]["source"] != "host":
         state["pairing_lines"], state["pairing_send_off"] = None, None  # random pairs: cards without lines
+    partner_of = {a: b for pair in pairs for a, b in (pair, pair[::-1])}
+    for row in state.get("partner_wishes") or []:  # for the reveal: did Caesar grant it?
+        row["granted"] = bool(row.get("wish")) and partner_of.get(row["wisher"]) == row["wish"]
+
+
+def collect_partner_wishes(state, services):
+    """Before Caesar pairs everyone, each contestant privately names who they'd like as a partner,
+    from the public interviews alone. Only Caesar sees the wishes; the reveal shows them.
+    The human can wish too, once the screen offers it: state["player_partner_wish"] (a role key).
+    Skipped when the service isn't connected, and never repeated on a saved game."""
+    wish = services.get("partner_wish")
+    if not callable(wish) or state.get("partner_wishes"):
+        return
+    players = state["players"]
+    rows = []
+    for name in players:
+        if name == HUMAN_NAME:
+            picked = state.get("player_partner_wish")
+            if picked in players and picked != HUMAN_NAME:
+                rows.append({"wisher": HUMAN_NAME, "wish": picked, "why": ""})
+            continue
+        try:
+            with redirect_stdout(io.StringIO()):
+                row = wish(name, state["transcript"][:], players[:])
+        except (ValueError, TypeError):
+            row = None
+        ok = isinstance(row, dict) and row.get("wish") in players and row.get("wish") != name
+        rows.append({"wisher": name, "wish": row["wish"] if ok else None,
+                     "why": checked_text(row.get("why") or "") if ok and row.get("why") else ""})
+    state["partner_wishes"] = rows
 
 
 def find_my_pair(name, pairs):
