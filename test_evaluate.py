@@ -144,7 +144,7 @@ class EvaluationTests(unittest.TestCase):
             (root / "bad.json").write_text("not-json")
             output = root / "evaluation.json"
             self.assertEqual(evaluate.main([str(root), "--output", str(output)]), 1)
-            result = json.loads(output.read_text())
+            result = json.loads(output.read_text(encoding="utf-8"))
             self.assertEqual(result["summary"]["games"], 1)
             self.assertEqual(len(result["input_errors"]), 1)
             self.assertEqual(len(result["games"]), 1)

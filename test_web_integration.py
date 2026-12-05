@@ -78,7 +78,7 @@ class WebIntegrationTests(unittest.TestCase):
             next(b for b in at.button if b.label == "Open the reveal").click().run()
             assert not at.exception, str(at.exception)
             assert len(at.tabs) == 7
-        records = [json.loads(p.read_text()) for p in Path("games").glob("*/*.json")]
+        records = [json.loads(p.read_text(encoding="utf-8")) for p in Path("games").glob("*/*.json")]
         assert len(records) == 2 and all(row["status"] == "finished" for row in records)
         ''')
 

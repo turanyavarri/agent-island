@@ -150,7 +150,7 @@ class UnifiedAdapterTests(unittest.TestCase):
         self.run_contract('''
         import ast
         from pathlib import Path
-        source = ast.parse(Path(game.__file__).with_name("app.py").read_text())
+        source = ast.parse(Path(game.__file__).with_name("app.py").read_text(encoding="utf-8"))
         function = next(node for node in source.body if isinstance(node, ast.FunctionDef) and node.name == "start_game")
         class Session(dict):
             pass

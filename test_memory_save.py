@@ -95,7 +95,7 @@ class IntegrationTests(unittest.TestCase):
     def saved(self):
         paths = list(Path("games").glob("*/*.json"))
         self.assertEqual(len(paths), 1)
-        return json.loads(paths[0].read_text())
+        return json.loads(paths[0].read_text(encoding="utf-8"))
 
     def test_real_memory_adapter_connected(self):
         self.assertIs(self.services["write_notes"], agents.agent_write_notes)

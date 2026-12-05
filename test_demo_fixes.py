@@ -84,7 +84,7 @@ class DemoFixTests(unittest.TestCase):
             with patch("builtins.input", side_effect=answer), contextlib.redirect_stdout(io.StringIO()):
                 code = game.main([] if mode == "quick" else ["--mode", "standard"])
             assert code == 0, mode
-        records = [json.loads(p.read_text()) for p in Path("games").glob("*/*.json")]
+        records = [json.loads(p.read_text(encoding="utf-8")) for p in Path("games").glob("*/*.json")]
         assert len(records) == 2
         assert all(row["status"] == "finished" for row in records)
         assert sorted(len(row["cast"]) for row in records) == [6, 8]

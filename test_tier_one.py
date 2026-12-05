@@ -84,7 +84,7 @@ class TierOneTests(unittest.TestCase):
         import ast
         from pathlib import Path
         import screen_extras
-        tree = ast.parse(Path(game.__file__).with_name("app.py").read_text())
+        tree = ast.parse(Path(game.__file__).with_name("app.py").read_text(encoding="utf-8"))
         function = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "record_moves")
         class Session(dict):
             __getattr__ = dict.__getitem__
@@ -117,7 +117,7 @@ class TierOneTests(unittest.TestCase):
         options["pick_name"] = False
         with contextlib.redirect_stdout(io.StringIO()):
             state = game.run_game(services, **options)
-        record = json.loads(Path(state["save_path"]).read_text())
+        record = json.loads(Path(state["save_path"]).read_text(encoding="utf-8"))
         report = evaluate.evaluate_game(record)
         assert record["ai_mode"] == "fake"
         assert record["dialogue_log"]
