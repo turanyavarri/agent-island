@@ -34,6 +34,8 @@ st.set_page_config(page_title="Agent Island", page_icon="🏝️", layout="wide"
 
 MAX_STEPS_PER_CLICK = 3000  # safety net so a bug can't spin forever
 
+FINAL_PHASES = {"final_pitches", "jury_deliberation", "jury_vote", "final_result", "final_guesses", "finished"}
+
 PHASE_TITLES = {
     "partner_chat": "Partner strategy",
     "notebook": "Your notebook",
@@ -154,6 +156,14 @@ def inject_css():
   text-shadow: 3px 3px 0 var(--teal-deep); line-height: 1; }}
 .ai-sub {{ font-family: 'Space Mono', monospace; color: #e8dcbc; font-size: .9rem; }}
 .ai-tabs {{ display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }}
+.ai-strip {{ margin: 2px 0 12px; }}
+.ai-phase {{ font-family: 'Pixelify Sans', sans-serif; color: var(--gold); font-size: 1rem; }}
+.st-key-topbar button p {{ font-size: .82rem; white-space: nowrap; }}
+.st-key-topbar button {{ padding: 4px 6px; }}
+.st-key-panel_caesar_card {{ margin-top: 18px; }}
+.ai-card-speech {{ font-family: 'Pixelify Sans', sans-serif; font-size: 1.25rem; color: var(--ink); margin: 8px 0 12px; line-height: 1.35; }}
+.ai-card-job {{ font-family: 'Space Mono', monospace; font-size: .92rem; background: var(--gold); border: 2px solid var(--line);
+  padding: 8px 12px; margin-bottom: 12px; }}
 .ai-tab {{ font-family: 'Pixelify Sans', sans-serif; font-size: .85rem; padding: 4px 10px; border: 2px solid #f6e8c6; }}
 .ai-tab.done {{ background: #f6e8c6; color: var(--ink); }}
 .ai-tab.now {{ background: var(--rust); color: #fbf1dc; border-color: var(--line); box-shadow: 2px 2px 0 var(--line); }}
@@ -245,6 +255,7 @@ def start_game(mode, fake):
     st.session_state.update(
         state=state, services=services, feed=[], last_phase=None,
         error=None, saved=False, mode=mode, moves=[], notice_cursor=0, shown=0, show_reveal=False, seen_tips=set(),
+        phase_at={}, cards_done=set(),
     )
     run_until_input(NO_INPUT)
 
@@ -253,26 +264,41 @@ def add_to_feed(kind, text):
     st.session_state.feed.append((kind, text))
 
 
-def run_until_input(answer):
-    """Step the engine until it needs the player, finishes, or gets stuck."""
+def engine_stopped(state):
+    return bool(state["phase"] == "finished" or state["blocked_reason"] or state["waiting_for"])
+
+
+def step_once(answer):
+    """One engine step. Its public lines go into the feed.
+    Returns how many new things the player can see (feed lines, or moves they can see)."""
     state = st.session_state.state
-    services = st.session_state.services
+    phase = state["phase"]
+    if phase != st.session_state.last_phase:
+        st.session_state.last_phase = phase
+        if phase in PHASE_TITLES:
+            round_text = f" · round {state['round']}" if state.get("round") else ""
+            st.session_state.setdefault("phase_at", {})[len(st.session_state.feed)] = phase  # for Caesar's card
+            add_to_feed("phase", PHASE_TITLES[phase] + round_text)
+
+    moves_before = sum(1 for m in st.session_state.moves if m.get("visible"))
+    game.step(state, st.session_state.services, answer)
+    record_moves(state)
+    for event in state["events"]:
+        add_to_feed("line", event)
+    moves_after = sum(1 for m in st.session_state.moves if m.get("visible"))
+    return len(state["events"]) + (moves_after - moves_before)
+
+
+def run_engine(answer, one_line):
+    """Step the engine until it needs the player, finishes, or gets stuck.
+    one_line=True also stops as soon as one new thing is visible (the Click Next pace):
+    the player reads that line while the next one is being written."""
+    state = st.session_state.state
     try:
         for _ in range(MAX_STEPS_PER_CLICK):
-            phase = state["phase"]
-            if phase != st.session_state.last_phase:
-                st.session_state.last_phase = phase
-                if phase in PHASE_TITLES:
-                    round_text = f" · round {state['round']}" if state.get("round") else ""
-                    add_to_feed("phase", PHASE_TITLES[phase] + round_text)
-
-            game.step(state, services, answer)
-            record_moves(state)
+            added = step_once(answer)
             answer = NO_INPUT
-            for event in state["events"]:
-                add_to_feed("line", event)
-
-            if state["phase"] == "finished" or state["blocked_reason"] or state["waiting_for"]:
+            if engine_stopped(state) or (one_line and added):
                 break
         else:
             st.session_state.error = "The engine ran too many steps without needing you. Probably a loop bug."
@@ -284,14 +310,42 @@ def run_until_input(answer):
         st.session_state.error = traceback.format_exc()
 
     if state["phase"] == "finished" and not st.session_state.saved:
-        game.save_progress(state, services)
+        game.save_progress(state, st.session_state.services)
         st.session_state.saved = True
+
+
+def run_until_input(answer):
+    """The old way: run the whole game until the player is needed ("All at once")."""
+    run_engine(answer, one_line=False)
+
+
+def advance_one_line(answer=NO_INPUT):
+    """Run the engine only until exactly one new line exists (never further)."""
+    run_engine(answer, one_line=True)
+
+
+def engine_can_go():
+    state = st.session_state.get("state")
+    return bool(state) and not st.session_state.get("error") and not engine_stopped(state)
+
+
+def loading_text():
+    what, quip = show_words.loading_for(st.session_state.state["phase"])
+    return f"{what}... {quip}"
 
 
 def submit(answer):
     st.session_state.shown = len(st.session_state.feed)  # you answered: show everything before it
-    with st.spinner("The island is talking..."):
-        run_until_input(answer)
+    all_at_once = st.session_state.get("pace") == "All at once"
+    with st.spinner(loading_text()):
+        if all_at_once:
+            run_until_input(answer)
+        else:
+            advance_one_line(answer)
+    if all_at_once:
+        st.session_state.shown = len(st.session_state.feed)
+    else:
+        reveal_next()  # the first new line shows right away, so the screen is never empty
     st.rerun()
 
 
@@ -351,15 +405,12 @@ def card_heading(kicker, title, tip_kind=None):
 # ---------- header ----------
 
 def show_header():
+    """The top bar: never changes. Title + where we are on the left, four buttons on the right."""
     state = st.session_state.get("state")
-    phase = state["waiting_for"] if state and state["waiting_for"] == "name" else (state or {}).get("phase")
     bits = []
     if state:
-        if state.get("round"):
-            bits.append(f"Round {state['round']}")
-        if phase in PHASE_TITLES:
-            bits.append(PHASE_TITLES[phase])
-        if phase == "island_hour" and state.get("rooms"):
+        bits.append(stage_title())
+        if shown_phase() == "island_hour" and state.get("rooms"):
             bits.append(island.clock_text(state))
             moves = state.get("moves_left", {}).get(HUMAN_NAME)
             if moves is not None:
@@ -369,25 +420,61 @@ def show_header():
         if partner:
             bits.append(f"Partner: {name_of(partner)}")
 
-    tabs = ""
-    if state:
+    with st.container(key="topbar"):
+        title, *buttons = st.columns([3.3, 0.9, 1.9, 1.6, 1.3], vertical_alignment="center")
+        title.markdown(
+            f"<div class='ai-head'><span class='ai-title'>AGENT ISLAND</span>"
+            f"<span class='ai-phase'>{esc(' · '.join(bits))}</span></div>", unsafe_allow_html=True)
+        if buttons[0].button("Rules", key="top_rules", width="stretch"):
+            open_rules()
+        if state:
+            if buttons[1].button("Caesar's notebook", key="top_caesar", width="stretch"):
+                caesar_notebook_dialog()
+            if buttons[2].button("My notebook", key="top_mine", width="stretch"):
+                my_notebook_dialog()
+            if buttons[3].button("Full feed", key="top_feed", width="stretch"):
+                full_feed_dialog()
+
+    if state:  # the phase strip
+        phase = shown_phase() if state["waiting_for"] != "name" else "name"
         current = next((i for i, (_, phases) in enumerate(PHASE_TABS) if phase in phases), -1)
+        tabs = ""
         for i, (label, _) in enumerate(PHASE_TABS):
             status = "now" if i == current else ("done" if i < current else "next")
             arrow = "▶ " if status == "now" else ""
             tabs += f"<span class='ai-tab {status}'>{arrow}{esc(label)}</span>"
+        st.markdown(f"<div class='ai-tabs ai-strip'>{tabs}</div>", unsafe_allow_html=True)
 
-    st.markdown(
-        f"<div class='ai-head'><span class='ai-title'>AGENT ISLAND</span>"
-        f"<span class='ai-sub'>{esc(' · '.join(bits))}</span>"
-        f"<div class='ai-tabs'>{tabs}</div></div>", unsafe_allow_html=True)
 
-    if state:
-        line = show_words.PHASE_NOW.get(phase)
-        if line:
-            title, _, rest = line.partition(": ")
-            text = f"<b>{esc(title)}:</b>{esc(rest)}" if rest else esc(line)
-            st.markdown(f"<div class='ai-now'>{text}</div>", unsafe_allow_html=True)
+# ---------- the top bar's side panels ----------
+
+@st.dialog("Caesar's notebook", width="large")
+def caesar_notebook_dialog():
+    show_caesar_notebook(boxed=False)
+
+
+@st.dialog("My notebook")
+def my_notebook_dialog():
+    entries = st.session_state.state.get("player_notebook", [])
+    if not entries:
+        st.caption("Nothing yet. You'll fill it in after each Island Time.")
+    for entry in entries:
+        st.markdown(f"**Round {entry['round']}**")
+        if entry["skipped"]:
+            st.caption("Skipped")
+            continue
+        for key, value in entry["answers"].items():
+            if key == "prediction" and type(value) is int:
+                value = " & ".join(name_of(p) for p in entry["pairs"][value])
+            elif isinstance(value, str):
+                value = st.session_state.services["names"].get(value, value)
+            st.write(key.replace("_", " ").title() + ": " + str(value if value is not None else "—"))
+
+
+@st.dialog("Full feed", width="large")
+def full_feed_dialog():
+    st.caption("Everything said in public so far.")
+    st.markdown(feed_html(560, 0), unsafe_allow_html=True)
 
 
 # ---------- How to Play ----------
@@ -456,13 +543,18 @@ def open_rules():
 # ---------- feed ----------
 
 # ---------- pacing ----------
-# New feed lines appear one at a time instead of all at once. st.session_state.shown
-# counts how many feed entries are visible. A fragment with run_every reveals the
-# next one on a timer, without rerunning the whole page. The player's input stays
-# usable the whole time; answering early shows the rest instantly.
+# Lines appear one at a time. st.session_state.shown counts how many feed entries
+# are visible. "Click Next" (the default): each Next shows the next written line,
+# and only when none is waiting does it run the engine, until exactly one new line
+# exists. "Normal"/"Fast" do the same on a timer (a fragment with run_every).
+# "All at once" runs the whole way to the player's next turn, like before.
 
-PACE_SECONDS = {"Normal": 1.8, "Fast": 0.8}  # "Click Next" and "All at once" use no timer
-PACE_OPTIONS = ["Normal", "Fast", "Click Next", "All at once"]
+PACE_SECONDS = {"Normal": 2.5, "Fast": 1.2}  # "Click Next" and "All at once" use no timer
+PACE_OPTIONS = ["Click Next", "Normal", "Fast", "All at once"]
+
+
+def pace():
+    return st.session_state.get("pace", "Click Next")
 
 
 def reveal_next():
@@ -472,6 +564,99 @@ def reveal_next():
     while shown < len(feed) and feed[shown][0] == "phase":
         shown += 1
     st.session_state.shown = min(shown + 1, len(feed))
+
+
+def caught_up():
+    return st.session_state.shown >= len(st.session_state.feed)
+
+
+def more_to_come():
+    return not caught_up() or engine_can_go()
+
+
+def next_line():
+    """One Next: show a line that's already written, or write exactly one new one."""
+    if not caught_up():
+        reveal_next()
+    elif engine_can_go():
+        with st.spinner(loading_text()):
+            advance_one_line()
+        reveal_next()
+
+
+def skip_to_my_turn():
+    if engine_can_go():
+        with st.spinner(loading_text()):
+            run_until_input(NO_INPUT)
+    st.session_state.shown = len(st.session_state.feed)
+
+
+def players_turn():
+    """The input box only shows when it's really the player's turn: the engine is
+    waiting for them, every line before it has been read, and Caesar's card is closed."""
+    state = st.session_state.state
+    return bool(state["waiting_for"]) and caught_up() and not card_pending()
+
+
+# ---------- Caesar's card at the start of each phase ----------
+
+def current_phase_start():
+    """Feed index of the newest phase header the player has seen, or None."""
+    feed = st.session_state.feed
+    for index in range(min(st.session_state.shown, len(feed)) - 1, -1, -1):
+        if feed[index][0] == "phase":
+            return index
+    return None
+
+
+def shown_phase():
+    """The engine phase the player is reading about (the engine may already be a line ahead)."""
+    start = current_phase_start()
+    phase = st.session_state.get("phase_at", {}).get(start)
+    return phase or st.session_state.state["phase"]
+
+
+def phase_card():
+    """(feed index, show_words.phase_guide(...)) for the phase on screen, or (None, None)."""
+    start = current_phase_start()
+    phase = st.session_state.get("phase_at", {}).get(start)
+    if start is None or phase is None:
+        return None, None
+    state = st.session_state.state
+    voted_out = HUMAN_NAME in state.get("cast", []) and HUMAN_NAME not in state["players"]
+    finalist = not voted_out and any(HUMAN_NAME in pair for pair in state.get("pairs", []))
+    return start, show_words.phase_guide(phase, voted_out=voted_out, finalist=finalist)
+
+
+def card_pending():
+    start, guide = phase_card()
+    return guide is not None and start not in st.session_state.setdefault("cards_done", set())
+
+
+def show_phase_card():
+    """Caesar's card when a phase opens (with Continue), then a one-line "Your job" strip."""
+    start, guide = phase_card()
+    if guide is None:
+        line = show_words.PHASE_NOW.get(st.session_state.state["phase"])
+        if line:
+            title, _, rest = line.partition(": ")
+            text = f"<b>{esc(title)}:</b>{esc(rest)}" if rest else esc(line)
+            st.markdown(f"<div class='ai-now'>{text}</div>", unsafe_allow_html=True)
+        return
+    if start in st.session_state.setdefault("cards_done", set()):
+        st.markdown(f"<div class='ai-now'><b>{esc(guide['label'])}:</b>{esc(guide['text'])}</div>",
+                    unsafe_allow_html=True)
+        return
+    _, middle, _ = st.columns([1, 3, 1])
+    with middle, st.container(key="panel_caesar_card"):
+        st.markdown(
+            f"<div class='ai-kicker'>Caesar says</div>"
+            f"<div class='ai-card-speech'>{esc(guide['caesar'])}</div>"
+            f"<div class='ai-card-job'><b>{esc(guide['label'])}:</b> {esc(guide['text'])}</div>",
+            unsafe_allow_html=True)
+        if st.button("Continue", key="phase_card_continue", type="primary", width="stretch"):
+            st.session_state.cards_done.add(start)
+            st.rerun()
 
 
 def next_speaker():
@@ -494,11 +679,13 @@ def notebook_tags():
             for line, ids in (state.get("notebook_citations") or {}).items() if any(i in names for i in ids)}
 
 
-def feed_html(height):
+def feed_html(height, start=0):
+    """The lines the player has seen, from feed index start (the stage passes the
+    current phase's header; the Full feed passes 0)."""
     citations = notebook_tags()
     island_lines = {line.strip() for line in (st.session_state.state.get("island_citations") or {})}
     rows = []
-    for kind, text in st.session_state.feed[:st.session_state.shown]:
+    for kind, text in st.session_state.feed[start or 0:st.session_state.shown]:
         if kind == "phase":
             rows.append(f"<div><span class='ai-feed-phase'>{esc(text)}</span></div>")
             continue
@@ -514,7 +701,7 @@ def feed_html(height):
                     rows.append("<div class='ai-note' style='margin:-2px 0 6px 12px'>From earlier on the island</div>")
             elif line.strip():
                 rows.append(f"<div class='ai-feed-line'>{esc(line)}</div>")
-    if st.session_state.shown < len(st.session_state.feed):
+    if more_to_come():
         who = next_speaker()
         typing = f"{esc(who)} is talking" if who else "Something's happening"
         rows.append(f"<div class='ai-typing'><span class='ai-bubble'>• • •</span>{typing}</div>")
@@ -523,36 +710,46 @@ def feed_html(height):
 
 
 def feed_body(height):
-    pace = st.session_state.get("pace", "Normal")
     full_run = st.session_state.pop("full_run", False)
-    if pace == "All at once":
+    if pace() == "All at once":
         st.session_state.shown = len(st.session_state.feed)
-    elif pace in PACE_SECONDS and not full_run:
-        reveal_next()  # a timer tick
+    elif pace() in PACE_SECONDS and not full_run and more_to_come():  # a timer tick
+        before = (current_phase_start(), players_turn())
+        next_line()
+        if st.session_state.get("in_island") or (current_phase_start(), players_turn()) != before \
+                or not more_to_come():
+            st.rerun(scope="app")  # new phase, your turn, or the map changed: redraw the page
 
-    st.markdown(feed_html(height), unsafe_allow_html=True)
+    st.markdown(feed_html(height, current_phase_start()), unsafe_allow_html=True)
 
-    left = len(st.session_state.feed) - st.session_state.shown
-    if left > 0:
+    if more_to_come():
         screen_extras.render_waiting_quip(st.session_state.shown)
-        nxt, skip = st.columns(2)
-        if pace == "Click Next" and nxt.button("Next line", key="feed_next", type="primary", width="stretch"):
-            reveal_next()
-            st.rerun(scope="fragment")
-        if skip.button(f"Skip ({left} more)", key="feed_skip", width="stretch"):
-            st.session_state.shown = len(st.session_state.feed)
-            st.rerun(scope="fragment")
-    elif not full_run and pace in PACE_SECONDS:
-        st.rerun(scope="app")  # caught up: one full redraw stops the timer
+        if pace() == "Click Next":
+            if st.button("Next ▸", key="feed_next", type="primary", width="stretch"):
+                next_line()
+                st.rerun(scope="app")
+        if st.button("Skip to my turn", key="feed_skip", width="stretch"):
+            skip_to_my_turn()
+            st.rerun(scope="app")
 
 
 def show_feed(height=460):
-    pending = st.session_state.shown < len(st.session_state.feed)
-    every = PACE_SECONDS.get(st.session_state.get("pace")) if pending else None
+    every = PACE_SECONDS.get(pace()) if more_to_come() and not card_pending() else None
     st.session_state.full_run = True  # the first run of the fragment belongs to this page draw
     with st.container(key="panel_feed"):
-        card_heading("Live feed", "What you hear")
+        card_heading(stage_title(), "What you hear")
         st.fragment(run_every=every)(feed_body)(height)
+
+
+def stage_title():
+    state = st.session_state.state
+    phase = shown_phase()
+    if phase in ("name", "opening", "intro"):
+        return "Opening night"
+    if phase in FINAL_PHASES:
+        return "The final"
+    round_text = f"Round {state['round']} · " if state.get("round") else ""
+    return round_text + PHASE_TITLES.get(phase, "On the island")
 
 
 # ---------- Island Hour: the map ----------
@@ -561,7 +758,7 @@ def show_island():
     state = st.session_state.state
     view = island.agent_view(state, HUMAN_NAME) if HUMAN_NAME in state["players"] else None
     my_room = next((r for r, people in state["rooms"].items() if HUMAN_NAME in people), None)
-    can_act = state["waiting_for"] == "island_action" and view is not None
+    can_act = state["waiting_for"] == "island_action" and view is not None and players_turn()
     menu = human.island_menu(view) if can_act else []
     actions = [action for _, action in menu]
     in_convo = {person: c for c in state["convos"] for person in c["people"]}
@@ -642,7 +839,7 @@ def show_island_side():
     state = st.session_state.state
     screen_extras.render_last_call(state)
     screen_extras.render_turn_banner(state)
-    if state["waiting_for"] == "jury_watch":
+    if state["waiting_for"] == "jury_watch" and players_turn():
         with st.container(key="panel_turn"):
             st.markdown(f"<div class='ai-kicker'>You're on the jury</div><div class='ai-h'>The jury box</div>"
                         f"<div class='ai-tip'>{esc(show_words.TIPS['jury_box'])}</div>", unsafe_allow_html=True)
@@ -655,7 +852,7 @@ def show_island_side():
         show_chat(my_convo)
     else:
         with st.container(key="panel_turn"):
-            if state["waiting_for"] == "island_action":
+            if state["waiting_for"] == "island_action" and players_turn():
                 view = island.agent_view(state, HUMAN_NAME)
                 card_heading("Island Time", "Your move", "island_action")
                 screen_extras.render_hints(state, st.session_state.services["names"])
@@ -666,7 +863,11 @@ def show_island_side():
                                 unsafe_allow_html=True)
             else:
                 card_heading("Island Time", "Watching the island")
-                st.markdown("<div class='ai-tip'>Nothing to do right now.</div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='ai-tip'>{esc(waiting_words())}</div>", unsafe_allow_html=True)
+                if pace() == "Click Next" and more_to_come():  # the feed's Next is below the map
+                    if st.button("Next ▸", key="side_next", type="primary", width="stretch"):
+                        next_line()
+                        st.rerun()
     show_whispers(my_convo)
 
 
@@ -688,7 +889,7 @@ def show_chat(convo):
             f"Talking with {esc(name_of(other))}</div><div class='ai-tip' style='margin:0'>"
             f"{esc(convo['room'])} · {where} · {convo['lines_left']} lines left</div></div></div>"
             f"<div class='ai-scroll ai-chat'><div>{body}</div></div>", unsafe_allow_html=True)
-        if state["waiting_for"] == "island_line":
+        if state["waiting_for"] == "island_line" and players_turn():
             tip = show_words.INPUT_TIPS["island_line"]
             with st.form("island_line", clear_on_submit=True, border=False):
                 text = st.text_area(tip["label"], placeholder=tip["example"], height=80)
@@ -836,7 +1037,9 @@ def show_turn():
         return
 
     kind = state["waiting_for"]
-    if kind == "name":
+    if not players_turn():
+        waiting_card()
+    elif kind == "name":
         name_turn()
     elif kind == "notebook":
         notebook_turn()
@@ -853,9 +1056,24 @@ def show_turn():
         with st.container(key="panel_turn"):
             card_heading("Hmm", "Unexpected turn")
             st.markdown(f"The engine is waiting for '{esc(kind)}', which this page can't answer yet.")
-    else:
-        with st.container(key="panel_turn"):
-            card_heading("Hold on", "The island is talking")
+
+
+
+def waiting_words():
+    if st.session_state.state["waiting_for"]:
+        return "Your turn is coming up. Read on." if pace() != "All at once" else "Your turn is coming up."
+    what, quip = show_words.loading_for(shown_phase())
+    return f"{what}. Caesar: {quip}"
+
+
+def waiting_card():
+    """What the right side shows while it isn't the player's turn (never "The island is talking")."""
+    with st.container(key="panel_turn"):
+        if st.session_state.state["waiting_for"]:
+            card_heading("Almost you", "Your turn is next")
+        else:
+            card_heading("Sit tight", "Watching the show")
+        st.markdown(f"<div class='ai-tip'>{esc(waiting_words())}</div>", unsafe_allow_html=True)
 
 
 # ---------- the reveal (end of game) ----------
@@ -1220,14 +1438,17 @@ def helping_hand_badge():
         f"{esc(show_words.HELPING_HAND)}</span>", unsafe_allow_html=True)
 
 
-def show_caesar_notebook():
+def show_caesar_notebook(boxed=True):
     state = st.session_state.state
     notebook = state.get("caesar_notebook") or {}
     if not notebook:
+        if not boxed:
+            st.caption("Caesar hasn't written anything yet. His cards appear after each interview.")
         return
     interviewing = state.get("phase") == "intro"  # the engine's name for the interview phase
-    with st.container(key="panel_notebook"):
-        with st.expander("Caesar's notebook · for your eyes only", expanded=interviewing):
+    from contextlib import nullcontext
+    with st.container(key="panel_notebook") if boxed else nullcontext():
+        with st.expander("Caesar's notebook · for your eyes only", expanded=interviewing) if boxed else nullcontext():
             # Kicker and heading so it never looks like the player's own notebook
             card_heading("From the host's desk", "Caesar's notebook")
             helping_hand_badge()
@@ -1386,8 +1607,6 @@ inject_css()
 
 with st.sidebar:
     st.markdown("<div class='ai-h'>Agent Island</div>", unsafe_allow_html=True)
-    if st.button("Rules", width="stretch", key="rules_side"):
-        open_rules()
     mode = st.selectbox("Mode", ["quick", "standard"], format_func=str.title, key="selected_mode")
     fake = st.checkbox("Simulated replies (test mode)", value=llm.FAKE_AI)
     if st.button("New game", type="primary", width="stretch"):
@@ -1395,7 +1614,8 @@ with st.sidebar:
         st.rerun()
     st.divider()
     st.selectbox("Line speed", PACE_OPTIONS, key="pace",
-                 help="How new lines appear. Your input works the whole time; answering shows the rest at once.")
+                 help="Click Next: one line per click. Normal/Fast: lines appear on a timer. "
+                      "All at once: the whole way to your next turn.")
     producer = st.toggle("Producer view", value=False)
     st.caption("Private conversations are heard only by the two people in them.")
 
@@ -1419,42 +1639,28 @@ if "state" not in st.session_state:
     st.stop()
 
 state = st.session_state.state
-with st.sidebar.expander("My Notebook"):
-    for entry in state.get("player_notebook", []):
-        st.write(f"Round {entry['round']}")
-        if entry["skipped"]:
-            st.caption("Skipped")
-        else:
-            for key, value in entry["answers"].items():
-                if key == "prediction" and type(value) is int:
-                    value = " & ".join(name_of(p) for p in entry["pairs"][value])
-                elif isinstance(value, str):
-                    value = st.session_state.services["names"].get(value, value)
-                st.write(key.replace("_", " ").title() + ": " + str(value if value is not None else "—"))
-in_island_hour = state.get("phase") == "island_hour" and state.get("rooms")
+in_island_hour = shown_phase() == "island_hour" and state.get("rooms")
+st.session_state.in_island = bool(in_island_hour)
 
 if state["phase"] == "finished" and st.session_state.get("show_reveal"):
     render_reveal()
     st.stop()
 
-main_column, side_column = st.columns([3, 2], gap="medium")
-with main_column:
-    if in_island_hour:
-        show_island()
-        st.write("")
-        screen_extras.render_collapsible_feed(feed_html(260))
-    else:
-        show_feed()
-with side_column:
-    _, rules_spot = st.columns([3, 1])
-    if rules_spot.button("Rules", key="rules_game", width="stretch"):
-        open_rules()
-    if in_island_hour and not st.session_state.error and not state["blocked_reason"]:
-        show_island_side()
-    else:
-        show_turn()
-    st.write("")
-    show_caesar_notebook()
+show_phase_card()
+if not card_pending():  # the stage: only the current phase
+    main_column, side_column = st.columns([3, 2], gap="medium")
+    with main_column:
+        if in_island_hour:
+            show_island()
+            st.write("")
+            show_feed(height=240)
+        else:
+            show_feed()
+    with side_column:
+        if in_island_hour and not st.session_state.error and not state["blocked_reason"]:
+            show_island_side()
+        else:
+            show_turn()
 
 if producer:
     st.write("")

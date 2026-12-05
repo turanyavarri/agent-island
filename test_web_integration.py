@@ -18,14 +18,19 @@ class WebIntegrationTests(unittest.TestCase):
             at = AppTest.from_file(str(root / "app.py"), default_timeout=20).run()
             assert not at.exception, str(at.exception)
             at.selectbox[0].set_value(mode)
+            at.selectbox(key="pace").set_value("All at once")  # Click Next is covered in test_click_next.py
             next(b for b in at.button if b.label == "New game").click().run()
-            for turn in range(150):
+            for turn in range(250):
                 assert not at.exception, str(at.exception)
                 state = at.session_state["state"]
                 assert not at.session_state["error"], at.session_state["error"]
                 assert not state["blocked_reason"], state["blocked_reason"]
                 if state["phase"] == "finished":
                     break
+                card = next((b for b in at.button if b.key == "phase_card_continue"), None)
+                if card:  # Caesar's card opens each phase
+                    card.click().run()
+                    continue
                 kind = state["waiting_for"]
                 if kind == "name":
                     at.text_input[0].set_value("Bella")
@@ -61,12 +66,15 @@ class WebIntegrationTests(unittest.TestCase):
                     raise AssertionError(f"Unhandled input: {kind}")
                 next(b for b in at.button if b.label == label).click().run()
             else:
-                raise AssertionError("The interface did not finish within 150 submissions.")
+                raise AssertionError("The interface did not finish within 250 clicks.")
             assert at.session_state["saved"]
             assert state["island_policies"] == {"private_visibility": "participants", "quota_policy": "starter"}
             assert state["winner"]
             assert state["jury_winner"]
             assert len(state["human_guesses"]) == len(state["required_guesses"])
+            card = next((b for b in at.button if b.key == "phase_card_continue"), None)
+            if card:
+                card.click().run()
             next(b for b in at.button if b.label == "Open the reveal").click().run()
             assert not at.exception, str(at.exception)
             assert len(at.tabs) == 7

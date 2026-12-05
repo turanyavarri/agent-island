@@ -174,6 +174,13 @@ class InterviewTests(unittest.TestCase):
                 radio.set_value(value)
             next(b for b in at.button if b.label == "Join the island").click().run()
             assert not at.exception, str(at.exception)
+            for _ in range(80):  # Click Next is the default pace: read until it's your interview
+                buttons = {b.key: b for b in at.button}
+                if at.session_state["state"]["waiting_for"] == "intro" and "feed_next" not in buttons \
+                        and "phase_card_continue" not in buttons:
+                    break
+                (buttons.get("phase_card_continue") or buttons["feed_next"]).click().run()
+                assert not at.exception, str(at.exception)
             state = at.session_state["state"]
             assert state["waiting_for"] == "intro"
             assert state["player_picks"] == ["funny", "a planner", "trusting"]
