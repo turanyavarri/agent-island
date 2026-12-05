@@ -197,6 +197,8 @@ def new_game(players=None, *, island_mode=None, private_visibility=None,
         "pairs": [],
         "pairing_status": None,
         "pairing_announcement": None,
+        "pairing_lines": None,  # Caesar's line for each pair, same order as "pairs" (None: random pairs)
+        "pairing_send_off": None,
         "transcript": [],
         "confessionals": {},
         "notes": {},
@@ -319,6 +321,10 @@ def prepare_pairing(state, services):
             with redirect_stdout(io.StringIO()):
                 result = callback(view)
             pairs, announcement = checked_pairing(result, state["players"])
+            lines = result.get("pair_lines")
+            if isinstance(lines, list) and len(lines) == len(pairs) and all(isinstance(l, str) and l.strip() for l in lines):
+                state["pairing_lines"] = [checked_text(l) for l in lines]  # same order as state["pairs"]
+                state["pairing_send_off"] = checked_text(result.get("send_off") or "") if result.get("send_off") else None
         except (ValueError, TypeError):
             reason = "invalid_adapter_output"
     if callback is not None:
@@ -330,6 +336,8 @@ def prepare_pairing(state, services):
         state["pairing_status"] = {"source": "host", "reason": None}
     state["pairs"] = pairs
     state["pairing_announcement"] = announcement
+    if state["pairing_status"]["source"] != "host":
+        state["pairing_lines"], state["pairing_send_off"] = None, None  # random pairs: cards without lines
 
 
 def find_my_pair(name, pairs):

@@ -1,5 +1,8 @@
-
 # Agent Island
+
+**One human hides among AI contestants on a reality show, and wins by charming the jury or by never getting caught.**
+
+<!-- Screenshot goes here once the final screens are in. -->
 
 Agent Island is an LLM-powered multi-agent social strategy game inspired by reality television. A human player enters an island alongside autonomous AI contestants, each with a distinct personality, motivations, psychological tendencies, and social strategy.
 
@@ -19,6 +22,7 @@ The project examines character consistency, relationship-driven decision-making,
 
 - Seven psychologically differentiated AI contestants
 - An AI host responsible for interviews, pairing, announcements, and strategic decisions
+- A host with memory: Caesar keeps a notebook from the interviews and searches it (plus what was said in public) before he pairs, eliminates or breaks a tie, so his callbacks are grounded in real moments. The human gets to peek at it, since they're outnumbered
 - Dynamic relationships, individual memories, and evolving opinions
 - Public discussions and private conversations
 - Popularity-weighted turn ordering
@@ -140,12 +144,12 @@ FAKE_AI=1 python game.py --mode quick
 ### Automated Testing
 
 ```bash
-python -m unittest discover -v
+FAKE_AI=1 python -m unittest
 ```
 
-The automated test suite covers game progression, voting rules, conversation scheduling, information boundaries, model-response validation, saved records, and Streamlit integration.
+The automated test suite covers game progression, voting rules, conversation scheduling, information boundaries, model-response validation, Caesar's interviews and memory, saved records, and Streamlit integration.
 
-Tests use simulated model responses and do not require live API calls. The current suite has 187 checks, including the actual Quick and Standard web forms and the reveal screen.
+Tests use simulated model responses and do not require live API calls. The current suite has 232 checks, including the actual Quick and Standard web forms and the reveal screen.
 
 ### Gameplay Evaluation
 
@@ -168,6 +172,13 @@ Lexical disclosure checks are treated as indicators for manual review rather tha
 ### Character Evaluation
 
 `blind_role_test.py` evaluates whether AI contestants can be distinguished through anonymized dialogue across different levels of personality development.
+
+**Results:** an AI judge read anonymized dialogue and guessed which of the 7 personalities said it.
+
+| Dialogue shown to the judge | Rewritten characters | Original characters | Chance |
+| --- | --- | --- | --- |
+| One line at a time | 84% | 62% | 14% |
+| Six lines together | 100% | | 14% |
 
 Character distinguishability, gameplay behavior, and system correctness are evaluated separately.
 

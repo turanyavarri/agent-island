@@ -212,7 +212,7 @@ class OfflineIsolationTests(unittest.TestCase):
         original = host.ask_ai
         with patch.object(llm, "_call", side_effect=AssertionError("Live client forbidden.")):
             callbacks = offline_services(game.load_services(connect_team=False))
-            self.assertEqual(callbacks["host_open"](["You", "Charmer"]), "Public test dialogue.")
+            self.assertIn("noon", callbacks["host_open"](["You", "Charmer"]))  # a fixed script, no model call
             line = callbacks["host_elimination"](("Charmer", "Villain"), [])
             self.assertIn("Abel", line)
             self.assertIn("Selena", line)
