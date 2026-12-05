@@ -216,15 +216,15 @@ def island_menu(view):
     if options.get("speak"):
         menu.append(("Say something to everyone at the Fire Pit", {"kind": "speak"}))
     for target in options.get("start_with", []):
-        menu.append((f"Pull {show_name(target)} aside for a 1-on-1", {"kind": "start", "target": target}))
+        menu.append((f"Start a private chat with {show_name(target)}", {"kind": "start", "target": target}))
     if options.get("leave"):
         others = [p for p in convo["people"] if p != HUMAN_NAME] if convo else []
         who = " and ".join(show_name(p) for p in others) or "this conversation"
-        menu.append((f"Leave your conversation with {who}", {"kind": "leave"}))
+        menu.append((f"Walk away from {who}", {"kind": "leave"}))
     for room in options.get("move_to", []):
         menu.append((f"Go to the {room}", {"kind": "move", "room": room}))
     if options.get("stay"):
-        label = "Stay in this conversation" if convo else "Stay put and listen"
+        label = "Keep talking" if convo else "Stay put and listen"
         menu.append((label, {"kind": "stay"}))
     return menu
 
@@ -236,21 +236,36 @@ def is_valid_island_choice(choice, menu):
 
 
 def island_situation(view):
-    """A few lines telling the player where they are and what they can still do."""
+    """A few lines telling the player where they are and what they can still do,
+    in Julia's words from show_words.py. Line 0 is a header for the terminal (the
+    app shows its own header and skips it); the app's "Your move" card shows the rest."""
+    import show_words
     room = my_room(view)
-    here = [show_name(p) for p in view.get("rooms", {}).get(room, []) if p != HUMAN_NAME]
-    lines = [f"--- Island Time, {island_clock(view)} | You're at the {room} ---",
-             "Here with you: " + (", ".join(here) if here else "nobody")]
+    beats = view.get("settings", {}).get("beats") or 1
+    step = min(view.get("clock", 0), beats - 1)
+    last_call = show_words.is_last_call(step, beats)
+    options = view.get("action_options", {})
     convo = my_convo(view)
+    me = show_name(HUMAN_NAME)
+
+    lines = [f"--- Island Time · {show_words.clock_label(step, beats)} | You're at the {room} ---"]
     if convo:
-        others = [show_name(p) for p in convo["people"] if p != HUMAN_NAME]
-        lines.append("You're in a 1-on-1 with " + " and ".join(others))
+        others = " and ".join(show_name(p) for p in convo["people"] if p != HUMAN_NAME)
+        lines.append(show_words.TURN_NOTICES["your_turn_in_chat"].format(other=others))
+    elif last_call:
+        lines.append(show_words.TURN_NOTICES["your_turn_last_call"].format(name=me))
+    else:
+        lines.append(show_words.your_turn_text(me, room == "Fire Pit", bool(options.get("move_to")),
+                                               bool(options.get("start_with"))))
+    lines.append(show_words.clock_label(step, beats))
+    here = [show_name(p) for p in view.get("rooms", {}).get(room, []) if p != HUMAN_NAME]
+    lines.append("Here with you: " + (", ".join(here) if here else "nobody"))
     moves = view.get("moves_left", {}).get(HUMAN_NAME)
     talks = view.get("convos_left", {}).get(HUMAN_NAME)
     if moves is not None and talks is not None:
-        lines.append(f"Moves left: {moves} | 1-on-1s left: {talks}")
+        lines.append(show_words.allowance_text(moves, talks))
     if view.get("cooldown", {}).get(HUMAN_NAME):
-        lines.append("You just finished a 1-on-1, so you can't start another one yet.")
+        lines.append("You just finished a private chat, so you can't start another one yet.")
     return lines
 
 

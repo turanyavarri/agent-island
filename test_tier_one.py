@@ -83,6 +83,7 @@ class TierOneTests(unittest.TestCase):
         contracts.TeamAdapterTests.run_contract(self, '''
         import ast
         from pathlib import Path
+        import screen_extras
         tree = ast.parse(Path(game.__file__).with_name("app.py").read_text())
         function = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "record_moves")
         class Session(dict):
@@ -94,13 +95,14 @@ class TierOneTests(unittest.TestCase):
         island.move(state, "Villain", "Beach")
         session = Session(moves=[], notice_cursor=0, services=game.load_services())
         namespace = {"st": types.SimpleNamespace(session_state=session), "human": human,
-                     "island": island, "HUMAN_NAME": "You"}
+                     "island": island, "screen_extras": screen_extras, "HUMAN_NAME": "You"}
         exec(compile(ast.Module(body=[function], type_ignores=[]), "app.py", "exec"), namespace)
         namespace["record_moves"](state)
         namespace["record_moves"](state)
         assert len(session.moves) == 1
         assert session.moves[0]["visible"]
-        assert session.moves[0]["text"] == island.notice_text(state["action_notices"][0], agents.SHOW_NAMES)
+        # Shown in Julia's turn-notice words (show_words.TURN_NOTICES), built from the same engine notice
+        assert session.moves[0]["text"] == screen_extras.notice_line(state["action_notices"][0], agents.SHOW_NAMES)
         ''')
 
     def test_new_saved_game_can_be_evaluated_without_inventing_missing_data(self):

@@ -26,6 +26,7 @@ import host
 import human
 import island
 import llm
+import screen_extras
 import show_words
 from game import HUMAN_NAME, NO_INPUT
 
@@ -309,7 +310,7 @@ def record_moves(state):
     for notice in notices[cursor:]:
         st.session_state.moves.append({
             "time": human.island_clock({"clock": notice["clock"], "settings": state["settings"]}),
-            "text": island.notice_text(notice, st.session_state.services["names"]),
+            "text": screen_extras.notice_line(notice, st.session_state.services["names"]),
             "visible": HUMAN_NAME in notice["visible_to"] or (HUMAN_NAME in state["cast"] and HUMAN_NAME not in state["players"]), "round": notice["round"],
         })
     st.session_state.notice_cursor = len(notices)
@@ -530,6 +531,7 @@ def feed_body(height):
 
     left = len(st.session_state.feed) - st.session_state.shown
     if left > 0:
+        screen_extras.render_waiting_quip(st.session_state.shown)
         nxt, skip = st.columns(2)
         if pace == "Click Next" and nxt.button("Next line", key="feed_next", type="primary", width="stretch"):
             reveal_next()
@@ -635,6 +637,8 @@ def stay_and_leave(actions, my_convo):
 
 def show_island_side():
     state = st.session_state.state
+    screen_extras.render_last_call(state)
+    screen_extras.render_turn_banner(state)
     if state["waiting_for"] == "jury_watch":
         with st.container(key="panel_turn"):
             st.markdown(f"<div class='ai-kicker'>You're on the jury</div><div class='ai-h'>The jury box</div>"
@@ -651,7 +655,8 @@ def show_island_side():
             if state["waiting_for"] == "island_action":
                 view = island.agent_view(state, HUMAN_NAME)
                 card_heading("Island Time", "Your move", "island_action")
-                for line in human.island_situation(view)[1:]:
+                screen_extras.render_hints(state, st.session_state.services["names"])
+                for line in human.island_situation(view)[2:]:  # [1] is in the turn banner
                     if line.startswith("Here with you"):
                         continue
                     st.markdown(f"<div style='font-size:.85rem'>{esc(line.strip('- '))}</div>",
@@ -735,6 +740,7 @@ def name_turn():
         card_heading("Casting", "Who are you?", "name")
         with st.form("name", border=False):
             name = st.text_input(tip["label"], placeholder=tip["example"], max_chars=human.MAX_NAME_LENGTH)
+            fact = screen_extras.fun_fact_input()
             st.markdown(f"<div class='ai-kicker' style='margin-top:10px'>{esc(show_words.INPUT_TIPS['casting']['label'])}</div>"
                         f"{tip_line('casting')}", unsafe_allow_html=True)
             answers = []
@@ -744,6 +750,7 @@ def name_turn():
             if st.form_submit_button("Join the island", type="primary", width="stretch"):
                 if human.is_valid_player_name(name):
                     save_casting_picks(answers)
+                    screen_extras.save_fun_fact(st.session_state.state, fact)
                     human.set_player_name(name)
                     submit(name.strip())
                 st.warning("Pick a different name: letters only, up to 15 characters, "
@@ -1367,6 +1374,7 @@ def show_producer_view():
                                 f"{label(change['observer'])} -> {label(change['target'])}: "
                                 f"{change['before']:+d} to {change['after']:+d} "
                                 f"({change['reason'].replace('_', ' ')})")
+        screen_extras.render_producer_extras(state, label)
         show_evaluation()
 
 
@@ -1432,7 +1440,7 @@ with main_column:
     if in_island_hour:
         show_island()
         st.write("")
-        show_feed(height=260)
+        screen_extras.render_collapsible_feed(feed_html(260))
     else:
         show_feed()
 with side_column:
