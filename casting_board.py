@@ -45,7 +45,7 @@ def human_can_see(state, notice):
     """One rule for the feed and the board, judged AT THE TIME of each notice: the human saw it
     if they were there, or if they were already in the jury box (which sees every notice from the
     round after their elimination on). Becoming a juror never unlocks what they missed earlier.
-    Bella: please confirm the jury box should see ALL notices; if not, change it here."""
+    Team decision (Sat): jurors see every notice (who moved, who started talking), never chat contents."""
     if HUMAN_NAME in (notice.get("visible_to") or []):
         return True
     out_since = human_out_since(state)

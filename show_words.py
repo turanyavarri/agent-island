@@ -448,6 +448,8 @@ RULES = [
             "Starting a private chat uses one of your chats immediately, even if the other person walks away.",
             "You can only start one private chat with the same person each Island Time.",
             "Group talk only happens at the Fire Pit. Anywhere else, staying just means waiting where you are.",
+            "The map shows where everyone is and who's talking. Your casting board only keeps what you saw "
+            "yourself. Nobody hears a private chat they weren't in.",
         ],
     },
     {
@@ -499,6 +501,8 @@ RULES = [
         "key": "jury", "title": "The jury", "unlocks": ["jury_box", "final_pitch"],
         "lock_text": "Unlocks at the final",
         "lines": [
+            "Voted out? From the jury box you see every move and every chat that starts on the island, "
+            "but never what's said in a private chat.",
             "The last two pairs pitch to the jury.",
             ("Each jury pair talks it over in private first. You don't have to agree.",
              {"feature": "deliberation"}),
