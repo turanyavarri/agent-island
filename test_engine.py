@@ -21,7 +21,7 @@ def services():
     result["names"] = dict(NAMES)
     result["active_roles"] = set(NAMES)
     result["human_pick_name"] = lambda: "Bella"
-    result["human_speak"] = lambda prompt: "1" if "winning pair" in prompt else "Public human line."
+    result["human_speak"] = lambda prompt: "2" if "pair home" in prompt else "Public human line."
     result["human_vote"] = lambda options, own, pairs=None: next(i for i in options if i != own)
     result["save_game"] = None
     return result

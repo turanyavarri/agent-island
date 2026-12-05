@@ -220,7 +220,7 @@ class PhaseWordsTests(unittest.TestCase):
         self.assertEqual(guide("island_hour", last_call=True)["key"], "last_call")
         self.assertEqual(guide("vote", voted_out=True)["key"], "jury_box")
         self.assertEqual(guide("jury_vote", finalist=True)["label"], "What's happening")
-        self.assertIn("WIN", guide("jury_vote")["text"])
+        self.assertIn("PAIR HOME", guide("jury_vote")["text"])
         self.assertEqual(guide("confessionals")["label"], "What's happening")
         self.assertEqual(guide("vote")["label"], "Your job")
         self.assertIsNone(guide("opening"))
@@ -234,7 +234,7 @@ class PhaseWordsTests(unittest.TestCase):
         self.assertTrue(any("noon to 6 pm" in line for line in island))
         self.assertFalse(any("noon to 4 pm" in line for line in island))
         self.assertIn("SEND ONE PAIR HOME", show_words.YOUR_JOB["vote"])
-        self.assertIn("WIN", show_words.YOUR_JOB["jury_vote"])
+        self.assertIn("PAIR HOME", show_words.YOUR_JOB["jury_vote"])  # every vote sends a pair home
 
     def test_opening_is_fixed_and_says_noon(self):
         line = host.host_open(["Charmer", "Villain"])

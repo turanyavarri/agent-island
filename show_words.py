@@ -96,13 +96,14 @@ PHASE_INTROS = {
     "vote": "You've had your conversations. Now let's see what they were worth.",
     "final_pitches": "One last chance to convince the people you left behind.",
     "deliberation": "The tables have turned. The people you voted out now hold your fate.",
-    "jury_vote": "The jury has heard enough. Time to decide.",
+    "jury_vote": "The jury has heard enough. One more pair goes home.",
     "reveal": "And now, darlings, the part I've been waiting for. Shall we see what really happened?",
     "immunity": "One lucky pair gets a little breathing room.",
     "last_call": "Last call, darlings! Finish those conversations.",
     "notebook": "Any interesting discoveries? Jot them down while they're fresh.",
     "jury_box": "Your island vacation isn't quite over yet, darling.",
     "vote_results": "The votes are in, darlings.",
+    "jury_result": "The jury has made its choice. But there's one little secret we haven't settled yet, darlings.",
     "final_guesses": "One last guess from everyone. Who's been hiding in plain sight?",
 }
 
@@ -126,8 +127,9 @@ YOUR_JOB = {
     "jury_box": "Watch the rest of the game and get ready to vote in the final. You can still win by staying hidden.",
     "final_pitches": "Tell the jury why your pair deserves to win.",
     "deliberation": "Talk the finalists over with your partner. You don't have to agree.",
-    "jury_vote": "Vote for the pair you want to WIN.",
+    "jury_vote": "Vote to SEND ONE LAST PAIR HOME. The remaining pair wins the jury's vote.",
     "final_guesses": "Every other contestant makes one last private guess about who the human is.",
+    "jury_result": "The remaining pair wins the jury's vote. One secret is still left: did anyone ever name the human?",
     "reveal": "See who was who, every guess about the human, the chats you missed and what Caesar was thinking.",
 }
 
@@ -135,11 +137,11 @@ YOUR_JOB = {
 YOUR_JOB_AS = {
     ("final_pitches", "juror"): "Listen to the finalists' pitches. You'll vote soon.",
     ("deliberation", "finalist"): "The jury is talking it over. Finalists watch, but don't speak.",
-    ("jury_vote", "finalist"): "The jury is voting. Finalists don't vote: wait for the result.",
+    ("jury_vote", "finalist"): "The jury is voting on which pair goes home. Finalists don't vote: wait for the result.",
 }
 
 # Phases where the player only watches: the screen labels them "What's happening", not "Your job".
-WATCHING = {"confessionals", "vote_results", "final_guesses", "reveal"}
+WATCHING = {"confessionals", "vote_results", "jury_result", "final_guesses", "reveal"}
 
 # Engine phase -> the key above. None: no Caesar card for that step.
 PHASE_WORDS_KEY = {
@@ -149,17 +151,21 @@ PHASE_WORDS_KEY = {
     "notebook": "notebook", "confessionals": "confessionals", "vote": "vote",
     "elimination": "vote_results", "final_pitches": "final_pitches",
     "jury_deliberation": "deliberation", "jury_vote": "jury_vote",
-    "final_guesses": "final_guesses", "final_result": "reveal", "finished": "reveal",
+    "final_guesses": "final_guesses", "final_result": "jury_result", "finished": "reveal",
 }
 
 
-def phase_guide(phase, *, last_call=False, voted_out=False, finalist=False):
+def phase_guide(phase, *, last_call=False, voted_out=False, finalist=False, immunity=True):
     """Caesar's card for the engine's current phase, worded for this player.
     last_call: Island Time's last hour. voted_out: the human is in the jury box.
     finalist: the human's pair made the final (False at the final = they're a juror).
+    immunity: False when this round has no immunity (Quick, or Standard after round 1), so the
+    round_twist step shows no immunity card (Caesar's prediction there is secret anyway).
     Returns {"key", "caesar", "label", "text"}, or None when the phase has no card."""
     key = PHASE_WORDS_KEY.get(phase)
     if key is None:
+        return None
+    if key == "immunity" and not immunity:
         return None
     if key == "island_time" and last_call:
         key = "last_call"
@@ -192,7 +198,7 @@ TIPS = {
     "final_pitch": "Tell the jury why your pair deserves to win. Make it count.",
     "deliberation": "Talk it over with your partner before the jury votes. You don't have to agree.",
     "spokesperson": "Caesar picked you to speak for your pair. Make your case.",
-    "jury_vote": "This vote crowns a winner. Which pair played the best game?",
+    "jury_vote": "The last cut: send one pair home, and the remaining pair wins the jury's vote. Who played the weaker game?",
 }
 
 
@@ -272,9 +278,23 @@ def relationship_hint(who, score):
 
 
 # ---------- vote results ----------
-def vote_line(pair_number, names, votes):
-    """Pairs are numbered from 1 on screen: vote_line(1, 'Abel & Dylan', 2)."""
-    return f"Pair {pair_number} ({names}): {votes} vote{'s' if votes != 1 else ''}"
+def vote_line(pair_number, names, votes, send_home=False):
+    """Pairs are numbered from 1 on screen: vote_line(1, 'Abel & Dylan', 2).
+    send_home=True for the jury: 'Pair 1 (Abel & Dylan): 2 votes to send home'."""
+    return f"Pair {pair_number} ({names}): {votes} vote{'s' if votes != 1 else ''}" + (" to send home" if send_home else "")
+
+
+# The vote screen says why a pair isn't on the ballot. {pairs}: "Dylan & Selena".
+IMMUNE_NOT_ON_BALLOT = "{pairs} {verb} immune this round, so {pronoun} not on the ballot."
+# The ballot names every pair you CAN'T pick, so the whole field is visible. {pair}: "You & Abel".
+OWN_PAIR_NOT_ON_BALLOT = "{pair} is your own pair, so it's not on the ballot."
+
+
+def immune_note(pair_names):
+    """pair_names: ["Dylan & Selena", ...] for the immune pairs. "" when there are none."""
+    if not pair_names:
+        return ""
+    return IMMUNE_NOT_ON_BALLOT.format(pairs=" and ".join(pair_names), verb="are", pronoun="they're")
 
 
 # ---------- the reveal ----------
@@ -383,7 +403,7 @@ RULES = [
         "key": "pairs", "title": "Pairs and the vote", "unlocks": "intro",
         "lines": [
             "Caesar picks the pairs. You compete as a pair: if your pair is voted out, you both join the jury.",
-            "Each round, everyone votes out one pair. You can't vote for your own.",
+            "Each round, everyone votes for a pair to send home, and the pair with the most votes goes. You can't vote for your own.",
         ],
     },
     {
@@ -425,7 +445,7 @@ RULES = [
             "and only the two of you hear them.",
             "A private chat lasts 4 lines. You can walk away early, and walking away can say "
             "just as much as staying.",
-            "Starting a private chat uses one of yours right away, even if the other person walks away.",
+            "Starting a private chat uses one of your chats immediately, even if the other person walks away.",
             "You can only start one private chat with the same person each Island Time.",
             "Group talk only happens at the Fire Pit. Anywhere else, staying just means waiting where you are.",
         ],
@@ -435,7 +455,7 @@ RULES = [
         "lines": [
             "You're one person alone against the whole cast, so Caesar lends you a little help. Anything marked \"Caesar's helping hand\" is that help.",
             "It's only ever a look at what he's noticed: his notebook, and question ideas in your partner chat.",
-            "He isn't on your side. His pairings, immunity, tie-breaks and eliminations treat everyone the same.",
+            "His help is just for you, but his decisions stay fair: his pairings, immunity, tie-breaks and eliminations treat everyone the same.",
             "Only you get it. The contestants never see it.",
         ],
     },
@@ -443,7 +463,7 @@ RULES = [
         "key": "caesar_notebook", "title": "Caesar's notebook", "unlocks": "caesar_notebook",
         "lock_text": "Unlocks during the interviews",
         "lines": [
-            "Caesar takes notes on everyone during the interviews: what they revealed, and a storyline he suspects.",
+            "Caesar takes notes on everyone during the interviews: what he noticed, and how he thinks things might unfold. They're his reads, and he can be wrong.",
             "His notes only hold what everyone heard out loud, never secrets or private chats.",
             "When Caesar draws on a note later, his line is tagged \"From his notebook\" and the card is marked.",
         ],
@@ -460,7 +480,7 @@ RULES = [
         "key": "confessionals", "title": "Confessionals and the human", "unlocks": "confessionals",
         "lock_text": "Unlocks after your first Island Time",
         "lines": [
-            "After Island Time, each contestant tells the camera what they really think.",
+            "After Island Time, the other contestants each tell the camera, in private, what they really think. You don't do one.",
             ("They also name who they suspect is the human. You never see their guesses until the end.",
              {"feature": "detection"}),
             ("Before the reveal, every other contestant, jurors included, makes one final guess.",
@@ -484,7 +504,9 @@ RULES = [
              {"feature": "deliberation"}),
             ("Then Caesar picks a spokesperson from each jury pair, and they debate.",
              {"feature": "deliberation", "standard": True}),
-            "Everyone on the jury votes on their own. Caesar breaks a tie.",
+            "Every vote in this game sends a pair home, the jury's too: each juror votes on their own to send "
+            "one finalist pair home, and the remaining pair wins the jury's vote. Caesar breaks a tie.",
+            "The jury's choice isn't always the final word: if nobody ever named the human, the human wins alone.",
         ],
     },
     {
@@ -555,7 +577,7 @@ INPUT_TIPS = {
     "confess": {"label": "Your confession", "tip": "Only the audience hears this. The other contestants never see it.", "example": "I don't trust Selena at all."},
     "vote": {"label": "Who should go home?", "tip": TIPS["vote"], "example": None},
     "pitch": {"label": "Your pitch to the jury", "tip": TIPS["final_pitch"], "example": INPUT_PLACEHOLDERS["final_pitch"]},
-    "jury_vote": {"label": "Which pair should win?", "tip": TIPS["jury_vote"], "example": None},
+    "jury_vote": {"label": "Which pair should go home?", "tip": TIPS["jury_vote"], "example": None},
 }
 
 CASTING_PICKS = [
@@ -587,8 +609,8 @@ PHASE_NOW = {
     "elimination": "Elimination: Caesar reveals who's leaving the island.",
     "final_pitches": "The final: " + PHASE_INTROS["final_pitches"],
     "deliberation": PHASE_INTROS["deliberation"],
-    "jury_vote": "Jury vote: the eliminated contestants decide which pair wins.",
-    "final_result": "Caesar is revealing the winners.",
+    "jury_vote": "Jury vote: the eliminated contestants send one last pair home. The remaining pair wins the jury's vote.",
+    "final_result": "Caesar reveals the jury's choice. One secret is still left.",
     "finished": "Game over. Time to find out who everyone really was.",
 }
 
@@ -647,6 +669,7 @@ LOADING = {
     "deliberation": ("The jury is talking it over", "Juries are like soufflés. Never rush them."),
     "final_guesses": ("Everyone is making a final guess about the human", "Who's been hiding in plain sight?"),
     "reveal": ("Opening the vault", "All the secrets, darling. Every last one."),
+    "jury_result": ("The jury is counting", "One more pair goes home. Who's still standing?"),
 }
 
 # Engine phase -> the LOADING entry to show while that phase is working.
@@ -656,7 +679,7 @@ LOADING_FOR_PHASE = {
     "island_hour": "island_time", "talk": "island_time", "notebook": "notebook",
     "confessionals": "confessionals", "vote": "vote", "elimination": "elimination",
     "round_end": "elimination", "final_pitches": "pitches", "jury_deliberation": "deliberation",
-    "jury_vote": "final", "final_guesses": "final_guesses", "final_result": "reveal", "finished": "reveal",
+    "jury_vote": "final", "final_guesses": "final_guesses", "final_result": "jury_result", "finished": "reveal",
 }
 
 

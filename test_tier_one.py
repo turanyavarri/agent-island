@@ -110,7 +110,7 @@ class TierOneTests(unittest.TestCase):
         import evaluate
         from pathlib import Path
         services = game.load_services()
-        services["human_speak"] = lambda prompt: "skip" if "private partner wish" in prompt else "1" if "winning pair" in prompt else "I will support my partner."
+        services["human_speak"] = lambda prompt: "skip" if "private partner wish" in prompt else "2" if "pair home" in prompt else "I will support my partner."
         services["human_vote"] = lambda options, own, pairs=None: next(i for i in options if i != own)
         services["human_island_action"] = lambda view: {"kind": "stay"}
         options = game.startup_config()

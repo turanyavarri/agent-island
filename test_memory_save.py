@@ -78,7 +78,7 @@ class IntegrationTests(unittest.TestCase):
         os.chdir(self.folder.name)
         self.services = game.load_services(connect_team=False)
         self.services["human_speak"] = lambda prompt: (
-            "1" if "winning pair" in prompt else
+            "2" if "pair home" in prompt else
             "PRIVATE-HUMAN" if "confessional" in prompt else "Public human turn."
         )
         self.services["human_vote"] = lambda options, own, pairs=None: next(number for number in options if number != own)

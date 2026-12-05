@@ -245,11 +245,22 @@ def format_pairs(pairs, names):
     )
 
 
-def totals_text(totals, pairs, names):
-    """Vote totals in words, one line per pair: 'Pair 1 (Abel & Dylan): 2 votes'."""
+def jury_ballot_for(goes_home):
+    """Every vote the player sees sends a pair home, the jury's too. The engine still counts a
+    juror's ballot as the finalist pair that STAYS (and wins), so the human's choice is converted
+    here, at the input boundary: send pair 0 home -> ballot 1, send pair 1 home -> ballot 0.
+    Saved jury_votes keep meaning "the pair this juror kept", for evaluate.py and the reveal."""
+    if goes_home not in (0, 1) or type(goes_home) is not int:
+        raise ValueError("The jury sends home finalist pair 0 or 1.")
+    return 1 - goes_home
+
+
+def totals_text(totals, pairs, names, send_home=False):
+    """Vote totals in words, one line per pair: 'Pair 1 (Abel & Dylan): 2 votes'.
+    send_home=True labels them '... 2 votes to send home' (the jury's)."""
     from show_words import vote_line
     return "\n".join(
-        vote_line(i + 1, f"{show(pairs[i][0], names)} & {show(pairs[i][1], names)}", totals.get(i, 0))
+        vote_line(i + 1, f"{show(pairs[i][0], names)} & {show(pairs[i][1], names)}", totals.get(i, 0), send_home)
         for i in range(len(pairs))
     )
 
@@ -1483,16 +1494,20 @@ def _step(state, services, player_input=NO_INPUT):
         state["winner"] = state["pairs"][winner]
         pair = state["winner"]
 
+        # Every vote in the game sends a pair home, the jury's too. A juror's ballot names the
+        # pair they want to stay; with two finalist pairs, that's a vote to send the other home.
+        send_home = {i: totals.get(1 - i, 0) for i in (0, 1)}
         state["events"].append(
-            "Jury totals:\n" + totals_text(totals, state["pairs"], names)
+            "The jury's vote:\n" + totals_text(send_home, state["pairs"], names, send_home=True)
         )
 
         public_line(
             state,
             "Game",
             (
-                f"WINNERS: "
-                f"{show(pair[0], names)} & {show(pair[1], names)}"
+                # With the secret win still to settle, the jury's pair isn't the final winner yet
+                ("THE JURY'S CHOICE, LAST PAIR STANDING: " if features["detection"] else "WINNERS: ")
+                + f"{show(pair[0], names)} & {show(pair[1], names)}"
             ),
         )
 
@@ -1545,7 +1560,7 @@ def read_player_input(state, services):
 
     if kind == "jury_vote":
         print(
-            "Jury vote: choose the pair you want to WIN."
+            "Jury vote: send one more pair home. The pair left standing wins."
         )
 
         print(
@@ -1557,11 +1572,11 @@ def read_player_input(state, services):
 
         while True:
             choice = services["human_speak"](
-                "Vote for the winning pair [1, 2]: "
+                "Send which pair home? [1, 2]: "
             ).strip()
 
             if choice in ("1", "2"):
-                return int(choice) - 1
+                return jury_ballot_for(int(choice) - 1)
 
             print("Please enter 1 or 2.")
 

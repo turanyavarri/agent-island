@@ -835,9 +835,8 @@ def how_to_play(*, standard):
          "Blend in. Build relationships. Play the game."),
 
         ("Two ways to win, darling",
-         "WIN WITH THE JURY\n"
-         "Survive the votes with your partner. At the final, the contestants who were voted out "
-         "become the jury and pick the winning pair.\n\n"
+         "WIN WITH YOUR PARTNER\n"
+         "Survive the votes together. Convince the jury to keep your pair at the final.\n\n"
          "OR KEEP YOUR SECRET\n"
          "All game long, the other contestants privately guess who the human is. If none of those "
          "guesses is ever you, you win alone, whatever the jury decides, even if you've been voted out. "
@@ -845,14 +844,14 @@ def how_to_play(*, standard):
          "Who says you have to survive to win?"),
 
         ("Here's how the show works",
-         "1. MEET THE CAST\n"
-         "2. GET YOUR PARTNER\n"
-         f"3. ISLAND TIME · {clock}\n"
+         "1. MEET THE CAST: everyone introduces themselves and answers my question\n"
+         "2. GET YOUR PARTNER: I pick the pairs. You compete together and go home together\n"
+         f"3. ISLAND TIME · {clock}: move between rooms, pull people aside, talk at the Fire Pit\n"
          "4. THE VOTE: one pair goes home\n"
-         "5. THE FINAL: the jury crowns a winner\n"
+         "5. THE FINAL: the jury sends one last pair home; the remaining pair wins the jury's vote\n"
          + (f"\n{twice.strip()}\n" if twice else "") + "\n"
-         "I'll explain each step when we get there. You're rather outnumbered, poor darling, "
-         "so my notebook and the rules are always one click away."),
+         "I'll explain each step when we get there. You're rather outnumbered, poor darling, so my "
+         "casting board (everyone you've met, with my notes) and the rules are always one click away."),
     ]
 
 

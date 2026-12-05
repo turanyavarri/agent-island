@@ -27,6 +27,7 @@ import human
 import island
 import llm
 import screen_extras
+import casting_board
 import show_words
 from game import HUMAN_NAME, NO_INPUT
 
@@ -386,13 +387,14 @@ def name_of(person):
 
 def record_moves(state):
     """Use the engine's notice records rather than guessing from snapshots."""
+    import casting_board  # here too: some tests lift this function out of app.py on its own
     notices = state.get("action_notices", [])
     cursor = st.session_state.get("notice_cursor", 0)
     for notice in notices[cursor:]:
         st.session_state.moves.append({
             "time": human.island_clock({"clock": notice["clock"], "settings": state["settings"]}),
             "text": screen_extras.notice_line(notice, st.session_state.services["names"]),
-            "visible": HUMAN_NAME in notice["visible_to"] or (HUMAN_NAME in state["cast"] and HUMAN_NAME not in state["players"]), "round": notice["round"],
+            "visible": casting_board.human_can_see(state, notice), "round": notice["round"],  # one rule for feed and board
         })
     st.session_state.notice_cursor = len(notices)
 
@@ -652,7 +654,9 @@ def phase_card():
     state = st.session_state.state
     voted_out = HUMAN_NAME in state.get("cast", []) and HUMAN_NAME not in state["players"]
     finalist = not voted_out and any(HUMAN_NAME in pair for pair in state.get("pairs", []))
-    return start, show_words.phase_guide(phase, voted_out=voted_out, finalist=finalist)
+    immunity = bool(state.get("settings", {}).get("twists")) and state.get("round") == 1  # Standard, round 1
+    return start, show_words.phase_guide(phase, voted_out=voted_out, finalist=finalist, immunity=immunity,
+                                         last_call=screen_extras.last_call_now(state))
 
 
 def card_pending():
@@ -770,16 +774,18 @@ def interview_html():
     seen = revealed_lines(current_phase_start())
     if not seen or not order:
         return None
-    seen_set = set(seen)
-    current = next((n for n in order if seen[-1] in logs.get(n, [])), None)
-    if current is None:
+    import casting_board
+    on_stage = casting_board.interview_on_stage(order, logs, seen)
+    if on_stage is None:
         return None
+    current, count = on_stage
     number = order.index(current)
-    shown = [line for line in logs[current] if line in seen_set]
+    log = logs[current]
+    shown = log[:count]
     entry = (state.get("caesar_notebook") or {}).get(current)
     saved = ""
-    if entry and entry.get("source_lines") and entry["source_lines"][-1] in seen_set:
-        fly = " new" if seen[-1] == entry["source_lines"][-1] else ""  # it flies in once, when it's saved
+    if entry and count == len(log):
+        fly = " new" if seen[-1] == log[-1] else ""  # it flies in once, when it's saved
         saved = (f"<div class='ai-saved{fly}'>📓 Saved to Caesar's notebook"
                  "<span>Open it from the top bar</span></div>")
     done = "".join(f"<span class='ai-done'>{avatar(n)}</span>" for n in order[:number])
@@ -1115,10 +1121,17 @@ def vote_turn():
     state = st.session_state.state
     options = game.eligible_pairs(state, HUMAN_NAME)  # skips your pair and immune pairs
     labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p])}" for p in options}  # shown from 1
+    immune = [human.format_pair(state["pairs"][p]) for p in state.get("immune_pairs", [])]
     with st.container(key="panel_turn"):
         card_heading("Vote phase", "Who goes home?", "vote")
-        choice = st.radio(show_words.INPUT_TIPS["vote"]["label"], options, format_func=labels.get)
-        if st.button("Cast vote", type="primary", width="stretch"):
+        own = game.find_my_pair(HUMAN_NAME, state["pairs"])
+        unavailable = ([show_words.OWN_PAIR_NOT_ON_BALLOT.format(pair=human.format_pair(state["pairs"][own]))]
+                       if own is not None else []) + ([show_words.immune_note(immune)] if immune else [])
+        if unavailable:  # name every pair that isn't on the ballot, and why
+            st.caption(" ".join(unavailable))
+        # index=None: no pair is picked until the player picks one, so nobody casts a vote by accident
+        choice = st.radio(show_words.INPUT_TIPS["vote"]["label"], options, format_func=labels.get, index=None)
+        if st.button("Cast vote", type="primary", width="stretch", disabled=choice is None):
             submit([choice] if human.RANKED_VOTES else choice)
 
 
@@ -1126,10 +1139,10 @@ def jury_turn():
     state = st.session_state.state
     labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p])}" for p in (0, 1)}  # shown from 1
     with st.container(key="panel_turn"):
-        card_heading("Jury vote", "Crown the winners", "jury_vote")
-        choice = st.radio(show_words.INPUT_TIPS["jury_vote"]["label"], (0, 1), format_func=labels.get)
-        if st.button("Cast jury vote", type="primary", width="stretch"):
-            submit(choice)
+        card_heading("Jury vote", "Send one more pair home", "jury_vote")
+        goes_home = st.radio(show_words.INPUT_TIPS["jury_vote"]["label"], (0, 1), format_func=labels.get, index=None)
+        if st.button("Cast jury vote", type="primary", width="stretch", disabled=goes_home is None):
+            submit(game.jury_ballot_for(goes_home))  # the engine counts the pair that STAYS (and wins)
 
 
 TEXT_TURNS = {  # kind -> (kicker, title, button, dark panel?)

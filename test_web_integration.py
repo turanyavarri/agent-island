@@ -64,7 +64,9 @@ class WebIntegrationTests(unittest.TestCase):
                     pick.click().run()
                     continue
                 elif kind in ("vote", "jury_vote"):
-                    at.radio[0].set_value(game.eligible_pairs(state, "You")[0] if kind == "vote" else 0)
+                    # the button stays disabled until a pair is picked (no accidental default vote)
+                    assert next(b for b in at.button if b.label in ("Cast vote", "Cast jury vote")).disabled
+                    at.radio[0].set_value(game.eligible_pairs(state, "You")[0] if kind == "vote" else 0).run()
                     label = "Cast vote" if kind == "vote" else "Cast jury vote"
                 else:
                     raise AssertionError(f"Unhandled input: {kind}")

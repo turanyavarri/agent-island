@@ -48,8 +48,8 @@ class TeamAdapterTests(unittest.TestCase):
             def answer(prompt):
                 if "private partner wish" in prompt:
                     return "skip"
-                if "winning pair" in prompt:
-                    return "1"
+                if "pair home" in prompt:
+                    return "2"  # send pair 2 home = keep pair 1
                 if "Rank the pairs" in prompt:
                     return "0, 1, 2"
                 return "I will support my partner."
@@ -84,8 +84,8 @@ class TeamAdapterTests(unittest.TestCase):
                     return ",".join(str(p + 1) for p in allowed) if ranked else str(allowed[0] + 1)
                 if "private partner wish" in prompt:
                     return "skip"
-                if "winning pair" in prompt:
-                    return "1"
+                if "pair home" in prompt:
+                    return "2"  # send pair 2 home = keep pair 1
                 return "I will support my partner."
             value = game.NO_INPUT
             with contextlib.redirect_stdout(io.StringIO()), patch("builtins.input", side_effect=answer):
