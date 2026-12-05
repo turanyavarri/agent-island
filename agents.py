@@ -589,11 +589,13 @@ def interview_bio(name, player_picks=None):
 
 # Interview: the contestant answers Caesar's question. This answer IS their intro.
 # Returns 1-2 sentences. Falls back to a normal intro if the AI gives nothing usable.
-def agent_interview_answer(name, question):
+# earlier: the interview so far (Standard's follow-up), like ["Caesar: ...", "Selena: ..."]
+def agent_interview_answer(name, question, earlier=None):
     instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
+    so_far = ("Your interview so far:\n" + "\n".join(earlier) + "\n\nNow he follows up:\n") if earlier else "He asks you:\n"
     prompt = (
         "It's opening night. Pairs have not been formed yet, and you're meeting everyone for the first time. "
-        "Caesar, the host, is interviewing each contestant in front of the whole island. He asks you:\n"
+        "Caesar, the host, is interviewing each contestant in front of the whole island. " + so_far +
         f"\"{question}\"\n\n"
         "Answer him in 1-2 sentences, in your own voice. This answer is how everyone meets you, "
         "so let your personality show through what you choose to say and HOW you say it. Hint, "

@@ -484,7 +484,17 @@ def next_speaker():
     return None
 
 
+def notebook_tags():
+    """Caesar line -> "Selena's interview, Dylan's interview", for lines that cite his notebook."""
+    state = st.session_state.state
+    notebook = state.get("caesar_notebook") or {}
+    names = {e["id"]: e.get("name", "") for e in notebook.values() if e}
+    return {line.strip(): ", ".join(f"{names[i]}'s interview" for i in ids if i in names)
+            for line, ids in (state.get("notebook_citations") or {}).items() if any(i in names for i in ids)}
+
+
 def feed_html(height):
+    citations = notebook_tags()
     rows = []
     for kind, text in st.session_state.feed[:st.session_state.shown]:
         if kind == "phase":
@@ -495,6 +505,9 @@ def feed_html(height):
             if sep and len(speaker) <= 24 and "Pair" not in speaker:
                 host = " host" if speaker.strip() == "Caesar" else ""
                 rows.append(f"<div class='ai-feed-line{host}'><b>{esc(speaker)}:</b> {esc(words)}</div>")
+                if host and words.strip() in citations:  # Caesar drew on his notebook for this line
+                    rows.append(f"<div class='ai-note' style='margin:-2px 0 6px 12px'>From his notebook · "
+                                f"{esc(citations[words.strip()])}</div>")
             elif line.strip():
                 rows.append(f"<div class='ai-feed-line'>{esc(line)}</div>")
     if st.session_state.shown < len(st.session_state.feed):
@@ -697,7 +710,8 @@ def show_whispers(my_convo):
 
 def text_turn(kind, kicker, title, button, dark=False):
     tip = show_words.INPUT_TIPS[kind]
-    question = (st.session_state.state.get("interview_questions", {}).get(HUMAN_NAME)
+    state = st.session_state.state
+    question = ((state.get("interview_current_question") or state.get("interview_questions", {}).get(HUMAN_NAME))
                 if kind == "intro" else None)
     if question:
         kicker, title, button = "Opening interview", "Caesar has a question for you", "Answer Caesar"
@@ -1165,6 +1179,7 @@ def pair_chat_body(kind, convo):
                 unsafe_allow_html=True)
     if kind == "partner_line":
         with st.expander("Caesar's coaching · only you can see this"):
+            helping_hand_badge()
             st.caption(show_words.PARTNER_COACHING_INTRO)
             for i, question in enumerate(show_words.PARTNER_COACHING):
                 if st.button(question, key=f"coach_{i}"):
@@ -1175,6 +1190,63 @@ def pair_chat_body(kind, convo):
             if human.is_valid_speech(text):
                 submit(text.strip())
             st.warning("Please write your line first.")
+
+
+# ---------- Caesar's notebook (for the human's eyes only) ----------
+# Caesar lets the human look because they're alone against the whole cast. Contestants never
+# see it. Entries come only from the public interviews (game.py fills state["caesar_notebook"]).
+
+def helping_hand_badge():
+    """The small badge on every bit of help Caesar gives the human: his notebook and his
+    partner-chat coaching."""
+    st.markdown(
+        "<span style='display:inline-flex;align-items:center;gap:5px;font-size:.72rem;font-weight:600;"
+        "letter-spacing:.02em;padding:2px 9px;border-radius:999px;border:1px solid #a64f2c;color:#a64f2c;"
+        "background:#fff6ea;margin:2px 0 6px'>"
+        "<svg aria-hidden='true' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' "
+        "stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M18 11V6a2 2 0 0 0-4 0'/>"
+        "<path d='M14 10V4a2 2 0 0 0-4 0v2'/><path d='M10 10.5V6a2 2 0 0 0-4 0v8'/>"
+        "<path d='M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15'/></svg>"
+        f"{esc(show_words.HELPING_HAND)}</span>", unsafe_allow_html=True)
+
+
+def show_caesar_notebook():
+    state = st.session_state.state
+    notebook = state.get("caesar_notebook") or {}
+    if not notebook:
+        return
+    interviewing = state.get("phase") == "intro"  # the engine's name for the interview phase
+    with st.container(key="panel_notebook"):
+        with st.expander("Caesar's notebook · for your eyes only", expanded=interviewing):
+            # Kicker and heading so it never looks like the player's own notebook
+            card_heading("From the host's desk", "Caesar's notebook")
+            helping_hand_badge()
+            st.markdown("<div class='ai-tip'>Darling, between us: here's what I'm noticing. "
+                        "Don't let them see you looking.</div>", unsafe_allow_html=True)
+            if state.get("notebook_used"):
+                st.markdown(f"<div class='ai-tip'>{esc(show_words.TIPS['caesar_notebook_used'])}</div>",
+                            unsafe_allow_html=True)
+            order = state.get("interview_order") or list(notebook)
+            used = set(state.get("notebook_used") or [])
+            for role in reversed([r for r in order if r in notebook]):  # newest first
+                entry = notebook[role]
+                title = "Caesar's read on you" if role == HUMAN_NAME else name_of(role)  # never the hidden role
+                if entry and entry.get("id") in used:
+                    title += " · just used"  # the card Caesar drew on most recently
+                st.markdown(f"**{esc(title)}**")
+                if not entry:
+                    st.markdown("<div class='ai-note'>Caesar is keeping this one to himself.</div>",
+                                unsafe_allow_html=True)
+                    continue
+                rows = [("Revealed", entry.get("observation")), ("Quote", entry.get("quote")),
+                        ("Storyline", entry.get("storyline"))]
+                for name, text in rows:
+                    if text:
+                        shown = f"\u201c{esc(text)}\u201d" if name == "Quote" else esc(text)
+                        st.markdown(f"<div style='font-size:.86rem'><b>{name}:</b> {shown}</div>",
+                                    unsafe_allow_html=True)
+                if entry.get("aside"):
+                    st.markdown(f"<div class='ai-tip'><i>{esc(entry['aside'])}</i></div>", unsafe_allow_html=True)
 
 
 # ---------- producer view (hidden info, for testing) ----------
@@ -1371,6 +1443,8 @@ with side_column:
         show_island_side()
     else:
         show_turn()
+    st.write("")
+    show_caesar_notebook()
 
 if producer:
     st.write("")

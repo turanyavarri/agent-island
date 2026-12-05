@@ -1,14 +1,19 @@
 """
 host.py - the show's host.
 
-The host only TALKS. Bella's code decides what actually happened
-(who's paired, who's out) and passes those facts in; the host just
-announces them. The host never counts votes.
+Caesar talks AND makes a few judgment calls: the pairs, immunity, tie-breaks, his secret
+prediction and jury spokespeople. Every decision comes back as JSON that the code checks
+before anything happens, and a bad answer has a safe fallback. Bella's engine still decides
+what actually happened (votes, who's out); Caesar never counts votes.
+
+Caesar's memory: during the interviews he writes a notebook (host_interview_close). Later,
+caesar_memory.py retrieves the notebook cards and public lines that fit each moment
+(eliminations, immunity, tie-breaks, predictions), and he cites the ids he used.
 
 Functions other files use:
     host_open(players)                          -> opening line (str)
     host_announce_pairs(pairs)                  -> reveals the pairs (str)
-    host_announce_elimination(pair, transcript) -> reveals who's out (str)
+    host_announce_elimination(pair, transcript, memory=None) -> reveals who's out (str), may call back
     host_react(transcript, situation)           -> live reaction to a conversation (str), not used yet
     host_break_tie(transcript, pairs, tied, purpose)
                                                 -> {"pair_number": 1, "reason": "..."} (sees each tied pair's whole game)
@@ -17,14 +22,18 @@ Functions other files use:
     host_interview_questions(contestants, bios) -> {role: Caesar's question}
     host_pick_pairs(players, transcript, player_picks)
                                                 -> {"pairs": [...], "announcement": str} or None
-    host_predict(transcript, pairs, immune_pairs=None)
-                                                -> Caesar's secret prediction (pair number)
+    host_predict(transcript, pairs, immune_pairs=None, memory=None)
+                                                -> Caesar's secret prediction (pair number), with retrieval
+    host_interview_followup(name, lines)        -> Standard's follow-up question (str)
+    host_interview_close(name, lines, answers)  -> {"reaction": str, "entry": notebook entry or None}
 """
 
 import random
+import re
 
 from llm import ask_ai, ask_ai_json
 from agents import SHOW_NAMES, format_pairs, role_for_name, pronouns_text, interview_bio
+import caesar_memory
 
 
 # The host's personality: an original host inspired by Caesar Flickerman.
@@ -280,7 +289,27 @@ def host_announce_pairs(pairs):
 # Returns {"pairs": [("Charmer", "You"), ...], "announcement": "..."},
 # or None if the AI's answer isn't a valid pairing. Then the engine should fall back
 # to random pairs and host_announce_pairs, exactly like before.
-def host_pick_pairs(players, transcript=None, player_picks=None, rng=random):
+def _cited(result, hits):
+    """The ids Caesar cited, checked against what was retrieved. Fake mode cites the top
+    notebook hit, so the notebook highlights can be tested for free."""
+    import llm
+    cited = result.get("used") if isinstance(result, dict) else None
+    if getattr(llm, "FAKE_AI", False) and not cited:
+        cited = [h["id"] for h in hits if h["kind"] == "notebook"][:1]
+    return caesar_memory.checked_citations(cited, hits)
+
+
+def _notebook_text(notebook):
+    """Every notebook card for the pairing prompt. Only 6-8 cards, so this is plain context, not retrieval."""
+    cards = [e for e in (notebook or {}).values() if e]
+    if not cards:
+        return ""
+    lines = [f"[{e['id']}] {e.get('name', '')}: revealed: {e.get('observation', '')} | "
+             f"quote: \"{e.get('quote', '')}\" | storyline: {e.get('storyline', '')}" for e in cards]
+    return "YOUR NOTEBOOK FROM TONIGHT (cite the ids you use in \"used\"):\n" + "\n".join(lines) + "\n\n"
+
+
+def host_pick_pairs(players, transcript=None, player_picks=None, rng=random, notebook=None):
     if len(players) % 2 or len(set(players)) != len(players):
         return None
     order = players[:]
@@ -289,14 +318,16 @@ def host_pick_pairs(players, transcript=None, player_picks=None, rng=random):
     heard = "\n".join((transcript or [])[-20:]) or "(No interviews yet.)"
     question = (
         "You've just interviewed every contestant on opening night. Their casting tapes:\n" + tapes
-        + "\n\nWhat they said in their interviews:\n" + heard
+        + "\n\nWhat they said in their interviews:\n" + heard + "\n\n" + _notebook_text(notebook)
         + f"\n\nNow YOU decide the pairs: split all {len(players)} contestants into {len(players) // 2} pairs, "
         "for the most entertaining television. Odd couples, clashing styles, people who will have to "
         "work to trust each other. Base your choices ONLY on the casting tapes and what you heard "
         "tonight; never mention personality types or secrets. Every contestant must be in exactly one pair. "
         "Then write your announcement: ONE short line per pair (both names and one playful reason "
-        "from tonight, under 20 words), then one short send-off line. Nothing else. "
-        'Reply as JSON: {"pairs": [["<name>", "<name>"], ...], "announcement": "<what you say>"}'
+        "from tonight, under 20 words; a callback to something they really said is perfect), then one "
+        "short send-off line. Nothing else. "
+        'Reply as JSON: {"pairs": [["<name>", "<name>"], ...], "announcement": "<what you say>", '
+        '"used": ["<notebook ids you drew on>"]}'
     )
     result = ask_ai_json(HOST_PERSONALITY, question, max_tokens=1200)
     if not isinstance(result, dict) or not isinstance(result.get("pairs"), list):
@@ -314,6 +345,9 @@ def host_pick_pairs(players, transcript=None, player_picks=None, rng=random):
     announcement = result.get("announcement")
     if used != set(players) or not isinstance(announcement, str) or not announcement.strip():
         return None
+    context = [{"id": e["id"], "kind": "notebook", "text": "", "score": 1.0}
+               for e in (notebook or {}).values() if e]
+    caesar_memory.record("pairing", context, _cited(result, context), announcement.strip())
     return {"pairs": pairs, "announcement": announcement.strip()}
 
 
@@ -325,8 +359,35 @@ def _human_from(name, players):
 
 
 # Elimination reveal. pair = a tuple like ("Villain", "Loyalist")
-def host_announce_elimination(pair, transcript=None):
+# memory = Caesar's notebook (optional). He retrieves the moments that fit this pair and
+# may call back to one; the code keeps only citations that were really retrieved.
+def host_announce_elimination(pair, transcript=None, memory=None):
     a, b = pair
+    hits = caesar_memory.retrieve(f"{host_name(a)} {host_name(b)} promise trust vote betray partner",
+                                  memory, transcript, k=4)
+    # Same prompt and format with or without memories (retrieval off = no memory block),
+    # so the with/without comparison changes only one thing.
+    question = (
+        caesar_memory.evidence_text(hits)
+        + f"OFFICIAL GAME INFORMATION:\nThe votes are counted. The eliminated pair is {host_name(a)} "
+        f"and {host_name(b)}.\n\nAnnounce it as Caesar in 3-5 sentences: suspense first (no names in "
+        "your first sentence), then reveal both names clearly, then a warm, composed goodbye. If one "
+        "memory above really fits, call back to it, preserving exactly who said what; if none fits, "
+        "don't force it. Never invent events, motives or feelings. "
+        'Reply as JSON: {"announcement": "<what you say out loud>", "used": ["<ids you called back to>"]}'
+    )
+    import llm
+    if getattr(llm, "FAKE_AI", False):  # fake mode: a canned callback so the flow is testable
+        result = {"announcement": f"The votes are in... {host_name(a)} and {host_name(b)}, it's time to go. "
+                                  "I won't forget what you told me on opening night."}
+    else:
+        result = ask_ai_json(HOST_PERSONALITY, question, max_tokens=700)
+    if isinstance(result, dict) and isinstance(result.get("announcement"), str) and result["announcement"].strip():
+        line = result["announcement"].strip()
+        if host_name(a).lower() in line.lower() and host_name(b).lower() in line.lower():
+            caesar_memory.record("elimination", hits, _cited(result, hits), line)
+            return line
+    caesar_memory.record("elimination", hits, [], "", fallback=True)  # unusable: counted as a failure
 
     return host_say(
         f"The votes have been counted. "
@@ -378,9 +439,10 @@ def host_announce_elimination(pair, transcript=None):
 def _whole_game_summary(transcript, player, samples=4):
     names = {host_name(player).lower(), SHOW_NAMES.get(player, player).lower(), str(player).lower()}
     own = [line for line in transcript if line.split(":", 1)[0].strip().lower() in names]
+    named = [re.compile(rf"\b{re.escape(n)}\b") for n in names if n != "you"]  # whole names only
     mentioned = sum(
         1 for line in transcript
-        if line not in own and any(n in line.lower() for n in names if n != "you")
+        if line not in own and any(p.search(line.lower()) for p in named)
     )
     if len(own) <= samples:
         picked = own
@@ -392,7 +454,7 @@ def _whole_game_summary(transcript, player, samples=4):
             f"Some of their lines across the game:\n{said}")
 
 
-def host_break_tie(transcript, pairs, tied, purpose):
+def host_break_tie(transcript, pairs, tied, purpose, memory=None):
     tied_text = "\n".join(
         f"Pair {i}: {host_name(pairs[i][0])} & {host_name(pairs[i][1])}" for i in tied
     )
@@ -401,8 +463,11 @@ def host_break_tie(transcript, pairs, tied, purpose):
         for i in tied
     )
     goal = "send home" if purpose == "eliminate" else "crown as the winners"
+    hits = caesar_memory.retrieve(" ".join(f"{host_name(pairs[i][0])} {host_name(pairs[i][1])}" for i in tied)
+                                  + " promise trust vote betray", memory, transcript, k=5)
     question = (
-        "WHOLE GAME SO FAR, FOR EACH TIED PAIR:\n" + summaries
+        caesar_memory.evidence_text(hits)
+        + "WHOLE GAME SO FAR, FOR EACH TIED PAIR:\n" + summaries
         + "\n\nRECENT PUBLIC DIALOGUE:\n" + "\n".join(transcript[-12:])
         + f"\n\nOFFICIAL GAME INFORMATION:\nThe vote is tied between:\n{tied_text}\n\n"
         f"As host, you break the tie: choose which pair to {goal}. Weigh their whole game, "
@@ -410,7 +475,8 @@ def host_break_tie(transcript, pairs, tied, purpose):
         "context, not a reason on their own. Never invent events. Name the pair by their names, "
         "never by pair number. "
         'Reply as JSON: {"pair_number": <one of the tied pair numbers>, '
-        '"reason": "<2-3 sentences you say out loud that explain your choice and name the pair>"}'
+        '"reason": "<2-3 sentences you say out loud that explain your choice and name the pair>", '
+        '"used": ["<ids of the memories you drew on>"]}'
     )
     for attempt in range(2):
         result = ask_ai_json(HOST_PERSONALITY, question)
@@ -421,8 +487,11 @@ def host_break_tie(transcript, pairs, tied, purpose):
             and isinstance(result.get("reason"), str)
             and result["reason"].strip()
         ):
-            return {"pair_number": int(str(result["pair_number"]).strip()), "reason": result["reason"].strip()}
+            reason = result["reason"].strip()
+            caesar_memory.record("tie-break", hits, _cited(result, hits), reason)
+            return {"pair_number": int(str(result["pair_number"]).strip()), "reason": reason}
     # A failed host call must never become a coin flip.
+    caesar_memory.record("tie-break", hits, [], "", fallback=True)
     return None
 
 
@@ -489,7 +558,7 @@ def host_choose_twist(game):
     if not pairs:
         return {"twist": "none", "target": None, "prediction": None, "announcement": "", "ranking": []}
     if game.get("round", 1) > 1:  # immunity is round 1 only
-        prediction = host_predict(transcript, pairs)
+        prediction = host_predict(transcript, pairs, memory=game.get("caesar_notebook"))
         return {"twist": "none", "target": None, "prediction": prediction, "announcement": "",
                 "ranking": []}
 
@@ -497,8 +566,12 @@ def host_choose_twist(game):
         f"Pair {i}:\n" + "\n".join(_whole_game_summary(transcript, p) for p in pair)
         for i, pair in enumerate(pairs)
     )
+    hits = caesar_memory.retrieve(" ".join(host_name(p) for pair in pairs for p in pair)
+                                  + " threat target vote trust promise", game.get("caesar_notebook"),
+                                  transcript, k=5)
     question = (
-        "WHAT EACH PAIR HAS DONE SO FAR:\n" + summaries
+        caesar_memory.evidence_text(hits)
+        + "WHAT EACH PAIR HAS DONE SO FAR:\n" + summaries
         + "\n\nRECENT PUBLIC DIALOGUE:\n" + "\n".join(transcript[-12:])
         + "\n\nOFFICIAL GAME INFORMATION:\nThe pairs are:\n" + format_pairs(pairs)
         + "\n\nA new round is starting, and tonight one pair gets immunity. Privately rank EVERY "
@@ -507,7 +580,8 @@ def host_choose_twist(game):
         "Then write your announcement (2-3 sentences, out loud): reveal the immune pair by their "
         "names with flair, and tease that you have your reasons. Never say why you chose them, "
         "never say they were in danger, never mention your ranking, and never use pair numbers. "
-        'Reply as JSON: {"ranking": [<pair numbers, most at risk first>], "announcement": "..."}'
+        'Reply as JSON: {"ranking": [<pair numbers, most at risk first>], "announcement": "...", '
+        '"used": ["<ids of the memories you drew on>"]}'
     )
     result = ask_ai_json(HOST_PERSONALITY, question)
     if not isinstance(result, dict):
@@ -529,6 +603,9 @@ def host_choose_twist(game):
             or host_name(b).lower() not in said):
         announcement = (f"Darlings, tonight {host_name(a)} and {host_name(b)} are untouchable! "
                         "Why them? A host never tells.")
+    own_words = isinstance(result.get("announcement"), str) and announcement.strip() == result["announcement"].strip()
+    caesar_memory.record("immunity", hits, _cited(result, hits), announcement.strip(),
+                         fallback=repaired or not own_words)  # repaired or replaced: no credit
     return {"twist": "immunity", "target": a, "prediction": prediction,
             "announcement": announcement.strip(), "ranking": ranking}
 
@@ -589,6 +666,117 @@ def host_interview_questions(contestants, bios, rng=random):
 
 
 
+# ---------- Caesar's interviews, part 2: reacting, and his notebook ----------
+# Quick (the demo): 3 lines per contestant: question, answer, Caesar's reaction.
+# Standard: 5 lines: question, answer, Caesar's follow-up, second answer, Caesar's reaction.
+# With his reaction, in the SAME AI call, Caesar writes a notebook entry on that contestant.
+# The human sees the notebook (they're alone against the whole cast, the same reason Caesar
+# coaches them); contestants never do. Entries hold PUBLIC observations only: never a role,
+# a ranking, a prediction, a private chat, or any hint of who the human is.
+# Caesar isn't told who the human is in these prompts, so his public reaction can't leak it.
+
+def interview_length(mode):
+    """How many interview lines each contestant gets: 5 in Standard, 3 otherwise."""
+    return 5 if mode == "standard" else 3
+
+
+# Words that would give away a role or the human. An entry field that uses one is dropped.
+NOTEBOOK_BANNED = re.compile(
+    r"\b(villain\w*|charmer|loyalist|observer|chaos agent|paranoid|strategist|human|robot|"
+    r"bot|ai|archetype|personality type|immun\w*|predict\w*|rank\w*|eliminat\w*)\b", re.I)
+NOTEBOOK_FIELDS = ("observation", "quote", "storyline", "aside")
+
+
+def _words(text, limit):
+    words = str(text or "").split()
+    return " ".join(words[:limit]).strip().strip('"').strip()
+
+
+def _plain(text):
+    return re.sub(r"[^a-z0-9' ]+", " ", str(text).lower()).split()
+
+
+def _quote_from(answers, typed):
+    """Caesar's quote, but only if it's an exact run of 3+ whole words from ONE of their answers,
+    returned in their original wording. Otherwise a short real clip of their first answer."""
+    wanted = [w.strip("'") for w in _plain(typed)]
+    if len(wanted) >= 3:
+        for answer in answers:
+            spans = [(m.group(0).lower().strip("'"), m.start(), m.end())
+                     for m in re.finditer(r"[A-Za-z0-9']+", answer)]
+            words = [w for w, _, _ in spans]
+            for i in range(len(words) - len(wanted) + 1):
+                if words[i:i + len(wanted)] == wanted:
+                    return _words(answer[spans[i][1]:spans[i + len(wanted) - 1][2]], 16)
+    first = re.split(r"(?<=[.!?])\s+", answers[0].strip())[0] if answers and answers[0].strip() else ""
+    return _words(first, 16)
+
+
+def host_interview_followup(name, lines):
+    """Standard only: one short follow-up question built on what the contestant just said."""
+    question = (
+        "OPENING NIGHT. Your interview so far:\n" + "\n".join(lines)
+        + f"\n\nAsk {host_name(name)} ONE short follow-up question (under 20 words) that builds on "
+        "what they just said: pick up a word they used, gently push on it, or rescue them if they "
+        "stumbled. Say their name. Never mention a personality type, a secret or a strategy. "
+        "Reply with only the question."
+    )
+    import llm
+    reply = "" if getattr(llm, "FAKE_AI", False) else str(ask_ai(HOST_PERSONALITY, question, max_tokens=200) or "").strip().strip('"')
+    if not reply or NOTEBOOK_BANNED.search(reply):
+        reply = f"{host_name(name)}, I need more. What does that look like on an island full of strangers?"
+    return reply
+
+
+def host_interview_close(name, lines, answers):
+    """Caesar's public reaction plus his private notebook entry, in one AI call.
+    lines: the whole interview so far, like ["Caesar: ...", "Selena: ..."]
+    answers: just this contestant's answers (the quote must come from these).
+    Returns {"reaction": str, "entry": {observation, quote, storyline, aside} or None}."""
+    who = host_name(name)
+    question = (
+        "OPENING NIGHT. Your interview with " + who + ":\n" + "\n".join(lines)
+        + "\n\nTwo things, in one JSON reply.\n"
+        f"1. \"reaction\": your closing line to {who}, out loud, in front of everyone (1-2 short "
+        "sentences): witty, warm or pointed, reacting to what they actually said.\n"
+        "2. Your PRIVATE producer's notebook entry on them, each field 12 words or fewer:\n"
+        "   \"observation\": what this interview revealed about how they come across\n"
+        "   \"quote\": their most telling words, copied exactly from their answers\n"
+        "   \"storyline\": a hunch about how this could play out once pairs form (a guess, not a fact)\n"
+        "   \"aside\": one teasing line to the viewer at home about them, neutral, never advice\n"
+        "Only use what was said out loud. Never name a personality type, a secret, a strategy, "
+        "or speculate about who might be human. "
+        'Reply as JSON: {"reaction": "...", "observation": "...", "quote": "...", '
+        '"storyline": "...", "aside": "..."}'
+    )
+    import llm  # fake mode: a canned entry built from their real answer, so the notebook is testable
+    if getattr(llm, "FAKE_AI", False):
+        result = {"reaction": f"{who}, what an entrance. Thank you, darling!",
+                  "observation": "Makes a strong first impression.",
+                  "quote": answers[0] if answers else "",
+                  "storyline": "Worth watching once the pairs form.",
+                  "aside": "Keep an eye on this one."}
+    else:
+        result = ask_ai_json(HOST_PERSONALITY, question, max_tokens=500)
+    if not isinstance(result, dict):
+        result = {}
+
+    reaction = _words(result.get("reaction"), 45)
+    if not reaction or NOTEBOOK_BANNED.search(reaction):
+        reaction = f"{who}, thank you, darling. The island is already talking."
+
+    entry = {}
+    for field in NOTEBOOK_FIELDS:
+        text = _words(result.get(field), 14)  # asked for 12; a little slack so we don't cut mid-phrase
+        if field == "quote":
+            text = _quote_from(answers, text)
+        if text and not NOTEBOOK_BANNED.search(text):
+            entry[field] = text
+    if not {"observation", "storyline"} & set(entry):
+        entry = None  # nothing usable: the screen says Caesar is keeping this one to himself
+    return {"reaction": reaction, "entry": entry}
+
+
 # ---------- Caesar's How to Play ----------
 # Fixed script: no AI call, free, instant, and consistent with game rules.
 # Caesar's welcome plus the grouped cards, nothing more: every other rule shows up as a
@@ -608,6 +796,8 @@ def how_to_play(*, standard):
          "Ladies, gentlemen, and exceptionally convincing liars... WELCOME to Agent Island!\n\n"
          "I'm Caesar, your host, and darling, have we got a show for you.\n\n"
          "Everyone on this island has a personality of their own, hidden motives, and something to prove.\n\n"
+         "I'll be watching every one of you, and taking notes. Our human is rather outnumbered out here, "
+         "poor darling... so perhaps I'll lend them a helping hand.\n\n"
          "Make friends. Make enemies. Make promises you may or may not keep."),
 
         ("Two ways to win, darling",
@@ -733,20 +923,30 @@ if __name__ == "__main__":
 # Caesar's SECRET prediction of which pair goes home this round, on its own.
 # (host_choose_twist also predicts; this is for rounds without a twist, like Quick games.)
 # Never picks an immune pair. Always returns a valid pair number.
-def host_predict(transcript, pairs, immune_pairs=None):
+def host_predict(transcript, pairs, immune_pairs=None, memory=None):
     immune = immune_pairs or []
     allowed = [i for i in range(len(pairs)) if i not in immune]
+    hits = caesar_memory.retrieve(" ".join(host_name(p) for pair in pairs for p in pair)
+                                  + " threat target vote trust promise", memory, transcript, k=5)
+    summaries = "\n\n".join(f"Pair {i}:\n" + "\n".join(_whole_game_summary(transcript, p) for p in pair)
+                             for i, pair in enumerate(pairs))
     question = (
-        "RECENT PUBLIC DIALOGUE:\n" + "\n".join(transcript[-12:])
+        caesar_memory.evidence_text(hits)
+        + "WHAT EACH PAIR HAS DONE SO FAR:\n" + summaries
+        + "\n\nRECENT PUBLIC DIALOGUE:\n" + "\n".join(transcript[-12:])
         + "\n\nOFFICIAL GAME INFORMATION:\nThe pairs are:\n" + format_pairs(pairs)
         + (f"\nPair {', '.join(str(i) for i in immune)} has immunity this round." if immune else "")
         + f"\n\nSecretly predict which pair goes home this round. Choose from {allowed}. "
         "Nobody will hear this prediction until the end of the game. "
-        'Reply as JSON: {"prediction": <pair number>}'
+        'Reply as JSON: {"prediction": <pair number>, "used": ["<ids of the memories you drew on>"]}'
     )
     result = ask_ai_json(HOST_PERSONALITY, question)
     try:
         prediction = int(str(result.get("prediction")).strip())
     except (AttributeError, ValueError):
         prediction = None
-    return prediction if prediction in allowed else random.choice(allowed)
+    if prediction in allowed:
+        caesar_memory.record("prediction", hits, _cited(result, hits), f"Pair {prediction}")
+        return prediction
+    caesar_memory.record("prediction", hits, [], "", fallback=True)
+    return random.choice(allowed)
