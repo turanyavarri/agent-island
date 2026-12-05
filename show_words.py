@@ -102,6 +102,8 @@ TIPS = {
     "private_chats": "Private chats only start at the Beach, Kitchen or Hammocks. The Fire Pit is public: everyone there hears you.",
     "blend_in": "The contestants are reading how you talk. Blend in.",
     "notebook": "Only you see your notebook. It comes back at the end.",
+    "caesar_notebook": "A peek at Caesar's notebook, since you're outnumbered. His notes, not yours.",
+    "caesar_notebook_used": "Caesar just drew on his notebook. The card he used is marked.",
     "confessionals": "The contestants are confessing to the camera. Only the audience hears them.",
     "immunity": "An immune pair can't be voted out this round.",
     "vote": "Vote out the pair that's most dangerous to you. You can't vote for your own pair or an immune one.",
@@ -242,6 +244,10 @@ def secret_win_line(result, name):
 
 
 # ---------- partner chat: Caesar's coaching (only the human sees these) ----------
+# The badge on every bit of help Caesar gives the human (partner coaching, his notebook).
+# His welcome card sets it up: "...so perhaps I'll lend them a helping hand."
+HELPING_HAND = "Caesar's helping hand"
+
 PARTNER_COACHING_INTRO = "Darling, you're stuck with each other now. You might as well make it interesting."
 PARTNER_COACHING = [
     "Who do you think we can trust?",
@@ -323,6 +329,24 @@ RULES = [
             "and only the two of you hear them.",
             "A private chat lasts 4 lines. You can walk away early, and walking away can say "
             "just as much as staying.",
+        ],
+    },
+    {
+        "key": "helping_hand", "title": "Caesar's helping hand", "unlocks": "intro",
+        "lines": [
+            "You're one person alone against the whole cast, so Caesar lends you a little help. Anything marked \"Caesar's helping hand\" is that help.",
+            "It's only ever a look at what he's noticed: his notebook, and question ideas in your partner chat.",
+            "He isn't on your side. His pairings, immunity, tie-breaks and eliminations treat everyone the same.",
+            "Only you get it. The contestants never see it.",
+        ],
+    },
+    {
+        "key": "caesar_notebook", "title": "Caesar's notebook", "unlocks": "caesar_notebook",
+        "lock_text": "Unlocks during the interviews",
+        "lines": [
+            "Caesar takes notes on everyone during the interviews: what they revealed, a quote, and a storyline he suspects.",
+            "His notes only hold what everyone heard out loud, never secrets or private chats.",
+            "When Caesar draws on a note later, his line is tagged \"From his notebook\" and the card is marked.",
         ],
     },
     {

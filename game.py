@@ -110,10 +110,14 @@ def load_services(hooks=None, *, connect_team=True):
         from adapters import island_hooks
         services.update(island_hooks())
         from agents import interview_bio, agent_interview_answer
-        from host import host_interview_questions
+        from host import (host_interview_questions, host_interview_followup,
+                          host_interview_close, interview_length)
         services.update(interview_bio=interview_bio,
                         interview_questions=host_interview_questions,
-                        interview_answer=agent_interview_answer)
+                        interview_answer=agent_interview_answer,
+                        interview_followup=host_interview_followup,
+                        interview_close=host_interview_close,
+                        interview_length=interview_length)
         services["team_private_visibility"] = DEFAULT_PRIVATE_VISIBILITY
 
     import llm
@@ -310,6 +314,7 @@ def prepare_pairing(state, services):
             "questions": deepcopy(state.get("interview_questions", {})),
             "answers": deepcopy(state.get("intro_answers", {})),
             "names": {name: show(name, services["names"]) for name in state["players"]},
+            "notebook": deepcopy(state.get("caesar_notebook") or {}),  # Caesar's own interview notes
         }
         try:
             with redirect_stdout(io.StringIO()):
@@ -640,6 +645,7 @@ def host_tie_break(state, services, result, purpose):
         state["pairs"][:],
         result["tied"][:],
         purpose,
+        **caesar_memory_kwargs(callback, state),
     )
 
     if decision is None:
@@ -712,27 +718,113 @@ def advance_interview(state, services, player_input):
     name = order[state["turn_index"]]
     question = state["interview_questions"][name]
     asked = state.setdefault("interview_asked", [])
+    log = state.setdefault("interview_log", {}).setdefault(name, [])  # this interview, line by line
     if name not in asked:
         public_line(state, "Caesar", question)
+        log.append(f"Caesar: {question}")
+        state["interview_current_question"] = question
         asked.append(name)
         return state
-    if name == HUMAN_NAME:
-        if need_input(state, "intro", player_input):
-            return state
-        answer = checked_text(player_input)
-    else:
+
+    # Caesar's follow-up and reaction (Julia's host.py). Without them, it's the old 2-line interview.
+    close = services.get("interview_close")
+    followup = services.get("interview_followup")
+    long_form = (followup is not None and close is not None
+                 and services.get("interview_length", lambda mode: 3)(state.get("island_mode")) >= 5)
+    answers = state.setdefault("interview_answers", {}).setdefault(name, [])
+    stage = len(answers)  # 0 = first answer due; 1 = follow-up or reaction next; 2 = reaction next
+
+    def get_answer(asked_now, earlier):
+        if name == HUMAN_NAME:
+            if need_input(state, "intro", player_input):
+                return None
+            return checked_text(player_input)
         with redirect_stdout(io.StringIO()):
-            answer = checked_text(services["interview_answer"](name, question))
-    public_line(state, show(name, services["names"]), answer)
-    state.setdefault("intro_answers", {})[name] = answer
-    state["waiting_for"] = None
+            if earlier:
+                return checked_text(services["interview_answer"](name, asked_now, earlier))
+            return checked_text(services["interview_answer"](name, asked_now))
+
+    if stage == 0 or (stage == 1 and long_form and len(log) == 3):
+        earlier = log[:] if stage == 1 else None
+        answer = get_answer(state["interview_current_question"], earlier)
+        if answer is None:
+            return state
+        public_line(state, show(name, services["names"]), answer)
+        log.append(f"{show(name, services['names'])}: {answer}")
+        answers.append(answer)
+        state.setdefault("intro_answers", {})[name] = " ".join(answers)
+        state["waiting_for"] = None
+        if close is not None:
+            return state  # Caesar speaks next
+    elif stage == 1 and long_form and len(log) == 2:
+        with redirect_stdout(io.StringIO()):
+            ask = checked_text(followup(name, log[:]))
+        public_line(state, "Caesar", ask)
+        log.append(f"Caesar: {ask}")
+        state["interview_current_question"] = ask
+        return state
+    elif close is not None:
+        with redirect_stdout(io.StringIO()):
+            result = close(name, log[:], answers[:])
+        reaction = checked_text(result.get("reaction") or "Thank you, darling.")
+        public_line(state, "Caesar", reaction)
+        log.append(f"Caesar: {reaction}")
+        entry = result.get("entry")
+        notebook = state.setdefault("caesar_notebook", {})  # shown to the human, never to contestants
+        notebook[name] = ({"id": f"interview_{name}", "contestant": name, "name": show(name, services["names"]),
+                           "phase": "interview", "source_lines": log[:], **entry} if entry else None)
+
+    state["interview_current_question"] = None
     state["turn_index"] += 1
     if state["turn_index"] == len(state["players"]):
         move_to(state, "pairing")
     return state
 
 
+def caesar_memory_kwargs(callback, state):
+    """Hand Caesar his notebook, but only to host functions that accept it (memory=...)."""
+    try:
+        accepts = "memory" in inspect.signature(callback).parameters
+    except (TypeError, ValueError):
+        accepts = False
+    return {"memory": deepcopy(state.get("caesar_notebook") or {})} if accepts else {}
+
+
+# Caesar moments whose notebook citations the player may see as they happen. Immunity and
+# secret predictions stay hidden until the reveal.
+PUBLIC_CAESAR_MOMENTS = {"pairing", "elimination", "tie-break"}
+
+
+def collect_caesar_traces(state):
+    """After each step: store what Caesar retrieved and cited, and which notebook cards he used.
+    Traces stay in the saved state for the reveal, Producer view and evaluation."""
+    try:
+        import caesar_memory
+    except ImportError:
+        return
+    notebook_ids = {e["id"] for e in (state.get("caesar_notebook") or {}).values() if e}
+    for trace in caesar_memory.drain_traces():
+        state.setdefault("caesar_trace", []).append(trace)  # every trace, kept private until the reveal
+        if trace["moment"] not in PUBLIC_CAESAR_MOMENTS:
+            continue  # immunity reasoning and secret predictions never light anything up
+        used = [i for i in trace["cited"] if i in notebook_ids]
+        state["notebook_used"] = used  # only his LATEST public decision's cards; [] clears the marks
+        if used:
+            state.setdefault("notebook_citations", {})[trace["line"]] = used
+
+
 def step(state, services, player_input=NO_INPUT):
+    try:
+        import caesar_memory
+        caesar_memory.reset_traces()  # nothing left over from another game or a crashed step
+    except ImportError:
+        pass
+    result = _step(state, services, player_input)
+    collect_caesar_traces(state)
+    return result
+
+
+def _step(state, services, player_input=NO_INPUT):
     """Advance one action or wait for input or a missing adapter.
 
     Only events and public transcript entries are public.
@@ -951,6 +1043,7 @@ def step(state, services, player_input=NO_INPUT):
         combined = services.get("round_decision")
         if combined is not None:
             view = {key: deepcopy(state[key]) for key in ("players", "pairs", "transcript", "settings", "round")}
+            view["caesar_notebook"] = deepcopy(state.get("caesar_notebook") or {})
             for _ in range(2):
                 try:
                     with redirect_stdout(io.StringIO()):
@@ -1074,6 +1167,7 @@ def step(state, services, player_input=NO_INPUT):
         announcement = services["host_elimination"](
             pair,
             state["transcript"][:],
+            **caesar_memory_kwargs(services["host_elimination"], state),
         )
 
         public_line(

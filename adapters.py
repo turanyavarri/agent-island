@@ -166,8 +166,10 @@ def round_decision(view):
     """Return one decision; the engine validates and stores it in its own state."""
     public = {key: deepcopy(view[key]) for key in ("players", "pairs", "transcript", "settings")}
     public["round"] = view.get("round", 1)  # Caesar gives immunity in round 1 only
+    public["caesar_notebook"] = view.get("caesar_notebook") or {}  # his public interview notes
     if not public["settings"]["twists"]:
-        return {"kind": "none", "prediction": host.host_predict(public["transcript"], public["pairs"])}
+        return {"kind": "none", "prediction": host.host_predict(public["transcript"], public["pairs"],
+                                                                memory=public.get("caesar_notebook"))}
     raw = host.host_choose_twist(public)
     if not isinstance(raw, dict) or raw.get("twist") not in ("none", "immunity"):
         raise ValueError("Only no twist or immunity is enabled for the demo.")
@@ -182,7 +184,8 @@ def round_decision(view):
 def choose_pairs(view):
     """Use the published host picker with public interviews and casting picks."""
     return host.host_pick_pairs(view["players"][:], view["transcript"][:],
-                                player_picks=view.get("player_picks", [])[:])
+                                player_picks=view.get("player_picks", [])[:],
+                                notebook=view.get("notebook") or {})
 
 
 def island_hooks():
