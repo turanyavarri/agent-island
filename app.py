@@ -12,12 +12,15 @@ Base colors live in .streamlit/config.toml; the pixel look is CSS below.
 """
 
 import html
+import json
 import traceback
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
 import agents
+import evaluate
 import game
 import host
 import human
@@ -183,6 +186,11 @@ def inject_css():
   font-family: 'Pixelify Sans', sans-serif; font-size: .8rem; line-height: 1; }}
 
 .ai-typing {{ display: flex; gap: 8px; align-items: center; font-size: .8rem; color: #7d6446; margin: 2px 0 4px; }}
+
+/* evaluation tiles */
+.ai-stat {{ background: var(--paper); border: 2px solid var(--line); padding: 10px 12px; margin-bottom: 12px; min-height: 118px; }}
+.ai-stat-num {{ font-family: 'Silkscreen', monospace; font-weight: 700; font-size: 1.9rem; color: var(--rust); line-height: 1.1; }}
+.ai-stat-label {{ font-family: 'Pixelify Sans', sans-serif; font-weight: 700; color: var(--ink); margin: 2px 0; }}
 
 /* the reveal */
 [class*="st-key-box_"] {{ background: var(--paper); border: 2px solid var(--line); padding: 10px 12px 14px;
@@ -1177,6 +1185,81 @@ def label(role):
     return shown if role == HUMAN_NAME else f"{shown} ({role})"
 
 
+# ---------- evaluation numbers (producer view) ----------
+# Bella's evaluate.py, run on this game and on every saved game in games/.
+# Real and simulated games are kept apart: only real games count for the deck.
+
+def pct(value):
+    return "—" if value is None else f"{value:.0%}"
+
+
+def stat_tile(column, number, label, note):
+    column.markdown(
+        f"<div class='ai-stat'><div class='ai-stat-num'>{esc(number)}</div>"
+        f"<div class='ai-stat-label'>{esc(label)}</div><div class='ai-note'>{esc(note)}</div></div>",
+        unsafe_allow_html=True)
+
+
+def saved_reports():
+    reports = []
+    for path in sorted(Path("games").rglob("*.json")):
+        try:
+            reports.append(evaluate.evaluate_game(json.loads(path.read_text(encoding="utf-8"))))
+        except (OSError, ValueError, TypeError, KeyError):
+            continue  # old or partial files are skipped, like evaluate.py does
+    return reports
+
+
+def show_stat_tiles(summary, finished=True):
+    detection = dict(summary.get("human_detection", {}))
+    if not finished:  # end-of-game numbers would read as 0% mid-game
+        detection.update(undetected_win_rate=None, game_completion_rate=None)
+    tiles = [
+        (pct(summary.get("informative_hit_rate")), "Votes follow feelings",
+         f"vs {pct(summary.get('uniform_chance_baseline'))} by chance · {summary.get('informative_votes', 0)} votes"),
+        (pct(summary.get("host_accuracy")), "Caesar's predictions",
+         f"{summary.get('host_correct', 0)} of {summary.get('host_predictions', 0)} right"),
+        (pct(detection.get("detection_rate")), "AIs spotted the human",
+         f"{detection.get('valid_guesses', 0)} guesses"),
+        (pct(detection.get("undetected_win_rate")), "Human never named",
+         "secret wins" if finished else "known at the end"),
+        (str(summary.get("privacy_routing_violations", 0)), "Privacy leaks",
+         f"{summary.get('privacy_phrase_candidates', 0)} phrases to review"),
+        (pct(detection.get("game_completion_rate")), "Games finished" if finished else "Game finished",
+         f"{pct(detection.get('invalid_output_rate'))} unusable AI replies"),
+    ]
+    columns = st.columns(3)
+    for number, (value, label, note) in enumerate(tiles):
+        stat_tile(columns[number % 3], value, label, note)
+
+
+def show_evaluation():
+    state = st.session_state.state
+    st.markdown("<div class='ai-h' style='font-size:1.1rem;margin-top:14px'>Evaluation numbers</div>"
+                "<div class='ai-tip'>Code-only checks from evaluate.py. They describe what happened, "
+                "not why.</div>", unsafe_allow_html=True)
+    this_game, all_games = st.tabs(["This game", "All saved games"])
+    with this_game:
+        try:
+            show_stat_tiles(evaluate.aggregate([evaluate.evaluate_game(state)], include_groups=False),
+                            finished=state["phase"] == "finished")
+        except (ValueError, TypeError, KeyError):
+            st.caption("Numbers appear after the first vote.")
+    with all_games:
+        reports = saved_reports()
+        if not reports:
+            st.caption("No saved games yet. Each finished game is saved in the games folder.")
+            return
+        summary = evaluate.aggregate(reports)
+        groups = summary.get("by_ai_mode", {})
+        for mode, title in (("real", "Real AI games"), ("fake", "Simulated games")):
+            if mode in groups:
+                st.markdown(f"<div class='ai-kicker' style='margin-top:8px'>{title} · {groups[mode]['games']} "
+                            f"game{'s' if groups[mode]['games'] != 1 else ''}</div>", unsafe_allow_html=True)
+                show_stat_tiles(groups[mode])
+        st.caption("Only the real AI games count for the deck. Simulated replies are random.")
+
+
 def show_producer_view():
     state = st.session_state.state
     with st.container(key="panel_producer"):
@@ -1212,6 +1295,7 @@ def show_producer_view():
                                 f"{label(change['observer'])} -> {label(change['target'])}: "
                                 f"{change['before']:+d} to {change['after']:+d} "
                                 f"({change['reason'].replace('_', ' ')})")
+        show_evaluation()
 
 
 # ---------- page ----------
