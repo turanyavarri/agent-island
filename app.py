@@ -896,7 +896,7 @@ def show_island():
             "<span class='ai-tip' style='margin:0'>Walk to a room, then pick someone there to talk to.</span></div>",
             unsafe_allow_html=True)
 
-        rooms = ["Fire Pit"] if HUMAN_NAME not in state["players"] else list(island.ROOMS)
+        rooms = list(island.ROOMS)  # The map shows activity everywhere, never private words.
         for row in (rooms[:2], rooms[2:]):
             columns = st.columns(2)
             for column, room in zip(columns, row):

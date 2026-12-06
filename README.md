@@ -286,3 +286,13 @@ required to grant them. Wishes and reasons stay out of contestant views and the 
 transcript. The final reveal has a Partner wishes tab showing each wish and whether it
 was granted. This uses the documented end-of-game reveal; it adds no mid-game reveal
 twist, re-pairing rule or extra announcement model call.
+
+
+### Jury activity visibility
+
+I aligned terminal activity notices with the casting board's existing visibility rule.
+After elimination, the player sees notices from subsequent rounds; previously hidden
+notices do not become available later. The map keeps all four rooms visible for jurors,
+showing locations and who is talking, without exposing private dialogue or enabling
+player actions. Casting board button and displayed-notice history remain screen-side
+integration tasks.

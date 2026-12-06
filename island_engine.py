@@ -58,6 +58,7 @@ def _batch(state, services, convo, actor):
 
 def flush_notices(state, names):
     """Deliver each notice once, only to observers allowed to see the activity."""
+    from casting_board import human_can_see
     rows = state.get("action_notices", [])
     cursor = state.get("_notice_cursor", 0)
     for row in rows[cursor:]:
@@ -65,10 +66,10 @@ def flush_notices(state, names):
         for person in row["visible_to"]:
             if person in state.get("_heard", {}):
                 state["_heard"][person].append(message)
-        spectator = island.HUMAN in state["cast"] and island.HUMAN not in state["players"]
-        if spectator and island.HUMAN not in row["visible_to"]:
+        visible_to_human = human_can_see(state, row)
+        if visible_to_human and island.HUMAN not in row["visible_to"]:
             state.setdefault("_heard", {}).setdefault(island.HUMAN, []).append(message)
-        if spectator or island.HUMAN in row["visible_to"]:
+        if visible_to_human:
             state["events"].append(message)
     state["_notice_cursor"] = len(rows)
 
