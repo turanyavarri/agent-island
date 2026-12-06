@@ -38,6 +38,9 @@ class ClickNextTests(unittest.TestCase):
         next(b for b in at.button if b.label == "New game").click().run()
         assert at.session_state["pace"] == "Click Next"  # the default
         at.text_input[0].set_value("Bella")
+        at.text_input[1].set_value("I once won a pie-eating contest.")
+        for radio in at.radio[:3]:
+            radio.set_value(radio.options[0])
         next(b for b in at.button if b.label == "Join the island").click().run()
         assert not at.exception, str(at.exception)
 
@@ -80,6 +83,9 @@ class ClickNextTests(unittest.TestCase):
         at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
         next(b for b in at.button if b.label == "New game").click().run()
         at.text_input[0].set_value("Bella")
+        at.text_input[1].set_value("I once won a pie-eating contest.")
+        for radio in at.radio[:3]:
+            radio.set_value(radio.options[0])
         next(b for b in at.button if b.label == "Join the island").click().run()
         html = lambda: " ".join(m.value for m in at.markdown)
         saw_interview = saw_saved = False
@@ -113,6 +119,94 @@ class ClickNextTests(unittest.TestCase):
         state["pairing_send_off"] = "Off you go, darlings."
         at.run()
         assert "Line for pair 1." in html() and "Off you go, darlings." in html()
+        ''')
+
+    def test_partner_chat_on_stage_with_coaching_and_result_cards(self):
+        contract_tests.TeamAdapterTests.run_contract(self, '''
+        from pathlib import Path
+        from streamlit.testing.v1 import AppTest
+        at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
+        next(b for b in at.button if b.label == "New game").click().run()
+        at.text_input[0].set_value("Bella")
+        at.text_input[1].set_value("I juggle.")
+        for radio in at.radio[:3]:
+            radio.set_value(radio.options[0])
+        next(b for b in at.button if b.label == "Join the island").click().run()
+        html = lambda: " ".join(m.value for m in at.markdown)
+        for _ in range(200):
+            assert not at.exception, str(at.exception)
+            state = at.session_state["state"]
+            buttons = {b.key: b for b in at.button}
+            if state["waiting_for"] == "partner_line" and "feed_next" not in buttons and "phase_card_continue" not in buttons:
+                break
+            if "phase_card_continue" in buttons:
+                buttons["phase_card_continue"].click().run()
+            elif "feed_next" in buttons:
+                buttons["feed_next"].click().run()
+            elif state["waiting_for"] == "intro":
+                at.text_area[0].set_value("Trust matters to me.")
+                next(b for b in at.button if b.label == "Answer Caesar").click().run()
+            elif state["waiting_for"] == "partner_wish":
+                next(b for b in at.button if b.label == "Send wish to Caesar").click().run()
+            else:
+                raise AssertionError(state["waiting_for"])
+        assert "Partner chat with" in html()          # the chat is on the stage
+        assert "Caesar's coaching" in html()          # coaching beside it
+        coach = next(b for b in at.button if b.key == "coach_0")
+        coach.click().run()
+        assert not at.exception, str(at.exception)
+        import show_words
+        assert at.text_area[0].value == show_words.PARTNER_COACHING[0]  # one click fills your line
+        ''')
+
+    def test_result_lines_become_cards(self):
+        contract_tests.TeamAdapterTests.run_contract(self, '''
+        import ast
+        from pathlib import Path
+        source = Path(game.__file__).with_name("app.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        wanted = {"role_of_name", "faces", "totals_html", "special_event_html", "esc", "avatar", "avatar_color", "name_of"}
+        code = ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in wanted], [])
+        class Session(dict):
+            __getattr__ = dict.get
+        names = {"Villain": "Abel", "Loyalist": "Dylan", "You": "Bella"}
+        session = Session(services={"names": names},
+                          state={"players": ["Villain", "Loyalist", "You"], "eliminated": []})
+        st = type("St", (), {"session_state": session})
+        namespace = {"st": st, "html": __import__("html"), "game": game, "HUMAN_NAME": "You", "YOU_COLOR": "#000",
+                     "AVATAR_COLORS": ["#111"]}
+        exec(compile(code, "app_parts", "exec"), namespace)
+        totals = namespace["special_event_html"]("Vote totals:\\nPair 1 (Abel & Dylan): 2 votes\\nPair 2 (Bella & Zed): 0 votes")
+        assert "ai-tally" in totals and "2 votes" in totals and "0 votes" in totals
+        out = namespace["special_event_html"]("ELIMINATED: Abel & Dylan")
+        assert "Eliminated" in out and "They join the jury" in out and out.count("ai-tile") == 2
+        assert "Immunity" in namespace["special_event_html"]("Game: IMMUNITY: Abel & Dylan")
+        assert "The winners" in namespace["special_event_html"]("Game: WINNERS: Abel & Dylan")
+        assert namespace["special_event_html"]("Caesar: hello") is None
+        ''')
+
+    def test_a_click_during_a_slow_step_waits_instead_of_getting_stuck(self):
+        """Streamlit starts a new copy of the page when you click during a slow AI call. That copy
+        used to draw "Caesar is thinking" with no Next button and stay that way forever."""
+        contract_tests.TeamAdapterTests.run_contract(self, '''
+        import threading, time
+        from pathlib import Path
+        from streamlit.testing.v1 import AppTest
+        at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
+        next(b for b in at.button if b.label == "New game").click().run()
+        at.text_input[0].set_value("Bella")
+        at.text_input[1].set_value("I juggle.")
+        for radio in at.radio[:3]:
+            radio.set_value(radio.options[0])
+        next(b for b in at.button if b.label == "Join the island").click().run()
+        gate = at.session_state["engine_gate"]
+        gate.acquire()  # another copy of the page is in the middle of a step
+        threading.Thread(target=lambda: (time.sleep(1.0), gate.release())).start()
+        at.run()
+        assert not at.exception, str(at.exception)
+        assert not gate.locked()
+        keys = {b.key for b in at.button}
+        assert "feed_next" in keys or "phase_card_continue" in keys, keys  # never stuck without a way on
         ''')
 
 

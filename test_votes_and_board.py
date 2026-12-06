@@ -364,6 +364,9 @@ class NotebookPanelTests(unittest.TestCase):
         at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
         next(b for b in at.button if b.label == "New game").click().run()
         at.text_input[0].set_value("Bella")
+        at.text_input[1].set_value("I juggle.")  # the fun fact and the three picks are required
+        for radio in at.radio[:3]:
+            radio.set_value(radio.options[0])
         next(b for b in at.button if b.label == "Join the island").click().run()
         html = lambda: " ".join(m.value for m in at.markdown)
         for _ in range(150):

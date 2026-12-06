@@ -239,9 +239,12 @@ def save_fun_fact(state, text):
     return fact
 
 
+FUN_FACT_PUBLIC = "This is public: Caesar may read it out in your interview, so everyone will hear it."
+
+
 def fun_fact_input():
     """Call inside the name form. Returns what was typed."""
     import streamlit as st
-    return st.text_input("One fun fact about you (optional)", max_chars=FUN_FACT_MAX,
+    return st.text_input("One fun fact about you", max_chars=FUN_FACT_MAX,
                          placeholder=show_words.INPUT_PLACEHOLDERS.get("fun_fact", ""),
-                         help="Caesar might bring it up in your interview.")
+                         help=FUN_FACT_PUBLIC)

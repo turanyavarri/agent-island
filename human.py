@@ -11,6 +11,7 @@ names ("Selena"), so roles stay hidden until the end screen.
 """
 
 from agents import SHOW_NAMES
+import show_words
 
 HUMAN_NAME = "You"
 
@@ -41,18 +42,37 @@ def role_from_show_name(typed, players):
 MAX_NAME_LENGTH = 15
 
 
+RESERVED_NAMES = {"you", "caesar", "game", "human", "ai", "bot", "robot", "player", "the human"}  # speaker labels, or names that would give it away
+
+
+def name_problem(name):
+    """What's wrong with a name, or None if it works:
+    "invalid" (letters only, up to 15), "taken" (a contestant's name) or "reserved" (the show's own words).
+    The screen turns these into show_words.NAME_INVALID / NAME_TAKEN / NAME_RESERVED."""
+    name = (name or "").strip()
+    if not (0 < len(name) <= MAX_NAME_LENGTH and name[0].isalpha()
+            and all(c.isalpha() or c in " -'" for c in name)):
+        return "invalid"
+    if name.lower() in {n.lower() for role, n in SHOW_NAMES.items() if role != HUMAN_NAME}:
+        return "taken"
+    if name.lower() in RESERVED_NAMES | {role.lower() for role in SHOW_NAMES}:  # role names would leak roles
+        return "reserved"
+    return None
+
+
 def is_valid_player_name(name):
     """Letters (plus spaces, - or '), 15 characters max, and not already taken."""
-    name = name.strip()
-    taken = {n.lower() for role, n in SHOW_NAMES.items() if role != HUMAN_NAME}
-    taken |= {role.lower() for role in SHOW_NAMES}  # role names would leak roles
-    taken |= {"you", "caesar", "game", "human", "ai", "bot", "robot", "player", "the human"}  # speaker labels, or names that would give it away
-    return (
-        0 < len(name) <= MAX_NAME_LENGTH
-        and name[0].isalpha()
-        and all(c.isalpha() or c in " -'" for c in name)
-        and name.lower() not in taken
-    )
+    return name_problem(name) is None
+
+
+def name_message(name):
+    """The words to show when a name doesn't work (Julia's, from show_words), or "" if it does."""
+    problem = name_problem(name)
+    if problem == "taken":
+        return show_words.NAME_TAKEN.format(name=name.strip())
+    if problem == "reserved":
+        return show_words.NAME_RESERVED
+    return show_words.NAME_INVALID if problem else ""
 
 
 def set_player_name(name):
@@ -71,10 +91,7 @@ def human_pick_name():
         if is_valid_player_name(name):
             set_player_name(name)
             return name.strip()
-        print(
-            f"Pick a different name: letters only, up to {MAX_NAME_LENGTH} characters, "
-            "and not another contestant's name."
-        )
+        print(name_message(name))
 
 
 def format_pair(pair):
@@ -224,9 +241,14 @@ def island_menu(view):
     for room in options.get("move_to", []):
         menu.append((f"Go to the {room}", {"kind": "move", "room": room}))
     if options.get("stay"):
-        label = "Keep talking" if convo else "Stay put and listen"
+        label = "Keep talking" if convo else stay_label(my_room(view))
         menu.append((label, {"kind": "stay"}))
     return menu
+
+
+def stay_label(room):
+    """Staying is always a legal move, but only the Fire Pit has a group talk to listen to."""
+    return show_words.ISLAND_ACTIONS["listen" if room == "Fire Pit" else "stay"]["label"]
 
 
 def is_valid_island_choice(choice, menu):

@@ -160,6 +160,34 @@ def inject_css():
 .ai-sub {{ font-family: 'Space Mono', monospace; color: #e8dcbc; font-size: .9rem; }}
 .ai-tabs {{ display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }}
 .ai-strip {{ margin: 2px 0 12px; }}
+.ai-event-card {{ background: var(--paper); border: 2.5px solid var(--line); box-shadow: 3px 3px 0 var(--line);
+  padding: 10px 14px; margin: 6px 0 12px; }}
+.ai-event-card.out {{ border-color: #8c2f1f; background: #f7dccf; }}
+.ai-event-card.safe {{ background: #dcebd6; }}
+.ai-event-card.win {{ background: var(--gold); }}
+.ai-tally {{ display: grid; grid-template-columns: minmax(120px, 1.4fr) 2fr auto; gap: 10px; align-items: center;
+  font-size: .82rem; margin: 6px 0; }}
+.ai-tally-bar {{ height: 12px; border: 2px solid var(--line); background: #fbf4e1; }}
+.ai-tally-bar span {{ display: block; height: 100%; background: var(--rust); }}
+[data-testid="InputInstructions"] {{ display: none; }}
+.ai-htp p {{ margin: 0 0 10px; line-height: 1.5; }}
+.ai-htp p:last-child {{ margin-bottom: 0; }}
+.ai-htp-head {{ font-family: 'Pixelify Sans', sans-serif; color: var(--rust); font-size: 1.05rem; margin: 14px 0 4px; }}
+.ai-htp-steps {{ list-style: none; padding: 0; margin: 6px 0 12px; }}
+.ai-htp-steps li {{ display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; flex-wrap: wrap; }}
+.ai-htp-steps li span {{ color: #6b5233; font-size: .85rem; }}
+.ai-htp-num {{ display: inline-block; min-width: 24px; text-align: center; background: var(--gold); border: 2px solid var(--line);
+  font-family: 'Silkscreen', monospace; font-size: .8rem; padding: 1px 4px; }}
+.st-key-panel_welcome {{ padding: 26px 30px !important; }}
+.ai-locked {{ display: flex; justify-content: space-between; gap: 12px; padding: 9px 14px; margin: 0 0 8px;
+  border: 2px dashed #b9a17a; color: #8a7556; font-family: 'Pixelify Sans', sans-serif; }}
+.ai-locked span {{ font-family: 'Space Mono', monospace; font-size: .75rem; }}
+.ai-rule {{ font-size: .9rem; line-height: 1.5; margin: 0 0 8px; padding-left: 12px; border-left: 3px solid var(--gold); }}  /* "Press Enter to apply" covered the text */
+.ai-cost {{ font-family: 'Space Mono', monospace; font-size: .72rem; color: #6b5233; margin: -4px 0 8px; }}
+.ai-cost b {{ background: #f6d9a8; border: 1px solid var(--line); padding: 0 5px; margin-right: 2px; font-weight: 700; }}
+.ai-cost.free b {{ background: #dcebd6; }}
+[class*="st-key-dark"] .ai-cost {{ color: #e8dcbc; }}
+.ai-crown {{ font-size: 2rem; color: var(--gold); line-height: 1; text-shadow: 2px 2px 0 #1b2f2a; }}
 .ai-interview {{ padding: 2px 2px 4px; }}
 .ai-iv-head {{ display: flex; align-items: center; gap: 12px; margin: 6px 0 10px; }}
 .ai-iv-head .ai-nm {{ display: none; }}
@@ -179,6 +207,12 @@ def inject_css():
 .ai-saved span {{ font-family: 'Space Mono', monospace; font-size: .72rem; color: #6b5233; }}
 @keyframes ai-fly {{ 0% {{ opacity: 0; transform: translateY(14px) scale(.9); }} 25% {{ opacity: 1; transform: none; }}
   60% {{ transform: translate(10px, -6px) rotate(-2deg); }} 100% {{ transform: none; }} }}
+.ai-iv-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 6px; margin-top: 12px;
+  border-top: 2px dashed #cdb68a; padding-top: 10px; }}
+.ai-grid-cell {{ display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border: 2px solid transparent; }}
+.ai-grid-cell span {{ font-family: 'Space Mono', monospace; font-size: .64rem; color: #7d6446; }}
+.ai-grid-cell.now {{ border-color: var(--rust); background: #fbe6c8; }}
+.ai-grid-cell.next .ai-tile {{ filter: grayscale(.7); opacity: .55; }}
 .ai-done-row {{ display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; border-top: 2px dashed #cdb68a; padding-top: 8px; }}
 .ai-done .ai-av {{ transform: scale(.8); opacity: .75; }}
 .ai-pairs {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }}
@@ -251,6 +285,8 @@ def inject_css():
 
 /* Caesar's How to Play cards */
 .ai-caesar {{ display: flex; gap: 14px; align-items: flex-start; }}
+.ai-caesar > .ai-tile {{ flex: 0 0 auto; }}
+.ai-caesar > div:last-child {{ flex: 1 1 auto; min-width: 0; }}
 .ai-caesar-tile {{ width: 56px; height: 56px; flex: 0 0 56px; font-size: 1.6rem; background: var(--rust);
   box-shadow: 3px 3px 0 var(--line); }}
 .ai-speech {{ background: var(--paper); border: 2.5px solid var(--line); padding: 12px 14px; font-size: .95rem;
@@ -414,10 +450,25 @@ def loading_text():
     return f"{what}... {quip}"
 
 
-def submit(answer):
+def wait_for_engine():
+    """If another copy of the page is still running a step (Streamlit starts a new copy when
+    you click during a slow AI call), show one waiting message, wait for that step to finish,
+    then redraw. Without the wait, this copy would draw "thinking" with no Next button, the
+    other copy is stopped before it can redraw, and the screen would stay stuck."""
     gate = st.session_state.get("engine_gate")
-    if (gate is not None and gate.locked()) or card_pending():
+    if gate is None or not gate.locked():
+        return False
+    st.info("Caesar is thinking… Please wait.")
+    if gate.acquire(timeout=180):  # only to wait: released straight away
+        gate.release()
+    st.rerun()
+    return True
+
+
+def submit(answer):
+    if card_pending():
         return
+    wait_for_engine()
     with st.spinner("Caesar is thinking… Please wait."):
         advance_one_line(answer)
     reveal_next()
@@ -599,6 +650,37 @@ def full_feed_dialog():
 # Julia's script lives in host.py (HOW_TO_PLAY): a list of (title, what Caesar says).
 # Shown one card at a time: before the first game, and from the Rules buttons.
 
+def how_to_play_html(words):
+    """Caesar's How to Play words with their shape kept: paragraphs, CAPS headings, numbered steps."""
+    parts, steps = [], []
+
+    def flush_steps():
+        if steps:
+            parts.append("<ol class='ai-htp-steps'>" + "".join(steps) + "</ol>")
+            steps.clear()
+
+    for line in str(words).split("\n"):
+        line = line.strip()
+        if not line:
+            flush_steps()
+            continue
+        number, dot, rest = line.partition(". ")
+        if dot and number.isdigit():
+            head, colon, tail = rest.partition(": ")
+            tail = f"<span>{esc(tail)}</span>" if colon else ""
+            head = head[:1] + head[1:].lower() if head.isupper() else head
+            steps.append(f"<li><b class='ai-htp-num'>{number}</b><b>{esc(head)}</b>{tail}</li>")
+            continue
+        flush_steps()
+        letters = [c for c in line if c.isalpha()]
+        if letters and all(c.isupper() for c in letters) and len(line) < 40:
+            parts.append(f"<div class='ai-htp-head'>{esc(line[:1] + line[1:].lower())}</div>")
+        else:
+            parts.append(f"<p>{esc(line)}</p>")
+    flush_steps()
+    return "".join(parts)
+
+
 def how_to_play_card(key, on_finish, finish_label):
     """One How to Play card with Back / Next. key keeps each place's page separate.
     on_finish runs when the player presses the button on the last card."""
@@ -614,7 +696,7 @@ def how_to_play_card(key, on_finish, finish_label):
         f"<div class='ai-kicker'>How to Play · {page + 1} of {len(cards)}</div>"
         f"<div class='ai-caesar'><div class='ai-tile ai-caesar-tile'>C</div>"
         f"<div><div class='ai-h' style='margin-bottom:4px'>{esc(title)}</div>"
-        f"<div class='ai-speech'>{esc(words)}</div>"
+        f"<div class='ai-speech ai-htp'>{how_to_play_html(words)}</div>"
         f"<div class='ai-note' style='margin-top:6px'>Caesar, your host</div></div></div>"
         f"<div style='margin:12px 0 10px'>{dots}</div>", unsafe_allow_html=True)
 
@@ -631,25 +713,58 @@ def how_to_play_card(key, on_finish, finish_label):
         on_finish()
 
 
-@st.dialog("How to Play", width="large")
-def rules_dialog():
-    state = st.session_state.get("state", {})
-    mapping = {"intro": "interviews", "partner_chat": "partner_chat", "island_hour": "island_time",
-               "notebook": "notebook", "vote": "vote", "final_pitches": "final_pitch",
-               "jury_deliberation": "deliberation", "jury_vote": "jury_vote", "finished": "reveal"}
+# Which Rules topics each phase teaches (keys from show_words.RULES "unlocks").
+PHASE_TEACHES = {
+    "intro": {"caesar_notebook"},
+    "pairing": {"caesar_notebook"},
+    "partner_chat": {"partner_chat"},
+    "island_hour": {"island_time", "private_chats"},
+    "notebook": {"notebook"},
+    "confessionals": {"confessionals"},
+    "vote": {"vote"},
+    "vote_results": {"vote"},
+    "final_pitches": {"jury_box", "final_pitch"},
+    "jury_deliberation": {"jury_box", "final_pitch"},
+    "jury_vote": {"jury_box", "final_pitch"},
+    "final_result": {"jury_box", "final_pitch"},
+    "finished": {"reveal"},
+}
+
+
+def rules_seen():
+    """Every topic the game has taught so far: the phases the player has reached."""
     seen = st.session_state.setdefault("seen_tips", set())
-    topic = mapping.get(state.get("phase"))
-    if topic:
-        seen.add(topic)
-    features = {key for key, value in state.get("features", {}).items() if value}
-    features.update({"notebook"} if state else set())
-    for item in show_words.rules_for(seen, standard=st.session_state.get("mode", st.session_state.get("selected_mode", "quick")) == "standard", features=features):
-        with st.expander(item["title"]):
-            if item["locked"]:
-                st.caption(item["lock_text"])
-            else:
-                for line in item["lines"]:
-                    st.write(line)
+    phases = set(st.session_state.get("phase_at", {}).values())
+    state = st.session_state.get("state")
+    if state:
+        phases.add(state["phase"])
+        if HUMAN_NAME in state.get("eliminated", []):
+            seen.add("jury_box")
+    for phase in phases:
+        seen |= PHASE_TEACHES.get(phase, set())
+    return seen
+
+
+@st.dialog("Rules", width="large")
+def rules_dialog():
+    state = st.session_state.get("state") or {}
+    features = {key for key, value in state.get("features", {}).items() if value} if state else None
+    if features is not None:
+        features.add("notebook")
+    standard = st.session_state.get("mode", st.session_state.get("selected_mode", "quick")) == "standard"
+    topics = show_words.rules_for(rules_seen(), standard=standard, features=features)
+    st.caption("New topics unlock as the game teaches them.")
+    for item in topics:
+        if item["locked"]:
+            st.markdown(f"<div class='ai-locked'>🔒 {esc(item['title'])}<span>{esc(item['lock_text'])}</span></div>",
+                        unsafe_allow_html=True)
+            continue
+        with st.expander(item["title"], expanded=item["cards"] == "how_to_play"):
+            if item["cards"] == "how_to_play":  # How to Play is the first topic: Caesar's cards
+                how_to_play_card("rules_page", on_finish=lambda: None, finish_label="Got it")
+                continue
+            for line in item["lines"]:
+                st.markdown(f"<div class='ai-rule'>{esc(line)}</div>", unsafe_allow_html=True)
 
 
 def open_rules():
@@ -788,7 +903,7 @@ def next_speaker():
     for kind, text in feed[st.session_state.shown:]:
         if kind == "line":
             speaker, sep, _ = str(text).partition(": ")
-            if sep and len(speaker) <= 24 and "Pair" not in speaker:
+            if sep and len(speaker) <= 24 and "Pair" not in speaker and speaker.strip() not in ("Game", "ELIMINATED", "The jury's vote"):
                 return speaker.strip()
             return None
     return None
@@ -803,6 +918,57 @@ def notebook_tags():
             for line, ids in (state.get("notebook_citations") or {}).items() if any(i in names for i in ids)}
 
 
+# ---------- special lines get their own cards: immunity, vote totals, eliminated, winners ----------
+
+def role_of_name(shown_name):
+    """The role key for a name on screen (for avatars), or None."""
+    names = st.session_state.services["names"]
+    return next((role for role, name in names.items() if name == shown_name), None)
+
+
+def faces(names_text):
+    people = [role_of_name(n.strip()) for n in str(names_text).split("&")]
+    return "".join(avatar(p) for p in people if p)
+
+
+def totals_html(text):
+    """'Vote totals:' / 'Jury totals:' + 'Pair 1 (Abel & Dylan): 2 votes' lines -> bars."""
+    heading, *rows = str(text).split("\n")
+    parsed = []
+    for row in rows:
+        label, _, count = row.rpartition(": ")
+        votes = int(count.split()[0]) if count.split() and count.split()[0].isdigit() else 0
+        parsed.append((label, votes, count))
+    top = max([v for _, v, _ in parsed] or [1]) or 1
+    jury = "jury" in heading.lower()
+    bars = "".join(
+        f"<div class='ai-tally'><span class='ai-tally-name'>{esc(label)}</span>"
+        f"<span class='ai-tally-bar'><span style='width:{max(4, 100 * votes // top)}%'></span></span>"
+        f"<b>{esc(count)}</b></div>" for label, votes, count in parsed)
+    title = "The jury's votes" if jury else "The votes"
+    return f"<div class='ai-event-card'><div class='ai-kicker'>{title}</div>{bars}</div>"
+
+
+def special_event_html(text):
+    """A card for lines that deserve one, or None for an ordinary line."""
+    text = str(text)
+    if text.startswith(("Vote totals:", "Jury totals:", "The jury's vote:")):
+        return totals_html(text)
+    for prefix, kicker, words, style in (
+            ("ELIMINATED: ", "Eliminated", "Their island game is over. They join the jury.", "out"),
+            ("Game: IMMUNITY: ", "Immunity", "Untouchable this round: nobody can vote them out.", "safe"),
+            ("Game: WINNERS: ", "The winners", "The jury has spoken. They take the island.", "win"),
+            ("Game: THE JURY'S CHOICE, LAST PAIR STANDING: ", "The winners",
+             "The jury has spoken. The last pair standing takes the island.", "win")):
+        if text.startswith(prefix):
+            who = text[len(prefix):]
+            return (f"<div class='ai-event-card {style}'><div class='ai-kicker'>{kicker}</div>"
+                    f"<div class='ai-people' style='min-height:0;margin:6px 0'>{faces(who)}</div>"
+                    f"<div class='ai-h' style='font-size:1.2rem;margin:0'>{esc(who)}</div>"
+                    f"<div class='ai-tip' style='margin:2px 0 0'>{esc(words)}</div></div>")
+    return None
+
+
 def feed_html(height, start=0):
     """The lines the player has seen, from feed index start (the stage passes the
     current phase's header; the Full feed passes 0)."""
@@ -812,6 +978,10 @@ def feed_html(height, start=0):
     for kind, text in st.session_state.feed[start or 0:st.session_state.shown]:
         if kind == "phase":
             rows.append(f"<div><span class='ai-feed-phase'>{esc(text)}</span></div>")
+            continue
+        card = special_event_html(text)
+        if card:
+            rows.append(card)
             continue
         for line in str(text).split("\n"):
             speaker, sep, words = line.partition(": ")
@@ -877,8 +1047,12 @@ def interview_html():
         fly = " new" if seen[-1] == log[-1] else ""  # it flies in once, when it's saved
         saved = (f"<div class='ai-saved{fly}'>📓 Saved to Caesar's notebook"
                  "<span>Open it from the top bar</span></div>")
-    done = "".join(f"<span class='ai-done'>{avatar(n)}</span>" for n in order[:number])
-    done_row = f"<div class='ai-done-row'><span class='ai-note'>Interviewed</span>{done}</div>" if done else ""
+    grid = ""
+    for index, person in enumerate(order):  # the interview grid: everyone, in interview order
+        status = "done" if index < number else "now" if index == number else "next"
+        mark = {"done": "✓ Saved", "now": "▶ Now", "next": "Up next" if index == number + 1 else ""}[status]
+        grid += f"<div class='ai-grid-cell {status}'>{avatar(person)}<span>{mark}</span></div>"
+    done_row = f"<div class='ai-iv-grid'>{grid}</div>"
     who = "Your interview" if current == HUMAN_NAME else name_of(current)
     return (f"<div class='ai-interview'>"
             f"<div class='ai-kicker'>Interview {number + 1} of {len(order)}</div>"
@@ -915,22 +1089,99 @@ def pairs_html(height):
                  f"<div class='ai-pairs'>{cards}</div>")
         if lines and state.get("pairing_send_off"):
             cards += f"<div class='ai-pair-line' style='margin-top:10px'><b>Caesar:</b> {esc(state['pairing_send_off'])}</div>"
-    rest = "".join(speech_row(l) for l in seen[1:] if l != pairs_line)  # immunity and anything after
-    return f"<div class='ai-scroll' style='max-height:{height + 140}px'><div>{top}{cards}{rest}{typing_row()}</div></div>"
+    rest = "".join(special_event_html(l) or speech_row(l) for l in seen[1:] if l != pairs_line)  # immunity and after
+    return f"<div>{top}{cards}{rest}</div>"  # no scroll box: every pair stays in view
+
+
+def my_partner_chat():
+    """The partner chat the player is in (or just finished this round), or None."""
+    state = st.session_state.state
+    current = (state.get("_pair_chat") or {}).get("current")
+    if current and HUMAN_NAME in current.get("people", []) and current.get("kind") == "partner":
+        return current
+    return next((c for c in reversed(state.get("pair_chats", []))
+                 if c.get("kind") == "partner" and HUMAN_NAME in c["people"] and c.get("round") == state["round"]), None)
+
+
+def partner_chat_html(height):
+    """Screen 7: the partner chat front and center (Caesar's coaching sits beside it)."""
+    convo = my_partner_chat()
+    if not convo:
+        return None
+    seen = set(revealed_lines())
+    other = next(p for p in convo["people"] if p != HUMAN_NAME)
+    me = name_of(HUMAN_NAME)
+    bubbles = []
+    for line in convo["lines"]:
+        if line not in seen:
+            continue
+        speaker, _, words = line.partition(": ")
+        mine = " mine" if speaker == me else ""
+        bubbles.append(f"<div class='ai-msg{mine}'>{esc(words)}</div>")
+    body = "".join(bubbles) or "<div class='ai-empty'>Nobody has said anything yet.</div>"
+    left = max(0, 4 - len(convo["lines"]))
+    return (f"<div class='ai-chat-head'>{avatar(other)}<div><div class='ai-h' style='margin:0;font-size:1.15rem'>"
+            f"Partner chat with {esc(name_of(other))}</div><div class='ai-tip' style='margin:0'>"
+            f"Just the two of you · free, it doesn't use a private chat · {left} lines left</div></div></div>"
+            f"<div class='ai-scroll ai-chat' style='max-height:{height}px'><div>{body}{typing_row()}</div></div>")
+
+
+def jury_html(height):
+    """The jury deliberates in rooms, laid out like Island Time: one room per jury pair,
+    then (Standard) the spokespeople's debate. Only lines the player has seen show."""
+    state = st.session_state.state
+    control = state.get("_pair_chat") or {}
+    finished = [c for c in state.get("pair_chats", []) if c.get("kind") in ("jury_pair", "jury_debate")]
+    current = control.get("current")
+    rooms = [(c, "done") for c in finished]
+    if current and current.get("kind") in ("jury_pair", "jury_debate"):
+        rooms.append((current, "now"))
+    if control.get("stage") == "jury_pair":
+        rooms += [({"people": list(pair), "lines": [], "kind": "jury_pair"}, "next")
+                  for pair in control.get("queue", [])[control.get("index", 0) + (1 if current else 0):]]
+    if not rooms:
+        return None
+    seen = set(revealed_lines())
+    speakers = {row["person"] for row in state.get("jury_spokespeople", [])}
+    cards, used, number = "", set(), 0
+    for convo, status in rooms:
+        lines = [l for l in convo["lines"] if l in seen]
+        used |= set(lines)
+        if convo["kind"] == "jury_debate":
+            title = "The spokespeople debate"
+        else:
+            number += 1
+            title = f"Jury room {number}"
+        badge = {"now": "<span class='ai-here'>TALKING NOW</span>", "done": "<span class='ai-note'>Done</span>",
+                 "next": "<span class='ai-note'>Waiting</span>"}[status]
+        people = "".join(avatar(p) + ("<div class='ai-note' style='text-align:center'>speaks</div>"
+                                      if p in speakers and convo["kind"] == "jury_pair" else "")
+                         for p in convo["people"])
+        said = "".join(f"<div class='ai-pair-line'><b>{esc(l.partition(': ')[0])}:</b> {esc(l.partition(': ')[2])}</div>"
+                       for l in lines)
+        you = " mine" if HUMAN_NAME in convo["people"] else ""
+        cards += (f"<div class='ai-pair{you}'><div class='ai-room-head'><span class='ai-room-name'>{title}</span>{badge}</div>"
+                  f"<div class='ai-people'>{people}</div>{said}</div>")
+    others = [l for l in revealed_lines(current_phase_start()) if l not in used]
+    rest = "".join(special_event_html(l) or speech_row(l) for l in others)
+    return (f"<div class='ai-scroll' style='max-height:{height + 160}px'><div>"
+            f"<div class='ai-kicker' style='margin-bottom:8px'>The jury talks it over</div>"
+            f"<div class='ai-pairs'>{cards}</div>{rest}{typing_row()}</div></div>")
 
 
 def stage_html(height):
     phase = shown_phase()
-    special = interview_html() if phase == "intro" else pairs_html(height) if phase == "pairing" else None
+    special = (interview_html() if phase == "intro" else pairs_html(height) if phase == "pairing"
+               else partner_chat_html(height) if phase == "partner_chat"
+               else jury_html(height) if phase == "jury_deliberation" else None)
     return special or feed_html(height, current_phase_start())
 
 
 def feed_body(height):
     st.markdown(stage_html(height), unsafe_allow_html=True)
-    gate = st.session_state.get("engine_gate")
-    if gate is not None and gate.locked():
-        st.info("Caesar is thinking… Please wait.")
-    elif more_to_come() and not card_pending():
+    if wait_for_engine():
+        return
+    if more_to_come() and not card_pending():
         button_text = "Continue" if shown_phase() == "pairing" and caught_up() else "Next ▸"
         navigation = st.empty()
         if navigation.button(button_text, key="feed_next", type="primary", width="stretch"):
@@ -1012,19 +1263,32 @@ def room_card(state, room, mine, actions, in_convo):
             columns = st.columns(2)
             for number, action in enumerate(starts):
                 label = f"Talk to {name_of(action['target'])}"
-                if columns[number % 2].button(label, key=f"talk_{action['target']}", width="stretch"):
+                if columns[number % 2].button(label, key=f"talk_{action['target']}", width="stretch",
+                                              help=show_words.ISLAND_ACTIONS["chat"]["detail"]):
                     submit(action)
+            if starts:
+                st.markdown(cost_tag("chat", detail=True), unsafe_allow_html=True)
             if {"kind": "speak"} in actions:
                 with st.form("fire_pit", clear_on_submit=True, border=False):
                     tip = show_words.INPUT_TIPS["fire_pit"]
                     text = st.text_input(tip["label"], placeholder=tip["example"], help=tip["tip"])
+                    st.markdown(cost_tag("speak", detail=True), unsafe_allow_html=True)
                     if st.form_submit_button("Say it out loud", width="stretch"):
                         if human.is_valid_speech(text):
                             submit({"kind": "speak", "text": text.strip()})
                         st.warning("Type what you want to say first.")
         elif {"kind": "move", "room": room} in actions:
-            if st.button("Walk here", key=f"walk_{key}"):
+            if st.button("Walk here", key=f"walk_{key}", help=show_words.ISLAND_ACTIONS["move"]["detail"]):
                 submit({"kind": "move", "room": room})
+            st.markdown(cost_tag("move"), unsafe_allow_html=True)
+
+
+def cost_tag(kind, detail=False):
+    """What an Island Time action costs, shown before the player picks it (show_words.ISLAND_ACTIONS)."""
+    action = show_words.ISLAND_ACTIONS[kind]
+    free = " free" if action["cost"] == "Free" else ""
+    extra = f" · {esc(action['detail'])}" if detail else ""
+    return f"<div class='ai-cost{free}'><b>{esc(action['cost'])}</b>{extra}</div>"
 
 
 def stay_and_leave(actions, my_convo):
@@ -1034,12 +1298,13 @@ def stay_and_leave(actions, my_convo):
         buttons.append((f"Walk out on {name_of(other)}", {"kind": "leave"}))
     if {"kind": "stay"} in actions:
         room = next((r for r, people in st.session_state.state["rooms"].items() if HUMAN_NAME in people), None)
-        stay_label = "Stay put and listen" if room == "Fire Pit" else "Stay here"
-        buttons.append(("Stay in the conversation" if my_convo else stay_label, {"kind": "stay"}))
+        buttons.append(("Stay in the conversation" if my_convo else human.stay_label(room), {"kind": "stay"}))
     columns = st.columns(len(buttons) or 1)
     for column, (label, action) in zip(columns, buttons):
-        if column.button(label, key=f"act_{action['kind']}", width="stretch"):
+        if column.button(label, key=f"act_{action['kind']}", width="stretch",
+                         help=show_words.ISLAND_ACTIONS["leave" if action["kind"] == "leave" else "stay"]["detail"]):
             submit(action)
+        column.markdown(cost_tag("leave" if action["kind"] == "leave" else "stay"), unsafe_allow_html=True)
 
 
 # ---------- Island Hour: the right side ----------
@@ -1166,13 +1431,15 @@ def text_turn(kind, kicker, title, button, dark=False):
 
 
 def name_turn():
-    """Name + the three casting picks, on one card (picks are optional)."""
+    """Name, fun fact and the three casting picks, on one card (all required)."""
     tip = show_words.INPUT_TIPS["name"]
     with st.container(key="panel_turn"):
         card_heading("Casting", "Who are you?", "name")
         with st.form("name", border=False):
             name = st.text_input(tip["label"], placeholder=tip["example"], max_chars=human.MAX_NAME_LENGTH)
             fact = screen_extras.fun_fact_input()
+            st.markdown(f"<div class='ai-note' style='margin:-6px 0 4px'>{esc(screen_extras.FUN_FACT_PUBLIC)}</div>",
+                        unsafe_allow_html=True)
             st.markdown(f"<div class='ai-kicker' style='margin-top:10px'>{esc(show_words.INPUT_TIPS['casting']['label'])}</div>"
                         f"{tip_line('casting')}", unsafe_allow_html=True)
             answers = []
@@ -1180,13 +1447,20 @@ def name_turn():
                 answers.append(st.radio(f"{left} or {right}?", [left, right], index=None,
                                         horizontal=True, key=f"pick_{number}"))
             if st.form_submit_button("Join the island", type="primary", width="stretch"):
-                if human.is_valid_player_name(name):
+                problems = []
+                if not human.is_valid_player_name(name):
+                    problems.append(human.name_message(name))
+                if not screen_extras.clean_fun_fact(fact):
+                    problems.append("Add one fun fact about you.")
+                if any(answer is None for answer in answers):
+                    problems.append("Pick one side for each of the three questions.")
+                if not problems:
                     save_casting_picks(answers)
                     screen_extras.save_fun_fact(st.session_state.state, fact)
                     human.set_player_name(name)
                     submit(name.strip())
-                st.warning("Pick a different name: letters only, up to 15 characters, "
-                           "and not another contestant's name.")
+                for problem in problems:
+                    st.warning(problem)
 
 
 def save_casting_picks(answers):
@@ -1209,7 +1483,7 @@ def vote_turn():
     labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p])}" for p in options}  # shown from 1
     immune = [human.format_pair(state["pairs"][p]) for p in state.get("immune_pairs", [])]
     with st.container(key="panel_turn"):
-        card_heading("Vote phase", "Who goes home?", "vote")
+        card_heading("The vote", "Vote to send a pair home", "vote")
         own = game.find_my_pair(HUMAN_NAME, state["pairs"])
         unavailable = ([show_words.OWN_PAIR_NOT_ON_BALLOT.format(pair=human.format_pair(state["pairs"][own]))]
                        if own is not None else []) + ([show_words.immune_note(immune)] if immune else [])
@@ -1224,8 +1498,11 @@ def vote_turn():
 def jury_turn():
     state = st.session_state.state
     labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p])}" for p in (0, 1)}  # shown from 1
-    with st.container(key="panel_turn"):
-        card_heading("Jury vote", "Send one more pair home", "jury_vote")
+    with st.container(key="dark_jury_vote"):
+        st.markdown("<div class='ai-crown'>♛</div>", unsafe_allow_html=True)
+        card_heading("The jury vote", "Send one more pair home", "jury_vote")
+        st.markdown("<div class='ai-tip'>The pair you don't send home wins Agent Island.</div>",
+                    unsafe_allow_html=True)
         goes_home = st.radio(show_words.INPUT_TIPS["jury_vote"]["label"], (0, 1), format_func=labels.get, index=None)
         if st.button("Cast jury vote", type="primary", width="stretch", disabled=goes_home is None):
             submit(game.jury_ballot_for(goes_home))  # the engine counts the pair that STAYS (and wins)
@@ -1280,6 +1557,8 @@ def show_turn():
         st.caption(casting_board.helping_hand(state, st.session_state.services["names"]))
     if not players_turn():
         waiting_card()
+        if shown_phase() == "partner_chat" and my_partner_chat():
+            coaching_panel("partner_line")
     elif kind == "name":
         name_turn()
     elif kind == "partner_wish":
@@ -1310,9 +1589,8 @@ def show_turn():
 
 def waiting_words():
     if st.session_state.state["waiting_for"]:
-        return "Your turn is coming up. Read on." if pace() != "All at once" else "Your turn is coming up."
-    what, quip = show_words.loading_for(shown_phase())
-    return f"{what}. Caesar: {quip}"
+        return "Your turn is coming up. Click Next to read what happened first."
+    return "Click Next to hear what happens next."  # nothing runs until you click, so no "loading" words
 
 
 def waiting_card():
@@ -1665,26 +1943,38 @@ def pair_chat_body(kind, convo):
         speaker, _, said = line.partition(": ")
         mine = " mine" if speaker == me else ""
         bubbles.append(f"<div class='ai-msg{mine}'><b>{esc(speaker)}:</b> {esc(said)}</div>")
-    st.markdown(f"<div class='ai-kicker'>Private</div><div class='ai-h'>{title}</div>"
-                f"<div class='ai-tip'>{esc(tip)}</div>"
-                f"<div class='ai-scroll ai-chat'><div>{''.join(bubbles) or '<div class=ai-empty>Start the conversation.</div>'}</div></div>",
-                unsafe_allow_html=True)
+    if kind == "partner_line":  # the chat itself is on the stage; Caesar's coaching sits beside it
+        st.markdown(f"<div class='ai-kicker'>Private</div><div class='ai-h'>Your line</div>"
+                    f"<div class='ai-tip'>{esc(tip)}</div>", unsafe_allow_html=True)
+    else:
+        st.markdown(f"<div class='ai-kicker'>Private</div><div class='ai-h'>{title}</div>"
+                    f"<div class='ai-tip'>{esc(tip)}</div>"
+                    f"<div class='ai-scroll ai-chat'><div>{''.join(bubbles) or '<div class=ai-empty>Start the conversation.</div>'}</div></div>",
+                    unsafe_allow_html=True)
     if kind == "vote_huddle_line":
         if st.button("Skip remaining check-in", key="skip_huddle_lines"):
             submit("/skip")
-    if kind == "partner_line":
-        with st.expander("Caesar's coaching · only you can see this"):
-            helping_hand_badge()
-            st.caption(show_words.PARTNER_COACHING_INTRO)
-            for i, question in enumerate(show_words.PARTNER_COACHING):
-                if st.button(question, key=f"coach_{i}"):
-                    st.session_state[kind + "_draft"] = question
-    with st.form(kind, clear_on_submit=True):
-        text = st.text_area("Your line", key=kind + "_draft")
-        if st.form_submit_button("Send", type="primary"):
+    with st.form(kind, clear_on_submit=True, border=False):
+        text = st.text_area("Your line", key=kind + "_draft", height=90)
+        if st.form_submit_button("Send", type="primary", width="stretch"):
             if human.is_valid_speech(text):
                 submit(text.strip())
             st.warning("Please write your line first.")
+    if kind == "partner_line":
+        coaching_panel(kind)
+
+
+def coaching_panel(kind):
+    """Caesar's coaching: question ideas for the partner chat, under the helping-hand badge."""
+    with st.container(key="panel_coaching"):
+        helping_hand_badge()
+        st.markdown(f"<div class='ai-h' style='font-size:1.05rem'>Caesar's coaching</div>"
+                    f"<div class='ai-tip'>{esc(show_words.PARTNER_COACHING_INTRO)}</div>"
+                    "<div class='ai-note'>Only you can see this. Click one to use it.</div>", unsafe_allow_html=True)
+        for i, question in enumerate(show_words.PARTNER_COACHING):
+            # a callback, because the text box above already exists in this run
+            st.button(question, key=f"coach_{i}", width="stretch",
+                      on_click=lambda q=question: st.session_state.__setitem__(kind + "_draft", q))
 
 
 # ---------- Caesar's notebook (for the human's eyes only) ----------
@@ -1855,7 +2145,7 @@ def show_producer_view():
                 table = pd.DataFrame({
                     label(observer): {label(target): score for target, score in row.items()}
                     for observer, row in state["opinions"].items()
-                }).T
+                }).T.astype(object).where(lambda t: t.notna(), "—")  # "—", never "None"
                 st.dataframe(table, width="stretch")
                 history = state.get("opinion_history", [])
                 if history and history[-1].get("changes"):

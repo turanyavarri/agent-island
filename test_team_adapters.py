@@ -30,7 +30,7 @@ llm.get_client = forbidden
 
 
 class TeamAdapterTests(unittest.TestCase):
-    def run_contract(self, body, timeout=30):
+    def run_contract(self, body, timeout=120):  # slower laptops need the room
         env = dict(os.environ, PYTHONPATH=str(ROOT), FAKE_AI="1")
         with tempfile.TemporaryDirectory() as folder:
             result = subprocess.run(

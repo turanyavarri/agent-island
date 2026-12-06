@@ -170,6 +170,7 @@ class InterviewTests(unittest.TestCase):
             at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
             next(b for b in at.button if b.label == "New game").click().run()
             at.text_input[0].set_value("Bella")
+            at.text_input[1].set_value("I once won a pie-eating contest.")
             for radio, value in zip(at.radio, ("Funny", "Planner", "Trusting")):
                 radio.set_value(value)
             next(b for b in at.button if b.label == "Join the island").click().run()
@@ -185,7 +186,7 @@ class InterviewTests(unittest.TestCase):
             assert state["waiting_for"] == "intro"
             assert state["player_picks"] == ["funny", "a planner", "trusting"]
             human_intro = dict(calls)["You"]
-            assert human_intro.startswith("Hi, I'm Bella, and") and "funny, a planner and trusting" in human_intro
+            assert human_intro.startswith("Hi, I'm Bella, and") and "pie-eating contest" in human_intro  # the fun fact is required now
             assert any(state["interview_questions"]["You"] in item.value for item in at.markdown)
             assert at.text_area[0].label == "Your answer"
             at.text_area[0].set_value("Trust matters to me.")

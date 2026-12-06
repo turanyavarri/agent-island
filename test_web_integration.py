@@ -43,6 +43,9 @@ class WebIntegrationTests(unittest.TestCase):
                 kind = state["waiting_for"]
                 if kind == "name":
                     at.text_input[0].set_value("Bella")
+                    at.text_input[1].set_value("I once won a pie-eating contest.")
+                    for radio in at.radio[:3]:
+                        radio.set_value(radio.options[0])
                     label = "Join the island"
                 elif kind == "jury_watch":
                     next(b for b in at.button if b.label == "Watch next hour").click().run()
@@ -70,7 +73,7 @@ class WebIntegrationTests(unittest.TestCase):
                     buttons = list(at.button)
                     walk = next((b for b in buttons if b.key == "walk_beach"), None)
                     talk = next((b for b in buttons if b.label.startswith("Talk to ")), None)
-                    stay = next((b for b in buttons if b.label in ("Stay put and listen", "Stay in the conversation", "Stay here")), None)
+                    stay = next((b for b in buttons if b.label in ("Stay and listen", "Stay put and listen", "Stay in the conversation", "Stay here")), None)
                     pick = walk if (state["clock"] == 0 and walk) else (talk or stay)
                     assert pick is not None, [b.label for b in buttons]
                     pick.click().run()
