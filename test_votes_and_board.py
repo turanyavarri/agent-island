@@ -361,8 +361,9 @@ class NotebookPanelTests(unittest.TestCase):
         contract_tests.TeamAdapterTests.run_contract(self, '''
         from pathlib import Path
         from streamlit.testing.v1 import AppTest
+        import ui_test_steps
         at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
-        next(b for b in at.button if b.label == "New game").click().run()
+        ui_test_steps.start_from_welcome(at)
         at.text_input[0].set_value("Bella")
         at.text_input[1].set_value("I juggle.")  # the fun fact and the three picks are required
         for radio in at.radio[:3]:

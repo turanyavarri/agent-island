@@ -161,6 +161,7 @@ class InterviewTests(unittest.TestCase):
     def test_three_web_picks_reach_the_host_and_question_is_on_answer_card(self):
         contracts.TeamAdapterTests.run_contract(self, '''
         from streamlit.testing.v1 import AppTest
+        import ui_test_steps
         from pathlib import Path
         calls = []
         def question(name, intro, rng=None):
@@ -168,7 +169,7 @@ class InterviewTests(unittest.TestCase):
             return f"{agents.SHOW_NAMES.get(name, name)}, what matters to you?"
         with patch.object(host, "host_interview_question", question):
             at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
-            next(b for b in at.button if b.label == "New game").click().run()
+            ui_test_steps.start_from_welcome(at)
             at.text_input[0].set_value("Bella")
             at.text_input[1].set_value("I once won a pie-eating contest.")
             for radio, value in zip(at.radio, ("Funny", "Planner", "Trusting")):

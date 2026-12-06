@@ -13,13 +13,13 @@ class WebIntegrationTests(unittest.TestCase):
         contract_tests.TeamAdapterTests.run_contract(self, '''
         from pathlib import Path
         from streamlit.testing.v1 import AppTest
+        import ui_test_steps
         root = Path(game.__file__).parent
         for mode in ("quick", "standard"):
             at = AppTest.from_file(str(root / "app.py"), default_timeout=20).run()
             assert not at.exception, str(at.exception)
-            at.selectbox[0].set_value(mode)
             assert "feed_skip" not in [b.key for b in at.button]
-            next(b for b in at.button if b.label == "New game").click().run()
+            ui_test_steps.start_from_welcome(at, mode)
             acknowledged = set()
             for turn in range(1000):
                 assert not at.exception, str(at.exception)

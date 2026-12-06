@@ -160,6 +160,9 @@ def inject_css():
 .ai-sub {{ font-family: 'Space Mono', monospace; color: #e8dcbc; font-size: .9rem; }}
 .ai-tabs {{ display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }}
 .ai-strip {{ margin: 2px 0 12px; }}
+[class*="st-key-panel_mode_"] {{ min-height: 230px; }}
+.st-key-change_mode button {{ background: transparent !important; border: none !important; box-shadow: none !important;
+  color: #f8ebcb !important; padding: 0 !important; }}
 .ai-event-card {{ background: var(--paper); border: 2.5px solid var(--line); box-shadow: 3px 3px 0 var(--line);
   padding: 10px 14px; margin: 6px 0 12px; }}
 .ai-event-card.out {{ border-color: #8c2f1f; background: #f7dccf; }}
@@ -681,10 +684,45 @@ def how_to_play_html(words):
     return "".join(parts)
 
 
+def chosen_mode():
+    """The game being played, or the one picked on the welcome screen ("quick" until one is)."""
+    return st.session_state.get("mode") if "state" in st.session_state else st.session_state.get("chosen_mode") or "quick"
+
+
+# The welcome screen, step 1: pick the game. Facts from game.QUICK_PLAYERS / STANDARD_PLAYERS
+# and host.how_to_play (Standard runs Island Time and the vote twice, noon to 6 pm).
+MODE_CHOICES = {
+    "quick": ("Quick", "6 contestants · 3 pairs",
+              ["One Island Time (noon to 4 pm) and one vote", "Then the final: the jury picks the winners",
+               "Best for your first game"]),
+    "standard": ("Standard", "8 contestants · 4 pairs",
+                 ["Two Island Times (noon to 6 pm) and two votes", "An immunity twist in round 1",
+                  "Then the final: the jury picks the winners"]),
+}
+
+
+def mode_picker():
+    """Step 1 of the welcome: Quick or Standard. Step 2 is How to Play for that game."""
+    st.markdown("<div class='ai-kicker' style='color:#f1c26a'>Welcome to Agent Island</div>"  # light: on the teal
+                "<div class='ai-h' style='font-size:1.5rem;color:#f8ebcb'>Which game do you want to play?</div>"
+                "<div class='ai-tip' style='color:#e8dcbc'>Then Caesar explains how it works. "
+                "You can start a new game anytime from the sidebar.</div>", unsafe_allow_html=True)
+    columns = st.columns(2, gap="medium")
+    for column, (mode, (name, size, points)) in zip(columns, MODE_CHOICES.items()):
+        with column, st.container(key=f"panel_mode_{mode}"):
+            items = "".join(f"<li>{esc(point)}</li>" for point in points)
+            st.markdown(f"<div class='ai-h' style='margin:0'>{name}</div><div class='ai-note'>{size}</div>"
+                        f"<ul class='ai-card-points' style='margin:8px 0 12px'>{items}</ul>", unsafe_allow_html=True)
+            if st.button(f"Play {name}", key=f"pick_{mode}", type="primary", width="stretch"):
+                st.session_state.chosen_mode = mode
+                st.session_state.welcome_page = 0
+                st.rerun()
+
+
 def how_to_play_card(key, on_finish, finish_label):
     """One How to Play card with Back / Next. key keeps each place's page separate.
     on_finish runs when the player presses the button on the last card."""
-    cards = host.how_to_play(standard=st.session_state.get("mode", st.session_state.get("selected_mode", "quick")) == "standard")
+    cards = host.how_to_play(standard=chosen_mode() == "standard")
     page = min(st.session_state.get(key, 0), len(cards) - 1)
     scope = "fragment" if key == "rules_page" else "app"  # inside the pop-up, only redraw the pop-up
     title, words = cards[page]
@@ -751,7 +789,7 @@ def rules_dialog():
     features = {key for key, value in state.get("features", {}).items() if value} if state else None
     if features is not None:
         features.add("notebook")
-    standard = st.session_state.get("mode", st.session_state.get("selected_mode", "quick")) == "standard"
+    standard = chosen_mode() == "standard"
     topics = show_words.rules_for(rules_seen(), standard=standard, features=features)
     st.caption("New topics unlock as the game teaches them.")
     for item in topics:
@@ -2163,36 +2201,45 @@ def show_producer_view():
 
 inject_css()
 
-with st.sidebar:
-    st.markdown("<div class='ai-h'>Agent Island</div>", unsafe_allow_html=True)
-    mode = st.selectbox("Mode", ["quick", "standard"], format_func=str.title, key="selected_mode")
-    fake = llm.FAKE_AI
-    if st.button("New game", type="primary", width="stretch",
-                 disabled=bool(st.session_state.get("engine_gate") and st.session_state.engine_gate.locked())):
-        start_game(mode, fake)
-        st.rerun()
-    st.divider()
-    st.session_state.pace = "Click Next"
-    producer = False
-    st.caption("Private conversations are heard only by the two people in them.")
+fake = llm.FAKE_AI
+if "state" in st.session_state:  # the sidebar only matters once a game is running
+    with st.sidebar:
+        st.markdown("<div class='ai-h'>Agent Island</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='ai-note'>Playing: {MODE_CHOICES[st.session_state.get('mode', 'quick')][0]}</div>",
+                    unsafe_allow_html=True)
+        if st.button("New game", type="primary", width="stretch",
+                     disabled=bool(st.session_state.get("engine_gate") and st.session_state.engine_gate.locked())):
+            del st.session_state["state"]  # back to the welcome screen: pick Quick or Standard again
+            st.session_state.chosen_mode = None
+            st.rerun()
+        st.divider()
+        st.caption("Private conversations are heard only by the two people in them.")
+st.session_state.pace = "Click Next"
+producer = False
 
 if "state" in st.session_state:
     drain_engine_events(st.session_state.state)
 show_header()
 
 def begin_from_welcome():
-    start_game(mode, fake)
+    start_game(chosen_mode(), fake)
     st.rerun()
 
 
 if "state" not in st.session_state:
     _, middle, _ = st.columns([1, 3, 1])
     with middle:
-        with st.container(key="panel_welcome"):
-            how_to_play_card("welcome_page", on_finish=begin_from_welcome, finish_label="Let's play!")
-        st.write("")
-        st.markdown("<div class='ai-sub' style='margin-top:6px'>Pick Quick or Standard in the sidebar first. "
-                    "The Rules button brings these cards back anytime.</div>", unsafe_allow_html=True)
+        if not st.session_state.get("chosen_mode"):
+            mode_picker()  # step 1: Quick or Standard
+        else:  # step 2: How to Play for that game, then Let's play!
+            with st.container(key="panel_welcome"):
+                how_to_play_card("welcome_page", on_finish=begin_from_welcome, finish_label="Let's play!")
+            name = MODE_CHOICES[chosen_mode()][0]
+            if st.button(f"← Not {name}? Pick a different game", key="change_mode"):
+                st.session_state.chosen_mode = None
+                st.rerun()
+            st.markdown("<div class='ai-sub' style='margin-top:6px'>The Rules button brings these cards back anytime.</div>",
+                        unsafe_allow_html=True)
     st.stop()
 
 state = st.session_state.state

@@ -22,6 +22,7 @@ class ClickNextTests(unittest.TestCase):
         contract_tests.TeamAdapterTests.run_contract(self, '''
         from pathlib import Path
         from streamlit.testing.v1 import AppTest
+        import ui_test_steps
         steps = []
         real_step = game.step
         def counted(state, services, answer=game.NO_INPUT):
@@ -35,7 +36,7 @@ class ClickNextTests(unittest.TestCase):
 
         at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
         assert not at.exception, str(at.exception)
-        next(b for b in at.button if b.label == "New game").click().run()
+        ui_test_steps.start_from_welcome(at)
         assert at.session_state["pace"] == "Click Next"  # the default
         at.text_input[0].set_value("Bella")
         at.text_input[1].set_value("I once won a pie-eating contest.")
@@ -80,8 +81,9 @@ class ClickNextTests(unittest.TestCase):
         contract_tests.TeamAdapterTests.run_contract(self, '''
         from pathlib import Path
         from streamlit.testing.v1 import AppTest
+        import ui_test_steps
         at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
-        next(b for b in at.button if b.label == "New game").click().run()
+        ui_test_steps.start_from_welcome(at)
         at.text_input[0].set_value("Bella")
         at.text_input[1].set_value("I once won a pie-eating contest.")
         for radio in at.radio[:3]:
@@ -125,8 +127,9 @@ class ClickNextTests(unittest.TestCase):
         contract_tests.TeamAdapterTests.run_contract(self, '''
         from pathlib import Path
         from streamlit.testing.v1 import AppTest
+        import ui_test_steps
         at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
-        next(b for b in at.button if b.label == "New game").click().run()
+        ui_test_steps.start_from_welcome(at)
         at.text_input[0].set_value("Bella")
         at.text_input[1].set_value("I juggle.")
         for radio in at.radio[:3]:
@@ -192,8 +195,9 @@ class ClickNextTests(unittest.TestCase):
         import threading, time
         from pathlib import Path
         from streamlit.testing.v1 import AppTest
+        import ui_test_steps
         at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
-        next(b for b in at.button if b.label == "New game").click().run()
+        ui_test_steps.start_from_welcome(at)
         at.text_input[0].set_value("Bella")
         at.text_input[1].set_value("I juggle.")
         for radio in at.radio[:3]:
@@ -207,6 +211,31 @@ class ClickNextTests(unittest.TestCase):
         assert not gate.locked()
         keys = {b.key for b in at.button}
         assert "feed_next" in keys or "phase_card_continue" in keys, keys  # never stuck without a way on
+        ''')
+
+    def test_welcome_picks_the_game_first_then_how_to_play(self):
+        contract_tests.TeamAdapterTests.run_contract(self, '''
+        from pathlib import Path
+        from streamlit.testing.v1 import AppTest
+        at = AppTest.from_file(str(Path(game.__file__).with_name("app.py")), default_timeout=20).run()
+        keys = {b.key for b in at.button}
+        labels = {b.label for b in at.button}
+        assert {"pick_quick", "pick_standard"} <= keys            # step 1: only the game choice
+        assert "Let's play!" not in labels and "New game" not in labels
+        assert not at.selectbox                                    # no second mode box in the sidebar
+        next(b for b in at.button if b.key == "pick_standard").click().run()
+        assert "pick_quick" not in {b.key for b in at.button}      # step 2: How to Play
+        next(b for b in at.button if b.key == "change_mode").click().run()
+        assert "pick_standard" in {b.key for b in at.button}       # changed my mind: back to step 1
+        next(b for b in at.button if b.key == "pick_standard").click().run()
+        while not any(b.key == "welcome_page_done" for b in at.button):
+            next(b for b in at.button if b.key == "welcome_page_next").click().run()
+        assert any("twice" in m.value for m in at.markdown)        # Standard's How to Play
+        next(b for b in at.button if b.key == "welcome_page_done").click().run()
+        assert at.session_state["mode"] == "standard" and at.session_state["state"]["waiting_for"] == "name"
+        next(b for b in at.button if b.label == "New game").click().run()   # mid-game: back to the choice
+        assert "state" not in at.session_state
+        assert "pick_quick" in {b.key for b in at.button}
         ''')
 
 
