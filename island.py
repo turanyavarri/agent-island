@@ -1,7 +1,8 @@
 """Pure Island Hour rules. No AI calls, terminal input, or automatic activation.
 
 The final beat is reserved for finishing existing private conversations.
-Each conversation delivers two alternating lines per beat, four lines total.
+A private conversation plays out whole in the hour it starts: four alternating lines.
+(Sunday playtest: splitting it over two hours read as being cut off mid-chat.)
 Joining conversations, group conversations, and Long mode are out of scope.
 The official launcher uses participants-only hearing and initiator-only quotas.
 """
@@ -10,6 +11,9 @@ import random
 from copy import deepcopy
 
 from popularity import action_order
+
+LINES_PER_BEAT = 4  # was 2; a chat's four lines now all happen in one hour
+_WORDS = {1: "one", 2: "two", 3: "three", 4: "four"}
 
 
 ROOMS = ("Fire Pit", "Beach", "Kitchen", "Hammocks")
@@ -331,8 +335,8 @@ def conversation_line(state, convo, actor, text, names):
         raise ValueError("A one-to-one must alternate speakers.")
     same_beat = convo["_line_clock"] == state["clock"]
     count = convo.get("_lines_this_beat", 0) if same_beat else 0
-    if count >= 2:
-        raise ValueError("A conversation may deliver only two lines per beat.")
+    if count >= LINES_PER_BEAT:
+        raise ValueError(f"A conversation may deliver only {_WORDS.get(LINES_PER_BEAT, LINES_PER_BEAT)} lines per beat.")
     if convo["room"] == "Fire Pit":
         listeners = state["rooms"]["Fire Pit"]
     else:
@@ -363,8 +367,8 @@ def advance_beat(state):
     if not is_freeze_beat(state) and set(state["_island"]["actions"]) != set(state["players"]):
         raise ValueError("Each active contestant must act or explicitly stay before advancing.")
     for convo in state["convos"]:
-        if convo["_line_clock"] != state["clock"] or convo.get("_lines_this_beat", 0) != 2:
-            raise ValueError("Each active conversation needs two lines before advancing.")
+        if convo["_line_clock"] != state["clock"] or convo.get("_lines_this_beat", 0) != LINES_PER_BEAT:
+            raise ValueError(f"Each active conversation needs {_WORDS.get(LINES_PER_BEAT, LINES_PER_BEAT)} lines before advancing.")
     if is_freeze_beat(state) and state["convos"]:
         raise ValueError("Finish existing conversations before ending the freeze beat.")
     for person, remaining in state["cooldown"].items():
@@ -511,7 +515,7 @@ def next_request(state):
             while control["line_index"] < len(control["line_ids"]):
                 number = control["line_ids"][control["line_index"]]
                 convo = next((c for c in state["convos"] if c["id"] == number), None)
-                if convo is not None and (convo["_line_clock"] != state["clock"] or convo.get("_lines_this_beat", 0) < 2):
+                if convo is not None and (convo["_line_clock"] != state["clock"] or convo.get("_lines_this_beat", 0) < LINES_PER_BEAT):
                     return {"kind": "line", "actor": next_speaker(convo), "convo_id": number}
                 control["line_index"] += 1
             advance_beat(state)

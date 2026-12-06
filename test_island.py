@@ -45,6 +45,13 @@ def beach_conversation(visibility="participants"):
 
 
 class IslandTests(unittest.TestCase):
+    def setUp(self):
+        # These pin the beat mechanics with the old two-lines-per-hour pacing, which the code
+        # still supports. Live games use island.LINES_PER_BEAT = 4 (see OneHourChatTests).
+        old = island.LINES_PER_BEAT
+        island.LINES_PER_BEAT = 2
+        self.addCleanup(setattr, island, "LINES_PER_BEAT", old)
+
     def test_eliminated_human_does_not_break_later_conversations(self):
         state = fixture()
         state["players"] = [name for name in state["players"] if name not in ("You", "Charmer")]

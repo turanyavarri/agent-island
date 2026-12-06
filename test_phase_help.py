@@ -192,5 +192,107 @@ class DemoSwitchTests(unittest.TestCase):
         self.assertNotEqual(set(map(tuple, normal)), {("You",)})  # not always the human
 
 
+class WhoIsInTests(unittest.TestCase):
+    """Sunday playtest: round-2 contestants still talked about Dylan (out) and told MJ
+    "you've got immunity" after it had ended."""
+
+    HEARD = ["Game: IMMUNITY: Abel & MJ", "Caesar: off you go", "Game: ELIMINATED: Taylor & Dylan"]
+
+    def test_eliminated_and_expired_immunity_from_heard_lines(self):
+        text = agents.game_progress({"round": 2}, heard=self.HEARD)
+        self.assertIn("Already eliminated: Taylor, Dylan", text)
+        self.assertIn("Nobody has immunity this round", text)
+        self.assertNotIn("Immune this round", text)
+
+    def test_current_immunity_still_shown_in_its_own_round(self):
+        text = agents.game_progress({"round": 1}, heard=self.HEARD[:1])
+        self.assertIn("Immune this round: Abel & MJ", text)
+
+    def test_view_fields_win_over_lines(self):
+        view = {"round": 2, "players": ["Charmer", "Observer"], "pairs": [["Charmer", "Observer"]],
+                "immune_pairs": [], "memory": {"heard": self.HEARD}}
+        text = agents.game_progress(view)
+        self.assertIn("Already eliminated: Taylor, Dylan", text)
+        self.assertIn("Any immunity from an earlier round is over", text)
+
+
+class PitchIdeaTests(unittest.TestCase):
+    """The human's AI partner privately suggests what the pair's one pitch should stress."""
+
+    def final_state(self):
+        import game
+        state = game.new_game()
+        state.update(phase="final_pitches", turn_index=0, pairs=[["You", "Charmer"], ["Observer", "Paranoid"]],
+                     eliminated=["Villain", "Chaos Agent"],
+                     _heard={"Charmer": ["Abel: the hammock chat"], "Observer": ["Zayn: SECRET beach talk"]},
+                     notes={"Charmer": ["MJ is solid."], "Observer": ["Zayn's private note"]})
+        return state
+
+    def services(self, calls):
+        def idea(partner, heard, notes, opinions, jurors):
+            calls.append((partner, heard, notes, jurors))
+            return "Tell them about the hammocks."
+        return {"names": {}, "save_game": None, "pair_pitch": lambda pair, transcript: "We played fair.", "pitch_idea": idea}
+
+    def test_made_once_from_the_partners_own_memory_and_kept(self):
+        import game
+        calls, state = [], self.final_state()
+        services = self.services(calls)
+        game.step(state, services)
+        self.assertEqual(state["waiting_for"], "pitch")
+        self.assertEqual(state["pitch_idea"], {"partner": "Charmer", "text": "Tell them about the hammocks."})
+        game.step(state, services)  # a rerun asks again for the pitch: no second suggestion
+        self.assertEqual(len(calls), 1)
+        partner, heard, notes, jurors = calls[0]
+        self.assertEqual((partner, heard, notes, jurors),
+                         ("Charmer", ["Abel: the hammock chat"], ["MJ is solid."], ["Villain", "Chaos Agent"]))
+        self.assertNotIn("SECRET", repr(calls))  # nobody else's private memory
+
+    def test_a_failed_call_never_blocks_the_pitch(self):
+        import game
+        state = self.final_state()
+        def broken(*args):
+            raise RuntimeError("API down")
+        game.step(state, {"names": {}, "save_game": None, "pair_pitch": lambda pair, transcript: "x", "pitch_idea": broken})
+        self.assertEqual(state["waiting_for"], "pitch")
+        self.assertIsNone(state["pitch_idea"])
+
+    def test_writer_falls_back_when_the_model_says_nothing(self):
+        old = agents.ask_ai
+        agents.ask_ai = lambda *a, **k: ""
+        try:
+            self.assertEqual(agents.agent_pitch_idea("Charmer", ["Abel: hi"]), agents.PITCH_IDEA_FALLBACK)
+        finally:
+            agents.ask_ai = old
+
+
+class FinalWordingTests(unittest.TestCase):
+    """Meera's playtest: the turn loop, Last Call and the jury weren't clear."""
+
+    def test_island_card_teaches_the_turn_loop(self):
+        for standard in (False, True):
+            points = " ".join(show_words.phase_guide("island_hour", standard=standard)["points"])
+            self.assertIn("ONE action", points)
+            self.assertIn("separate turns", points)
+            self.assertIn("not each hour", points)
+            self.assertIn("doesn't use your chats", points)
+            self.assertIn("jury", points)
+
+    def test_last_call_says_what_comes_next(self):
+        guide = show_words.phase_guide("island_hour", last_call=True)
+        self.assertIn("partner", guide["text"])
+        self.assertNotIn("already going", " ".join([guide["text"]] + guide["points"]))
+
+    def test_voted_out_player_is_welcomed_to_the_jury(self):
+        guide = show_words.phase_guide("island_hour", voted_out=True)
+        self.assertEqual(guide["title"], "Welcome to the jury!")
+        self.assertIn("still win", " ".join(guide["points"]))
+
+    def test_how_to_play_says_voted_out_players_are_not_done(self):
+        import host
+        text = " ".join(body for _, body in host.how_to_play(standard=True))
+        self.assertIn("VOTED OUT", text)
+
+
 if __name__ == "__main__":
     unittest.main()

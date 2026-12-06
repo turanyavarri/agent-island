@@ -48,6 +48,7 @@ def future_hooks():
         "interview_questions": None,
         "interview_answer": None,
         "pair_pitch": None,
+        "pitch_idea": None,
         "jury_vote": None,
         "break_tie": None,
         "write_notes": None,
@@ -1403,6 +1404,21 @@ def _step(state, services, player_input=NO_INPUT):
         pair = state["pairs"][pair_number]
 
         if HUMAN_NAME in pair:
+            # The AI partner's private suggestion, made once and kept in the state, so reruns and
+            # reloads never ask for it again. Only the partner's own memory goes in.
+            if "pitch_idea" not in state and services.get("pitch_idea"):
+                partner = next(p for p in pair if p != HUMAN_NAME)
+                try:
+                    idea = services["pitch_idea"](
+                        partner,
+                        state.get("_heard", {}).get(partner, [])[:],
+                        state.get("notes", {}).get(partner, [])[:],
+                        state.get("opinions", {}).get(partner, {}),
+                        [p for p in state.get("eliminated", []) if p != HUMAN_NAME],
+                    )
+                except Exception:
+                    idea = None
+                state["pitch_idea"] = {"partner": partner, "text": idea} if idea else None
             if need_input(state, "pitch", player_input):
                 return state
 

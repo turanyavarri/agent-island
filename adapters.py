@@ -199,6 +199,7 @@ def island_hooks():
         "pick_spokesperson": host.host_pick_spokesperson,
         "choose_pairs": choose_pairs,
         "pair_pitch": agents.agent_pair_pitch,
+        "pitch_idea": agents.agent_pitch_idea,
         "jury_vote": agents.agent_jury_vote,
         "break_tie": host.host_break_tie,
         "island_action": island_action,

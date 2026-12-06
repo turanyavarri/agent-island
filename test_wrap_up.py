@@ -27,6 +27,13 @@ def two_lines(state, convo):
 
 
 class WrapUpTests(unittest.TestCase):
+    def setUp(self):
+        # These pin the beat mechanics with the old two-lines-per-hour pacing, which the code
+        # still supports. Live games use island.LINES_PER_BEAT = 4 (see OneHourChatTests).
+        old = island.LINES_PER_BEAT
+        island.LINES_PER_BEAT = 2
+        self.addCleanup(setattr, island, "LINES_PER_BEAT", old)
+
     def test_penultimate_start_finishes_four_lines_at_the_deadline(self):
         for mode in ("quick", "standard"):
             with self.subTest(mode=mode):
@@ -161,3 +168,48 @@ class WrapUpTests(unittest.TestCase):
         island.room_line(state, "Villain", "Public speech.", NAMES)
         self.assertIn("Selena: Public speech.", state["transcript"])
         self.assertTrue(all("Selena: Public speech." in state["_heard"][actor] for actor in state["players"]))
+
+
+class OneHourChatTests(unittest.TestCase):
+    """Sunday playtest: a private chat split over two hours felt cut off ("only one line with
+    Zayn"). Live games now play all four lines in the hour the chat starts."""
+
+    def test_live_pacing_is_four_lines_an_hour(self):
+        self.assertEqual(island.LINES_PER_BEAT, 4)
+
+    def test_whole_chat_happens_in_one_hour_and_the_hour_can_end(self):
+        for people in (("Villain", "Loyalist"), ("You", "Villain")):
+            state = private_fixture(mode="standard")
+            convo = island.start(state, *people)
+            clock = state["clock"]
+            finish_actions(state)
+            for _ in range(4):
+                island.conversation_line(state, convo, island.next_speaker(convo), "A private line.", NAMES)
+            self.assertEqual(state["convos"], [])  # finished and archived
+            self.assertEqual(len(state["private_log"][-1]["lines"]), 4)
+            island.advance_beat(state)
+            self.assertEqual(state["clock"], clock + 1)
+
+    def test_scheduler_asks_for_all_four_lines_before_the_next_hour(self):
+        state = private_fixture(mode="standard")
+        convo = island.start(state, "Villain", "Loyalist")
+        finish_actions(state)
+        state["_island"].update(stage="lines", line_ids=[convo["id"]], line_index=0)  # actions done
+        requests = []
+        while True:
+            request = island.next_request(state)
+            if request["kind"] != "line":
+                break
+            requests.append(request["actor"])
+            island.conversation_line(state, convo, request["actor"], "Line.", NAMES)
+        self.assertEqual(requests, ["Villain", "Loyalist", "Villain", "Loyalist"])
+        self.assertEqual(state["clock"], 1)
+
+    def test_last_call_has_no_chat_left_over(self):
+        state, convo = late_conversation("quick")
+        finish_actions(state)
+        for _ in range(4):
+            island.conversation_line(state, convo, island.next_speaker(convo), "A private line.", NAMES)
+        island.advance_beat(state)
+        self.assertTrue(island.is_freeze_beat(state))
+        self.assertEqual(state["convos"], [])

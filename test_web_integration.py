@@ -60,7 +60,7 @@ class WebIntegrationTests(unittest.TestCase):
                 elif kind in ("intro", "speak", "confess", "pitch", "island_line"):
                     at.text_area[0].set_value("I will support my partner and remember our promises.")
                     label = {"intro": "Answer Caesar", "speak": "Say it", "confess": "Save confession",
-                             "pitch": "Make my pitch", "island_line": "Send"}[kind]
+                             "pitch": "Deliver our pitch", "island_line": "Send"}[kind]
                 elif kind == "vote_huddle":
                     next(b for b in at.button if b.key == "join_vote_huddle").click().run()  # no skip: the check-in is part of every round
                     continue

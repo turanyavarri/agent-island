@@ -12,6 +12,7 @@ Base colors live in .streamlit/config.toml; the pixel look is CSS below.
 """
 
 import html
+import os
 import json
 import traceback
 import threading
@@ -551,9 +552,13 @@ def show_header():
         bits.append(stage_title())
         if shown_phase() == "island_hour" and state.get("rooms"):
             bits.append(island.clock_text(state))
+            room = next((r for r, people in state["rooms"].items() if HUMAN_NAME in people), None)
+            if room:
+                bits.append(f"You're at the {room}")
             moves = state.get("moves_left", {}).get(HUMAN_NAME)
-            if moves is not None:
-                bits.append(f"{moves} move{'s' if moves != 1 else ''} left")
+            chats = state.get("convos_left", {}).get(HUMAN_NAME)
+            if moves is not None and chats is not None:
+                bits.append(f"{moves} move{'s' if moves != 1 else ''}, {chats} chat{'s' if chats != 1 else ''} left")
         partner = next((b if a == HUMAN_NAME else a for a, b in state.get("pairs", [])
                         if HUMAN_NAME in (a, b)), None)
         if partner:
@@ -1264,7 +1269,7 @@ def show_island():
     with st.container(key="panel_island"):
         st.markdown(
             "<div class='ai-room-head'><span class='ai-h' style='margin:0'>The island</span>"
-            "<span class='ai-tip' style='margin:0'>Walk to a room, then pick someone there to talk to.</span></div>",
+            "<span class='ai-tip' style='margin:0'>On your turn: move to another room, or talk to someone already in yours.</span></div>",
             unsafe_allow_html=True)
 
         rooms = list(island.ROOMS)  # The map shows activity everywhere, never private words.
@@ -1318,7 +1323,7 @@ def room_card(state, room, mine, actions, in_convo):
                             submit({"kind": "speak", "text": text.strip()})
                         st.warning("Type what you want to say first.")
         elif {"kind": "move", "room": room} in actions:
-            if st.button("Walk here", key=f"walk_{key}", help=show_words.ISLAND_ACTIONS["move"]["detail"]):
+            if st.button("Move here", key=f"walk_{key}", help=show_words.ISLAND_ACTIONS["move"]["detail"]):
                 submit({"kind": "move", "room": room})
             st.markdown(cost_tag("move"), unsafe_allow_html=True)
 
@@ -1370,7 +1375,7 @@ def show_island_side():
         with st.container(key="panel_turn"):
             if state["waiting_for"] == "island_action" and players_turn():
                 view = island.agent_view(state, HUMAN_NAME)
-                card_heading("Island Time", "Your move", "island_action")
+                card_heading("Island Time", "Your turn: pick ONE action", "island_action")
                 screen_extras.render_hints(state, st.session_state.services["names"])
                 for line in human.island_situation(view)[2:]:  # [1] is in the turn banner
                     if line.startswith("Here with you"):
@@ -1378,8 +1383,8 @@ def show_island_side():
                     st.markdown(f"<div style='font-size:.85rem'>{esc(line.strip('- '))}</div>",
                                 unsafe_allow_html=True)
             else:
-                card_heading("Island Time", "Watching the island")
-                st.caption("Read the dialogue and press Next to continue.")
+                card_heading("Island Time", "Others are taking their turns")
+                st.caption("Press Next to see what they do. Your next turn comes after theirs.")
     show_whispers(my_convo)
 
 
@@ -1393,7 +1398,7 @@ def show_chat(convo):
         speaker, _, words = line.partition(": ")
         mine = " mine" if speaker == me else ""
         bubbles.append(f"<div class='ai-msg{mine}'>{esc(words)}</div>")
-    body = "".join(bubbles) or "<div class='ai-empty'>Say hello!</div>"
+    body = "".join(bubbles) or "<div class='ai-empty'>You start: 4 lines, 2 each, all this hour.</div>"
 
     with st.container(key="panel_chat"):
         st.markdown(
@@ -1472,6 +1477,8 @@ def text_turn(kind, kicker, title, button, dark=False):
         card_heading(kicker, title, kind)
         if question:
             st.markdown(f"**Caesar:** {esc(question)}")
+        if kind == "pitch":
+            pitch_idea_card(state)
         if kind == "island_line":
             convo = next((c for c in state.get("convos") or [] if HUMAN_NAME in (c.get("people") or [])), None)
             if convo and len(convo.get("people") or []) == 2:
@@ -1487,6 +1494,19 @@ def text_turn(kind, kicker, title, button, dark=False):
                 if human.is_valid_speech(text):
                     submit(text.strip())
                 st.warning("Say something! You can't skip your turn.")
+
+
+def pitch_idea_card(state):
+    """Before the human writes the pair's one pitch: their AI partner's private suggestion
+    (made once by the engine and kept in the state), and who the pitch speaks for."""
+    partner = next((p for pair in state.get("pairs") or [] if HUMAN_NAME in pair for p in pair if p != HUMAN_NAME), None)
+    idea = state.get("pitch_idea") or {}
+    who = name_of(partner) if partner else "your partner"
+    if idea.get("text"):
+        st.markdown(
+            f"<div class='ai-kicker'>{esc(who)} · your partner · private, only you can hear this</div>"
+            f"<div class='ai-speech'>\u201c{esc(idea['text'])}\u201d</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='ai-rule'>{esc(show_words.pitch_job(who))}</div>", unsafe_allow_html=True)
 
 
 def name_turn():
@@ -1569,7 +1589,7 @@ TEXT_TURNS = {  # kind -> (kicker, title, button, dark panel?)
     "intro": ("Introductions", "Tell the island who you are", "Introduce myself", False),
     "speak": ("Group talk", "Your turn to talk", "Say it", False),
     "confess": ("Private", "Confessional", "Save confession", True),
-    "pitch": ("The final", "Make your pitch", "Make my pitch", False),
+    "pitch": ("The final · your pair's pitch", "Make your case!", "Deliver our pitch", False),
     "island_line": ("Island Time", "Your line", "Send", False),
 }
 
@@ -2252,9 +2272,12 @@ if "state" in st.session_state:  # the sidebar only matters once a game is runni
             st.session_state.chosen_mode = None
             st.rerun()
         st.divider()
+        # Hidden from players. Start with AGENT_ISLAND_PRODUCER=1 to get the toggle back (testing and demo prep).
+        if os.environ.get("AGENT_ISLAND_PRODUCER") == "1":
+            st.toggle("Producer view", value=False, key="producer_view")
         st.caption("Private conversations are heard only by the two people in them.")
 st.session_state.pace = "Click Next"
-producer = False
+producer = os.environ.get("AGENT_ISLAND_PRODUCER") == "1" and bool(st.session_state.get("producer_view"))
 
 if "state" in st.session_state:
     drain_engine_events(st.session_state.state)

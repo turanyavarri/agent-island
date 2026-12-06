@@ -1023,7 +1023,47 @@ def drop_repeat_pet_names(agent, line, earlier_lines):
 #   pass {"room": "Fire Pit", "people": <everyone in the room>, "lines": <recent lines there>}.
 # Only gives the AI this conversation, the agent's opinions of the people in it, and
 # its last 2 notes, never the whole transcript (saves tokens).
-def game_progress(game):
+def _show(role):
+    return SHOW_NAMES.get(role, role)
+
+
+def who_is_in(game, heard=None):
+    """Who is out and who is immune RIGHT NOW, from public facts only. Playtest: contestants
+    kept talking about eliminated players and told MJ "you've got immunity" a round after it
+    ended, because the old IMMUNITY line was still in their memory. Uses the view's players
+    and immune_pairs when it has them, otherwise the public Game lines the agent heard."""
+    if not isinstance(game, dict):
+        return ""
+    lines = heard if heard is not None else ((game.get("memory") or {}).get("heard") or game.get("transcript") or [])
+    out, immune_line, out_since_immunity = [], None, False
+    for line in lines:
+        if not isinstance(line, str):
+            continue
+        if line.startswith("Game: ELIMINATED: "):
+            out += [n.strip() for n in line[len("Game: ELIMINATED: "):].split("&") if n.strip()]
+            out_since_immunity = True
+        elif line.startswith("Game: IMMUNITY: "):
+            immune_line, out_since_immunity = line[len("Game: IMMUNITY: "):].strip(), False
+    text = ""
+    players = game.get("players")
+    if isinstance(players, list) and players:
+        text += f" Still in the game: {names_text(players)}."
+    if out:
+        text += (f" Already eliminated: {', '.join(dict.fromkeys(out))}. They are on the jury now, not in play: "
+                 "don't treat them as active contestants or plan around them as if they were still here.")
+    pairs, immune = game.get("pairs") or [], game.get("immune_pairs")
+    if isinstance(immune, list):
+        names = [" & ".join(_show(p) for p in pairs[i]) for i in immune if isinstance(i, int) and 0 <= i < len(pairs)]
+        text += (f" Immune this round: {', '.join(names)}." if names else
+                 " Nobody has immunity this round. Any immunity from an earlier round is over.")
+    elif immune_line:
+        text += (" Nobody has immunity this round. "
+                 f"{immune_line}'s immunity ended at the last vote." if out_since_immunity
+                 else f" Immune this round: {immune_line}.")
+    return text
+
+
+def game_progress(game, heard=None):
     """Where the game really is, from the round number in the agent's own view, so nobody
     invents "the last vote" before one has happened. One elimination ends each round, so in
     round N exactly N-1 votes are done. Says nothing if the view has no round."""
@@ -1035,7 +1075,7 @@ def game_progress(game):
              if done == 0 else
              f"{done} elimination vote{'s have' if done > 1 else ' has'} happened so far, "
              f"the last one at the end of round {done}.")
-    return (f"\n\nWHERE THE GAME IS: round {rnd}. {votes} Only mention votes, eliminations and "
+    return (f"\n\nWHERE THE GAME IS: round {rnd}. {votes}{who_is_in(game, heard)} Only mention votes, eliminations and "
             "events that really happened: if it isn't in the conversation above or your own notes, it didn't happen.")
 
 
@@ -1411,6 +1451,34 @@ def agent_pair_pitch(pair, transcript):
     return pitch if pitch and pitch != "..." else "We played this game together from day one, and we'd love your vote."
 
 
+PITCH_IDEA_FALLBACK = "Let's focus on why we deserve to win together, and on what we know about each juror."
+
+
+# The human's AI partner privately suggests what their joint pitch should stress, right before
+# the human writes it. Only the partner's OWN memory goes in (what they heard, their notes and
+# feelings), so they can't leak a chat they weren't in. Never fails: falls back to a plain line.
+def agent_pitch_idea(partner, heard, notes=None, opinions=None, jurors=()):
+    instructions = (f"Your name on the show is {SHOW_NAMES[partner]}. " + GAME_RULES + " "
+                    + PERSONALITIES[partner])
+    human_name = SHOW_NAMES.get("You", "your partner")
+    question = (
+        f"You and your partner {human_name} made it to the final. {human_name} is about to give ONE pitch "
+        "to the jury for both of you. The jury is the contestants who were voted out"
+        + (f": {', '.join(SHOW_NAMES.get(j, j) for j in jurors)}" if jurors else "")
+        + ". Privately tell your partner what you think the pitch should stress, in 1-3 sentences, "
+        "in your own voice. Point to real moments you two shared or saw, and to how the jurors feel "
+        "about you. Your advice can be strategic, sentimental or ruthless, whatever fits you. "
+        "Only mention things in your memory below. Reply with only what you say to your partner."
+    )
+    question += opinion_text(partner, opinions)
+    question += memory_text(heard or [], notes or [])
+    try:
+        idea = clean_line(partner, ask_ai(instructions, question, max_tokens=LINE_TOKENS))
+    except Exception:
+        idea = ""
+    return idea if idea and idea != "..." else PITCH_IDEA_FALLBACK
+
+
 # A juror (an eliminated contestant) votes for the pair they want to WIN. Returns 0 or 1.
 # pairs = the two finalist pairs. Gets their confessional, memory notes and opinions,
 # so grudges and loyalties carry into the final.
@@ -1552,13 +1620,15 @@ def agent_partner_line(agent, convo, game):
     question = (
         f"{timing}, you and your partner {SHOW_NAMES.get(partner, partner)} get a short "
         "private strategy chat. Nobody else can hear it. Talk about who you trust, who seems like a threat, "
-        "what you have heard, and how you might vote. You do not have to agree on a vote. Speak the way your personality really would: "
+        "what you have heard, and how you might vote. You do not have to agree on a vote. Everyone talks to lots of people "
+        "during Island Time, so don't ask your partner to talk only to you. Speak the way your personality really would: "
         "you can be honest, guarded, warm or calculating with your partner.\n\n"
         "The chat so far:\n" + so_far
         + "\n\nSay your next line: 1-2 sentences that react to what your partner just said. "
         "Only mention things that actually happened. Reply with only what you say out loud, without your name in front."
     )
-    question += game_progress(game if game.get("round") else {"round": convo.get("round")})  # the chat records its round
+    question += (game_progress(game) if game.get("round") else  # the chat records its round
+                 game_progress({"round": convo.get("round")}, heard=game.get("transcript", [])))
     question += opinion_text(agent, game.get("opinions", {}).get(agent))
     question += memory_text(game.get("transcript", []), game.get("notes", {}).get(agent, []),
                             exclude=convo.get("lines", []))
