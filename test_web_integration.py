@@ -18,18 +18,27 @@ class WebIntegrationTests(unittest.TestCase):
             at = AppTest.from_file(str(root / "app.py"), default_timeout=20).run()
             assert not at.exception, str(at.exception)
             at.selectbox[0].set_value(mode)
-            at.selectbox(key="pace").set_value("All at once")  # Click Next is covered in test_click_next.py
+            assert "feed_skip" not in [b.key for b in at.button]
             next(b for b in at.button if b.label == "New game").click().run()
-            for turn in range(250):
+            acknowledged = set()
+            for turn in range(1000):
                 assert not at.exception, str(at.exception)
                 state = at.session_state["state"]
                 assert not at.session_state["error"], at.session_state["error"]
                 assert not state["blocked_reason"], state["blocked_reason"]
-                if state["phase"] == "finished":
+                if state["phase"] == "finished" and any(b.label == "Open the reveal" for b in at.button):
                     break
                 card = next((b for b in at.button if b.key == "phase_card_continue"), None)
                 if card:  # Caesar's card opens each phase
+                    feed, shown = at.session_state["feed"], at.session_state["shown"]
+                    header = next(i for i in range(shown - 1, -1, -1) if feed[i][0] == "phase")
+                    acknowledged.add(at.session_state["phase_at"][header])
+                    assert "feed_next" not in [b.key for b in at.button]
                     card.click().run()
+                    continue
+                next_button = next((b for b in at.button if b.key == "feed_next"), None)
+                if next_button:
+                    next_button.click().run()
                     continue
                 kind = state["waiting_for"]
                 if kind == "name":
@@ -61,7 +70,7 @@ class WebIntegrationTests(unittest.TestCase):
                     buttons = list(at.button)
                     walk = next((b for b in buttons if b.key == "walk_beach"), None)
                     talk = next((b for b in buttons if b.label.startswith("Talk to ")), None)
-                    stay = next((b for b in buttons if b.label in ("Stay put and listen", "Stay in the conversation")), None)
+                    stay = next((b for b in buttons if b.label in ("Stay put and listen", "Stay in the conversation", "Stay here")), None)
                     pick = walk if (state["clock"] == 0 and walk) else (talk or stay)
                     assert pick is not None, [b.label for b in buttons]
                     pick.click().run()
@@ -78,6 +87,9 @@ class WebIntegrationTests(unittest.TestCase):
                 raise AssertionError("The interface did not finish within 250 clicks.")
             assert at.session_state["saved"]
             assert state["island_policies"] == {"private_visibility": "participants", "quota_policy": "starter"}
+            assert {"intro", "pairing", "partner_chat", "island_hour", "last_call", "confessionals",
+                    "vote_huddle", "vote", "elimination", "final_pitches", "jury_deliberation",
+                    "jury_vote", "final_guesses"} <= acknowledged, acknowledged
             assert state["winner"]
             assert state["jury_winner"]
             assert len(state["human_guesses"]) == len(state["required_guesses"])
@@ -92,7 +104,7 @@ class WebIntegrationTests(unittest.TestCase):
             assert wish["wish"] == state["player_partner_wish"]
         records = [json.loads(p.read_text(encoding="utf-8")) for p in Path("games").glob("*/*.json")]
         assert len(records) == 2 and all(row["status"] == "finished" for row in records)
-        ''')
+        ''', timeout=120)
 
 
 if __name__ == "__main__":

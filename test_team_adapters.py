@@ -30,12 +30,12 @@ llm.get_client = forbidden
 
 
 class TeamAdapterTests(unittest.TestCase):
-    def run_contract(self, body):
+    def run_contract(self, body, timeout=30):
         env = dict(os.environ, PYTHONPATH=str(ROOT), FAKE_AI="1")
         with tempfile.TemporaryDirectory() as folder:
             result = subprocess.run(
                 [sys.executable, "-c", BOOT + textwrap.dedent(body)],
-                cwd=folder, env=env, text=True, capture_output=True, timeout=30,
+                cwd=folder, env=env, text=True, capture_output=True, timeout=timeout,
             )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 

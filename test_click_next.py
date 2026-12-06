@@ -42,7 +42,7 @@ class ClickNextTests(unittest.TestCase):
         assert not at.exception, str(at.exception)
 
         state = at.session_state["state"]
-        assert lines_shown(at) == 1, lines_shown(at)          # the start isn't empty...
+        assert lines_shown(at) == 1, lines_shown(at)  # the opening is visible without racing to the interview
         assert state["waiting_for"] is None                    # ...and the engine didn't run ahead
         assert "feed_next" in {b.key for b in at.button}
 

@@ -264,3 +264,22 @@ notices do not become available later. The map keeps all four rooms visible for 
 showing locations and who is talking, without exposing private dialogue or enabling
 player actions. Casting board button and displayed-notice history remain screen-side
 integration tasks.
+
+
+### Demo navigation and casting board
+
+I made Click Next the only playback mode and removed timed fragments, Skip and the
+player-facing test/producer controls. Each guided phase pauses at a mandatory Caesar
+card before the engine proceeds, including phases without public dialogue and the
+Last Call checkpoint inside Island Time. Cards show the phase title, Your job and
+the applicable rules. Caesar's Helping Hand uses the published public-information
+helper, without another model call.
+
+I moved Island Time dialogue beside the map and actions, removed empty input-phase
+feed panels, and kept avatar colors tied to the original cast. The top-bar Casting
+board shows paced cards and expandable profiles, with only revealed dialogue and
+activity notices actually displayed to the player. Seen notices stay available after
+scrolling or changing rounds. A committed step's feed is recovered after a rerun
+without re-generating its announcement. Simulated Quick and Standard browser tests
+acknowledge the major phase cards and finish through the actual forms; a human
+playtest is still needed to assess clarity and real provider delays.

@@ -385,7 +385,7 @@ class NotebookPanelTests(unittest.TestCase):
                 raise AssertionError(state["waiting_for"])
         next(b for b in at.button if b.key == "top_caesar").click().run()
         assert not at.exception, str(at.exception)
-        assert "read on you" in html()  # every interview is on screen by the pairing
+        assert any(e.label == "🚪 Open profile" for e in at.expander)  # profiles unlock as their interviews are read
         ''')
 
 
