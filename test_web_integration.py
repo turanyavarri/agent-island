@@ -41,7 +41,7 @@ class WebIntegrationTests(unittest.TestCase):
                 elif kind == "notebook":
                     next(b for b in at.button if b.label == "Skip notebook").click().run()
                     continue
-                elif kind in ("partner_line", "jury_line"):
+                elif kind in ("partner_line", "jury_line", "vote_huddle_line"):
                     at.text_area[0].set_value("Let us compare the promises we heard.")
                     next(b for b in at.button if b.label == "Send").click().run()
                     continue
@@ -49,6 +49,9 @@ class WebIntegrationTests(unittest.TestCase):
                     at.text_area[0].set_value("I will support my partner and remember our promises.")
                     label = {"intro": "Answer Caesar", "speak": "Say it", "confess": "Save confession",
                              "pitch": "Make my pitch", "island_line": "Send"}[kind]
+                elif kind == "vote_huddle":
+                    next(b for b in at.button if b.key == ("join_vote_huddle" if mode == "quick" else "skip_vote_huddle")).click().run()
+                    continue
                 elif kind == "partner_wish":
                     candidates = [p for p in state["players"] if p != "You"]
                     at.radio(key="partner_wish_choice").set_value(candidates[0])

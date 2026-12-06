@@ -57,6 +57,8 @@ def drive(mode="quick", guess="wrong", force_eliminate_human=False, spy=None):
         value = game.NO_INPUT
         if kind == "name":
             value = "Bella"
+        elif kind == "vote_huddle":
+            value = False
         elif kind == "notebook":
             value = None
         elif kind == "jury_watch":

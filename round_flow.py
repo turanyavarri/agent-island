@@ -7,7 +7,7 @@ import random
 import island
 
 HUMAN = "You"
-PHASES = {"partner_chat", "notebook", "final_guesses", "jury_deliberation"}
+PHASES = {"vote_huddle", "partner_chat", "notebook", "final_guesses", "jury_deliberation"}
 
 
 def own_view(state, actor):
@@ -65,7 +65,7 @@ def chat_line(state, convo, actor, text, services, audience):
         return
     for observer in audience:
         state.setdefault("_heard", {}).setdefault(observer, state["transcript"][:]).append(message)
-    island.record_dialogue(state, actor, text, "private" if convo["kind"] == "partner" else "jury", audience, room=convo["kind"], convo=convo)
+    island.record_dialogue(state, actor, text, "private" if convo["kind"] in ("partner", "vote_huddle") else "jury", audience, room=convo["kind"], convo=convo)
     state["dialogue_log"][-1]["clock"] = None
     if HUMAN in audience:
         state["events"].append(message)
@@ -76,6 +76,11 @@ def advance_chat(state, services, supplied, value):
     control = state["_pair_chat"]
     stage = control["stage"]
     if control["index"] == len(control["queue"]):
+        if stage == "vote_huddle":
+            game.move_to(state, "vote")
+            state["votes"] = {}
+            state["events"].append(game.format_pairs(state["pairs"], services["names"]))
+            return
         if stage == "partner":
             enter_island(state, services)
             return
@@ -90,6 +95,19 @@ def advance_chat(state, services, supplied, value):
         control["current"] = {"people": people, "lines": [], "round": state["round"],
                               "kind": control["stage"], "id": len(state.setdefault("pair_chats", [])) + 1}
     convo = control["current"]
+    if stage == "vote_huddle" and HUMAN in convo["people"] and "accepted" not in convo:
+        if game.need_input(state, "vote_huddle", value):
+            return
+        if type(value) is not bool:
+            raise ValueError("Choose whether to join the pre-vote chat.")
+        convo["accepted"] = value
+        state["waiting_for"] = None
+        if value:
+            return
+        convo["skipped"] = True
+        state.setdefault("pair_chats", []).append(deepcopy(convo))
+        control.update(index=control["index"] + 1, current=None)
+        return
     if len(convo["lines"]) == 4:
         if control["stage"] == "jury_pair":
             result = call(services["pick_spokesperson"], convo["people"][:], convo["lines"][:])
@@ -105,15 +123,21 @@ def advance_chat(state, services, supplied, value):
         control["current"] = None
         return
     actor = convo["people"][len(convo["lines"]) % 2]
-    kind = "partner_line" if control["stage"] == "partner" else "jury_line"
+    kind = "vote_huddle_line" if stage == "vote_huddle" else "partner_line" if stage == "partner" else "jury_line"
     if actor == HUMAN:
         if game.need_input(state, kind, value):
+            return
+        if stage == "vote_huddle" and value == "/skip":
+            convo["skipped"] = True
+            state.setdefault("pair_chats", []).append(deepcopy(convo))
+            control.update(index=control["index"] + 1, current=None)
+            state["waiting_for"] = None
             return
         text = game.checked_text(value)
     else:
         if supplied:
             raise ValueError("Not waiting for this participant's input.")
-        if control["stage"] == "partner":
+        if control["stage"] in ("partner", "vote_huddle"):
             text = call(services["partner_line"], actor, deepcopy(convo), own_view(state, actor))
         else:
             pitches = list(state["final_pitches"].values())
@@ -123,7 +147,7 @@ def advance_chat(state, services, supplied, value):
                         deepcopy(state["pairs"]), pitches,
                         "pair" if control["stage"] == "jury_pair" else "spokespeople", own_pair_lines[:])
     audience = convo["people"][:]
-    if control["stage"] != "partner":
+    if control["stage"] not in ("partner", "vote_huddle"):
         audience = list(dict.fromkeys(audience + [p for pair in state["pairs"] for p in pair]))
         if control["stage"] == "jury_debate":
             audience = state["cast"][:]
@@ -168,14 +192,19 @@ def confessionals(state, services):
     collect_guess(state, services, people[index], "confessional")
     state["turn_index"] += 1
     if state["turn_index"] == len(people):
-        game.move_to(state, "vote")
-        state["votes"] = {}
-        state["events"].append(game.format_pairs(state["pairs"], services["names"]))
+        if services.get("partner_line") and state.get("island_mode"):
+            state["_pair_chat"] = {"queue": random.sample(state["pairs"], len(state["pairs"])),
+                                   "index": 0, "current": None, "stage": "vote_huddle"}
+            game.move_to(state, "vote_huddle")
+        else:
+            game.move_to(state, "vote")
+            state["votes"] = {}
+            state["events"].append(game.format_pairs(state["pairs"], services["names"]))
 
 
 def advance(state, services, value):
     import game
-    if state["phase"] in ("partner_chat", "jury_deliberation"):
+    if state["phase"] in ("partner_chat", "vote_huddle", "jury_deliberation"):
         advance_chat(state, services, value is not game.NO_INPUT, value)
     elif state["phase"] == "notebook":
         if game.need_input(state, "notebook", value):

@@ -75,6 +75,8 @@ def drive(state, adapters):
         elif kind == "vote":
             options = game.eligible_pairs(state, "You")
             answer = options if state.get("island_mode") else options[0]
+        elif kind == "vote_huddle":
+            answer = False
         elif kind == "jury_vote":
             answer = 0
         elif kind:

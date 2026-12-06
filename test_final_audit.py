@@ -106,9 +106,12 @@ class FinalAuditTests(unittest.TestCase):
         def unavailable(pairs):
             raise RuntimeError("Announcement temporarily unavailable.")
         services["host_pairs"] = unavailable
+        previous_transcript = state["transcript"][:]
         with self.assertRaises(RuntimeError):
             game.step(state, services)
-        original = deepcopy(state["pairs"])
+        self.assertEqual(state["pairs"], [])
+        self.assertEqual(state["transcript"], previous_transcript)
+        original = deepcopy(state["_pairing_draft"]["pairs"])
         services["host_pairs"] = lambda pairs: "Pairs ready."
         with patch.object(game, "make_pairs", side_effect=AssertionError("Do not reshuffle.")):
             game.step(state, services)

@@ -71,7 +71,7 @@ class DemoFixTests(unittest.TestCase):
         import re
         from pathlib import Path
         def answer(prompt):
-            if "private partner wish" in prompt:
+            if ("private partner wish" in prompt or "before voting?" in prompt):
                 return "skip"
             if "name" in prompt.lower():
                 return "Bella"
@@ -157,7 +157,7 @@ class DemoFixTests(unittest.TestCase):
             return {"action": "say"} if legal["speak"] else {"action": "listen"}
         inputs = []
         def answer(prompt):
-            if "private partner wish" in prompt:
+            if ("private partner wish" in prompt or "before voting?" in prompt):
                 return "skip"
             inputs.append((state["round"], state["waiting_for"]))
             if "name" in prompt.lower():

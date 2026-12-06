@@ -14,6 +14,7 @@ Base colors live in .streamlit/config.toml; the pixel look is CSS below.
 import html
 import json
 import traceback
+import threading
 from pathlib import Path
 
 import pandas as pd
@@ -39,6 +40,7 @@ FINAL_PHASES = {"final_pitches", "jury_deliberation", "jury_vote", "final_result
 
 PHASE_TITLES = {
     "partner_chat": "Partner strategy",
+    "vote_huddle": "Pre-vote partner check-in",
     "notebook": "Your notebook",
     "jury_deliberation": "Jury deliberation",
     "final_guesses": "Final private guesses",
@@ -318,6 +320,17 @@ def step_once(answer):
 
 
 def run_engine(answer, one_line):
+    # A shared gate for Next, Skip, timers and full reruns in this browser session.
+    gate = st.session_state.setdefault("engine_gate", threading.Lock())
+    if not gate.acquire(blocking=False):
+        return
+    try:
+        _run_engine(answer, one_line)
+    finally:
+        gate.release()
+
+
+def _run_engine(answer, one_line):
     """Step the engine until it needs the player, finishes, or gets stuck.
     one_line=True also stops as soon as one new thing is visible (the Click Next pace):
     the player reads that line while the next one is being written."""
@@ -330,6 +343,8 @@ def run_engine(answer, one_line):
                 break
         else:
             st.session_state.error = "The engine ran too many steps without needing you. Probably a loop bug."
+    except game.StepBusy:
+        return
     except island.MissingAgreement as error:
         state["blocked_reason"] = str(error)
     except llm.SetupError as error:
@@ -354,7 +369,7 @@ def advance_one_line(answer=NO_INPUT):
 
 def engine_can_go():
     state = st.session_state.get("state")
-    return bool(state) and not st.session_state.get("error") and not engine_stopped(state)
+    return bool(state) and not st.session_state.get("error") and not engine_stopped(state) and not (st.session_state.get("engine_gate") and st.session_state.engine_gate.locked())
 
 
 def loading_text():
@@ -1194,7 +1209,13 @@ def show_turn():
         partner_wish_turn()
     elif kind == "notebook":
         notebook_turn()
-    elif kind in ("partner_line", "jury_line"):
+    elif kind == "vote_huddle":
+        st.caption("A free, private check-in before voting. You do not have to agree with your partner.")
+        if st.button("Talk with my partner", type="primary", key="join_vote_huddle"):
+            submit(True)
+        if st.button("Skip partner check-in", key="skip_vote_huddle"):
+            submit(False)
+    elif kind in ("partner_line", "jury_line", "vote_huddle_line"):
         pair_chat_turn(kind)
     elif kind == "vote":
         vote_turn()
@@ -1556,8 +1577,11 @@ def pair_chat_turn(kind):
 
 
 def pair_chat_body(kind, convo):
-    title = "Partner strategy" if kind == "partner_line" else "Jury deliberation"
-    topic = "partner_chat" if kind == "partner_line" else ("spokesperson" if convo["kind"] == "jury_debate" else "deliberation")
+    title = "Pre-vote partner check-in" if kind == "vote_huddle_line" else "Partner strategy" if kind == "partner_line" else "Jury deliberation"
+    topic = "partner_huddle" if kind == "vote_huddle_line" else "partner_chat" if kind == "partner_line" else ("spokesperson" if convo["kind"] == "jury_debate" else "deliberation")
+    tip = show_words.HELPING_HAND_TIPS[topic] if kind == "vote_huddle_line" else show_words.TIPS[topic]
+    if kind == "vote_huddle_line":
+        tip = tip.format(partner=name_of(next(p for p in convo["people"] if p != HUMAN_NAME)))
     me = name_of(HUMAN_NAME)
     bubbles = []
     for line in convo["lines"]:
@@ -1565,9 +1589,12 @@ def pair_chat_body(kind, convo):
         mine = " mine" if speaker == me else ""
         bubbles.append(f"<div class='ai-msg{mine}'><b>{esc(speaker)}:</b> {esc(said)}</div>")
     st.markdown(f"<div class='ai-kicker'>Private</div><div class='ai-h'>{title}</div>"
-                f"<div class='ai-tip'>{esc(show_words.TIPS[topic])}</div>"
+                f"<div class='ai-tip'>{esc(tip)}</div>"
                 f"<div class='ai-scroll ai-chat'><div>{''.join(bubbles) or '<div class=ai-empty>Start the conversation.</div>'}</div></div>",
                 unsafe_allow_html=True)
+    if kind == "vote_huddle_line":
+        if st.button("Skip remaining check-in", key="skip_huddle_lines"):
+            submit("/skip")
     if kind == "partner_line":
         with st.expander("Caesar's coaching · only you can see this"):
             helping_hand_badge()

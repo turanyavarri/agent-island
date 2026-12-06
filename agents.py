@@ -1514,15 +1514,18 @@ def agent_partner_line(agent, convo, game):
     partner = next(p for p in convo["people"] if p != agent)
     instructions = f"Your name on the show is {SHOW_NAMES[agent]}. " + GAME_RULES + " " + PERSONALITIES[agent]
     so_far = "\n".join(convo.get("lines", [])[-8:]) or "(Nothing yet. You're starting it.)"
+    timing = ("Immediately before the vote" if convo.get("kind") == "vote_huddle" else "Before Island Time starts")
     question = (
-        f"Before Island Time starts, you and your partner {SHOW_NAMES.get(partner, partner)} get a short "
+        f"{timing}, you and your partner {SHOW_NAMES.get(partner, partner)} get a short "
         "private strategy chat. Nobody else can hear it. Talk about who you trust, who seems like a threat, "
-        "who to talk to today, and how you might vote. Speak the way your personality really would: "
+        "what you have heard, and how you might vote. You do not have to agree on a vote. Speak the way your personality really would: "
         "you can be honest, guarded, warm or calculating with your partner.\n\n"
         "The chat so far:\n" + so_far
         + "\n\nSay your next line: 1-2 sentences that react to what your partner just said. "
         "Only mention things that actually happened. Reply with only what you say out loud, without your name in front."
     )
+    if convo.get("kind") == "vote_huddle":
+        question += "\nWhat you personally heard:\n" + "\n".join(game.get("transcript", [])[-24:])
     question += game_progress(game if game.get("round") else {"round": convo.get("round")})  # the chat records its round
     question += opinion_text(agent, game.get("opinions", {}).get(agent))
     question += notes_text(game.get("notes", {}).get(agent, [])[-2:])

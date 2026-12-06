@@ -149,7 +149,7 @@ FAKE_AI=1 python -m unittest
 
 The automated test suite covers game progression, voting rules, conversation scheduling, information boundaries, model-response validation, Caesar's interviews and memory, saved records, and Streamlit integration.
 
-Tests use simulated model responses and do not require live API calls. The current suite has 232 checks, including the actual Quick and Standard web forms and the reveal screen.
+Tests use simulated model responses and do not require live API calls. The suite includes the actual Quick and Standard web forms and the reveal screen.
 
 ### Gameplay Evaluation
 
@@ -201,56 +201,24 @@ python compare_memory.py --matched games/memory_on --repeats 2 # controlled: sam
 The judge only sees what was said in public before the line (interviews always included) and never knows which condition a line came from. Lines that can't be placed in the transcript are reported as unmatched, never judged. Unusable judge replies are counted separately, never guessed. Paired results leave out any pair where either judge reply was unusable, and say how many were left out. `--output` also saves every scenario (both announcements, verdicts, evidence ids, fallbacks) for reading examples. The judge sees at most 220 earlier public lines (the first 80 and the latest 140), so in a long game a callback to the middle can be judged without its source; the report counts how often that happened. These are small samples judged by a language model: evidence, not proof.
 
 
-## Friday Engine Integration
+## Engine reliability and pre-vote chats
 
-I connected the new round and final flows through the published teammate functions.
-The normal Quick/Standard path is now:
+I advance each engine action on a private state snapshot and commit it only after the
+whole action succeeds. Concurrent callbacks cannot enter the engine together. The web
+runner also shares one session gate across Next, Skip, timers and full reruns. Failed
+or interrupted actions leave the public state intact; a private completed pairing
+draft is retained if only its announcement failed. Model retries do
+not publish partial pairings or announcements. An optional revision check rejects
+stale callers. A retry may generate a new model response, but it cannot duplicate a
+committed question, pairing or elimination.
 
-1. Name and casting picks, opening, shuffled interviews, and Caesar's pairing.
-2. Standard round-one immunity and a private prediction, then a free four-line
-   partner strategy chat. This chat does not spend Island Time moves or invitations.
-3. Balanced starting rooms chosen from relationship scores, with partners apart;
-   Island Time, public starting/last-call lines, reflection, and an independent notebook.
-4. Contestant-only camera guesses and individual elimination votes. The human never
-   receives a confessional input. Recorded guesses stay private until the reveal.
-5. Final pitches, four-line jury-pair discussions, a spokesperson per jury pair,
-   Standard spokesperson debate, and individual jury votes.
-6. A separate short final guess from every nonhuman contestant, including eliminated
-   contestants. Only complete, valid, never-correct guesses award the human a solo
-   secret win. Invalid outputs are never treated as wrong guesses.
-7. A dedicated reveal screen: roles and winners, missed conversations, relationships,
-   popularity, notebook comparisons, predictions and risk rankings, and detection.
+I show regular elimination results in this order: vote totals, tie notice if needed,
+Caesar's tie-break reason if needed, Caesar's farewell, then ELIMINATED.
 
-I keep `jury_winner` separate from `winner`: a secret win makes `winner` the human
-alone, while preserving the jury's chosen pair. `human_guesses` uses the published
-`round/guesser/guess/why/kind` records; `required_guesses` tracks the expected slots.
-The host's invalid tie decisions retry once and then pause; the live game does not
-replace a failed decision with a coin flip. Public tie lines use names, not internal
-zero-based pair numbers. Terminal jury choices are displayed as 1 and 2.
-
-I also connected the optional notebook form and sidebar. The human can keep notes
-and watch from the jury box after elimination, then deliberate and vote at the final.
-Watching does not grant moves, chats or access to active private conversations.
-The terminal runner skips the optional notebook; use the web form to enter its fields.
-
-I reuse `round_flow.py` for both partner and jury conversations. Contestant calls get
-only their own heard history, notes and opinions. Guess records and their reasons,
-player notebook answers, and Caesar's coaching never enter contestant contexts.
-Finalists can watch jury discussions, as specified, but never take a jury speaking turn;
-other jurors receive only their own pair talk and the public spokesperson debate.
-The reveal remains unavailable until the game finishes. Fresh games reset all of this
-state. The actual model wording still needs the team's real-game review.
-
-I extended `evaluate.py` with detection, undetected-win, invalid-output and completion
-rates. Invalid-output counts describe recorded normalized responses after the helper's
-internal retries, not every raw model or HTTP attempt; missing old telemetry stays
-unavailable. Real and simulated datasets remain separate.
-
-Remaining coordination: Spotlight has no published return field yet. The expanded
-three-line/five-line interviews and Caesar's structured observation notebook also need
-their dedicated interfaces. I did not invent those schemas or activate partner wishes.
-`app.py` and the shared engine files changed in this update; pull before continuing
-UI work. This update introduces no new packages and uses no live model calls in tests.
+I reuse the four-line private pair chat for an optional pre-vote check-in (`vote_huddle`).
+AI pairs participate too. The human can skip the whole exchange or stop the remaining
+lines. The check-in costs no Island Time allowance, reaches only that pair, and never
+forces matching ballots. It follows the AI confessionals and precedes the vote.
 
 ## Contributors
 

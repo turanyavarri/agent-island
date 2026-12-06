@@ -10,6 +10,7 @@ import io
 import random
 import re
 import uuid
+import threading
 from contextlib import redirect_stdout
 from copy import deepcopy
 from pathlib import Path
@@ -315,6 +316,8 @@ def prepare_pairing(state, services):
     choose_pairs is connected to the published host_pick_pairs function through
     the shared adapters module. Only public data reaches that adapter.
     """
+    if state.get("_pairing_draft"):
+        state.update(deepcopy(state.pop("_pairing_draft")))
     if state.get("pairing_status") is not None:
         return
     collect_partner_wishes(state, services)
@@ -886,15 +889,44 @@ def collect_caesar_traces(state):
             state.setdefault("island_citations", {})[trace["line"]] = heard
 
 
-def step(state, services, player_input=NO_INPUT):
+class StepBusy(RuntimeError):
+    """A concurrent callback must wait for the in-flight engine action."""
+
+
+_STEP_LOCK = threading.Lock()
+
+
+def step(state, services, player_input=NO_INPUT, *, expected_revision=None):
+    """Commit one complete action atomically; reruns never see partial mutations."""
+    if not _STEP_LOCK.acquire(blocking=False):
+        raise StepBusy("The engine is already advancing. Please wait.")
     try:
-        import caesar_memory
-        caesar_memory.reset_traces()  # nothing left over from another game or a crashed step
-    except ImportError:
-        pass
-    result = _step(state, services, player_input)
-    collect_caesar_traces(state)
-    return result
+        revision = state.get("step_revision", 0)
+        if expected_revision is not None and expected_revision != revision:
+            raise StepBusy("This action has already been handled.")
+        pending = deepcopy(state)
+        try:
+            import caesar_memory
+            caesar_memory.reset_traces()
+        except ImportError:
+            pass
+        try:
+            _step(pending, services, player_input)
+            collect_caesar_traces(pending)
+        except BaseException:
+            # Keep a completed pairing decision private if its announcement failed.
+            # Retrying reuses that decision, but no partial public result is committed.
+            if state.get("phase") == "pairing" and pending.get("pairing_status") is not None:
+                keys = ("pairs", "pairing_status", "pairing_announcement", "pairing_lines",
+                        "pairing_send_off", "partner_wishes", "player_partner_wish")
+                state["_pairing_draft"] = {k: deepcopy(pending[k]) for k in keys if k in pending}
+            raise
+        pending["step_revision"] = revision + 1
+        state.clear()
+        state.update(pending)
+        return state
+    finally:
+        _STEP_LOCK.release()
 
 
 def _step(state, services, player_input=NO_INPUT):
@@ -960,7 +992,7 @@ def _step(state, services, player_input=NO_INPUT):
 
         move_to(state, "intro")
 
-    elif phase in ("partner_chat", "notebook", "final_guesses", "jury_deliberation"):
+    elif phase in ("partner_chat", "vote_huddle", "notebook", "final_guesses", "jury_deliberation"):
         from round_flow import advance
         advance(state, services, player_input)
 
@@ -1224,6 +1256,12 @@ def _step(state, services, player_input=NO_INPUT):
             len(state["pairs"]),
         )
 
+        state["events"].append(
+            "Vote totals:\n" + totals_text(result["totals"], state["pairs"], names)
+        )
+        if len(result["tied"]) > 1:
+            state["events"].append("The vote is tied. Caesar will decide which tied pair goes home.")
+
         # Every elimination tie, in every mode, must be decided by Caesar.
         if len(result["tied"]) > 1:
             out = host_tie_break(
@@ -1254,9 +1292,6 @@ def _step(state, services, player_input=NO_INPUT):
             announcement,
         )
 
-        state["events"].append(
-            "Vote totals:\n" + totals_text(result["totals"], state["pairs"], names)
-        )
 
         eliminate_pair(state, out)
 
@@ -1544,6 +1579,13 @@ def read_player_input(state, services):
         return True
     if kind == "notebook":
         return None  # Optional notebook: the terminal skips; the web form collects it.
+    if kind == "vote_huddle":
+        while True:
+            choice = services["human_speak"]("Talk privately with your partner before voting? [yes/skip]: ").strip().lower()
+            if choice in ("yes", "skip"):
+                return choice == "yes"
+    if kind == "vote_huddle_line":
+        return services["human_speak"]("Your private pre-vote line (or /skip to stop): ")
     if kind in ("partner_line", "jury_line"):
         return services["human_speak"]("Your line to your partner or fellow jurors: ")
 
