@@ -118,9 +118,6 @@ class GroundingTests(unittest.TestCase):
         self.assertEqual(len(seen), 2)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class NotepadMemoryTests(unittest.TestCase):
     """Contestants reread their own growing notepad before they speak."""
@@ -153,6 +150,47 @@ class NotepadMemoryTests(unittest.TestCase):
         self.assertIn("MY-EARLIER-SECRET", seen[0])
 
     def test_hidden_two_person_scenes_get_no_private_notepad(self):
-        import inspect
+        # one AI call writes both sides, so check what it is actually sent
+        import island
         import island_engine
-        self.assertIn('shared["memory"] = {}', inspect.getsource(island_engine._batch))
+        from test_island import private_fixture, NAMES as ISLAND_NAMES
+        state = private_fixture()
+        state["notes"]["Villain"] = ["VILLAIN-PRIVATE-NOTE"]
+        state["_heard"]["Villain"].append("Selena: VILLAIN-PRIVATE-MEMORY")
+        convo = island.start(state, "Villain", "Loyalist")
+        sent = []
+        def offscreen(convo_view, view):
+            sent.append(view)
+            return "raw"
+        speakers = [convo["people"][i % 2] for i in range(convo["lines_left"])]
+        services = {"island_offscreen": offscreen,
+                    "decode_island_offscreen": lambda raw: [{"speaker": s, "text": "Hi."} for s in speakers]}
+        self.assertTrue(island_engine._batch(state, services, convo, "Villain"))
+        payload = repr(sent[0])
+        self.assertEqual(sent[0]["memory"], {})
+        self.assertNotIn("VILLAIN-PRIVATE-NOTE", payload)
+        self.assertNotIn("VILLAIN-PRIVATE-MEMORY", payload)
+
+
+class DemoSwitchTests(unittest.TestCase):
+    def test_demo_switch_puts_the_human_first_and_normal_games_stay_random(self):
+        import contextlib, io, os
+        from unittest import mock
+        import game
+        def first_up(env):
+            state = game.new_game()
+            state["phase"] = "intro"
+            with mock.patch.dict(os.environ, env, clear=False), contextlib.redirect_stdout(io.StringIO()):
+                try:
+                    game.step(state, game.load_services())
+                except Exception:
+                    pass
+            return state.get("interview_order") or []
+        orders = [first_up({"AGENT_ISLAND_DEMO": "1"}) for _ in range(5)]
+        self.assertTrue(all(o and o[0] == "You" for o in orders))
+        normal = [first_up({"AGENT_ISLAND_DEMO": "0"})[:1] for _ in range(12)]
+        self.assertNotEqual(set(map(tuple, normal)), {("You",)})  # not always the human
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -876,7 +876,7 @@ def memory_text(heard, notes, exclude=()):
     The cast's self-introductions are always kept; after that, the latest MEMORY_LINES lines."""
     exclude = set(exclude)
     heard = [str(line) for line in heard or [] if line not in exclude]
-    intros = [line for line in heard if ": Hi, I'm " in line][:8]
+    intros = [line for line in heard if f": {SELF_INTRO_START}" in line][:8]  # every intro is forced into this shape
     rest = [line for line in heard if line not in intros]
     cut = len(rest) > MEMORY_LINES
     rest = rest[-MEMORY_LINES:]
@@ -891,8 +891,8 @@ def memory_text(heard, notes, exclude=()):
                 + "\n".join(trim(line) for line in rest))
     if notes:
         out += "\nYour private notes so far:\n" + "\n".join("- " + note for note in notes)
-    return out + ("\nCall back to real moments from this when it fits. If something isn't here, "
-                  "you don't remember it: don't invent it.")
+    return out + ("\nCall back to real moments from this when it fits. Only recall events supported by "
+                  "your memory or the current conversation, and never invent past conversations or events.")
 
 
 def notes_text(my_notes):

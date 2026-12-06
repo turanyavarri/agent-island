@@ -1037,10 +1037,8 @@ def feed_html(height, start=0):
                     rows.append("<div class='ai-note' style='margin:-2px 0 6px 12px'>From earlier on the island</div>")
             elif line.strip():
                 rows.append(f"<div class='ai-feed-line'>{esc(line)}</div>")
-    if more_to_come():
-        who = next_speaker()
-        typing = f"{esc(who)} is talking" if who else "Something's happening"
-        rows.append(f"<div class='ai-typing'><span class='ai-bubble'>• • •</span>{typing}</div>")
+    # No "Something's happening" here: in Click Next nothing is being written until the player clicks,
+    # so it read as "wait" next to a live Next button. The one waiting message sits by the navigation.
     body = "".join(rows) or "<div class='ai-empty'>Nothing yet.</div>"
     return f"<div class='ai-scroll' style='max-height:{height}px'><div>{body}</div></div>"
 
@@ -1624,10 +1622,11 @@ def show_turn():
     elif kind == "notebook":
         notebook_turn()
     elif kind == "vote_huddle":
-        st.markdown("<div class='ai-tip'>A free, private check-in before voting. You don't have to agree with your partner.</div>",
-                    unsafe_allow_html=True)
-        if st.button("Talk with my partner", type="primary", key="join_vote_huddle"):
-            submit(True)  # part of every round: no skip button
+        with st.container(key="panel_vote_huddle"):  # a light card, like every other turn (readable text)
+            card_heading("Before the vote", "Talk it over with your partner")
+            st.caption("A free, private check-in before voting. You each get two lines, and you don't have to agree.")
+            if st.button("Talk with my partner", type="primary", key="join_vote_huddle"):
+                submit(True)  # part of every round: no skip button
     elif kind in ("partner_line", "jury_line", "vote_huddle_line"):
         pair_chat_turn(kind)
     elif kind == "vote":
