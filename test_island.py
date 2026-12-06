@@ -181,12 +181,12 @@ class IslandTests(unittest.TestCase):
         self.assertIn("Selena: SECRET", island.agent_view(state, "Loyalist")["transcript"])
         self.assertFalse(convo["visible_to_player"])
 
-    def test_explicit_room_visibility(self):
+    def test_legacy_room_setting_cannot_enable_eavesdropping(self):
         state, convo = beach_conversation("room")
         island.conversation_line(state, convo, "Villain", "ROOM-SECRET", NAMES)
-        self.assertIn("Selena: ROOM-SECRET", island.agent_view(state, "You")["transcript"])
+        self.assertNotIn("Selena: ROOM-SECRET", island.agent_view(state, "You")["transcript"])
         self.assertNotIn("Selena: ROOM-SECRET", island.agent_view(state, "Observer")["transcript"])
-        self.assertTrue(convo["visible_to_player"])
+        self.assertFalse(convo["visible_to_player"])
 
     def test_fire_pit_speech_only_heard_by_present_people(self):
         state = fixture()

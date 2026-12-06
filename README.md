@@ -283,3 +283,15 @@ scrolling or changing rounds. A committed step's feed is recovered after a rerun
 without re-generating its announcement. Simulated Quick and Standard browser tests
 acknowledge the major phase cards and finish through the actual forms; a human
 playtest is still needed to assess clarity and real provider delays.
+
+
+### Participant-only private conversations
+
+I enforce participant-only Island Time conversations even when a legacy saved setting
+says `private_visibility=room`. Being in the same private room never grants access
+to another pair's words. Dialogue-context requests reject unauthorized listeners,
+and partner/pre-vote chats restrict the audience to their two participants even if
+a caller supplies a wider audience. Fire Pit room-wide speech remains public to
+people present, and the map can show who is talking without exposing their dialogue.
+Start a new game after updating; this cannot remove already leaked words from an
+old game's memories or notes.

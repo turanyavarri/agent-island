@@ -29,7 +29,8 @@ class MissingAgreement(ValueError):
 def prepare(state, mode, *, private_visibility=None, quota_policy=None):
     """Initialize one Island Hour without changing existing game phases.
 
-    private_visibility: 'participants' or 'room'; None blocks private output.
+    private_visibility: 'participants'; legacy 'room' is treated as participants-only.
+    None blocks private output.
     quota_policy: 'both' or 'starter'; None blocks starting a conversation.
     The quota question is whether being invited consumes the invitee's quota.
     These are engine policy options, not agreed AI response formats.
@@ -129,7 +130,7 @@ def _visible(state, convo, actor):
     policy = state["_island"]["private_visibility"]
     if policy is None:
         return False
-    return actor in convo["people"] if policy == "participants" else room_of(state, actor) == convo["room"]
+    return actor in convo["people"]  # Private words never go to a third person, including legacy saves.
 
 
 def stay(state, actor):
@@ -338,7 +339,7 @@ def conversation_line(state, convo, actor, text, names):
         policy = state["_island"]["private_visibility"]
         if policy is None:
             raise MissingAgreement("Agree private-room visibility before recording private lines.")
-        listeners = convo["people"] if policy == "participants" else state["rooms"][convo["room"]]
+        listeners = convo["people"][:]
     message = f"{_display(actor, names)}: {_text(text)}"
     convo["lines"].append(message)
     convo["last_speaker"] = actor
@@ -464,6 +465,8 @@ def action_options(state, actor):
 
 def dialogue_view(state, actor, convo=None):
     """Keep line-call context short: current dialogue and the last two own notes."""
+    if convo is not None and not _visible(state, convo, actor):
+        raise ValueError("Only authorized listeners may read this conversation.")
     view = agent_view(state, actor)
     if convo is None:
         view["transcript"] = [line for line in view["transcript"]

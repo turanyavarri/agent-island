@@ -55,6 +55,10 @@ def enter_island(state, services):
 
 def chat_line(state, convo, actor, text, services, audience):
     import game
+    if convo["kind"] in ("partner", "vote_huddle"):
+        if actor not in convo["people"]:
+            raise ValueError("Only this pair may speak in their private chat.")
+        audience = convo["people"][:]
     text = game.checked_text(text)
     message = f"{game.show(actor, services['names'])}: {text}"
     convo["lines"].append(message)
