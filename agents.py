@@ -865,6 +865,36 @@ MAX_NOTES = 6
 
 # Turns an agent's notes into a block of text for its prompt.
 # Returns "" if there are no notes yet (like in round 1).
+MEMORY_LINES = 30   # how much of their notepad a contestant rereads before speaking
+MEMORY_LINE_CHARS = 280
+
+
+def memory_text(heard, notes, exclude=()):
+    """The contestant's running notepad: everything THEY personally heard or saw this game,
+    oldest first, plus every private note they've written. It grows all game. Only their
+    own experience is in it, so nobody remembers a chat they weren't in.
+    The cast's self-introductions are always kept; after that, the latest MEMORY_LINES lines."""
+    exclude = set(exclude)
+    heard = [str(line) for line in heard or [] if line not in exclude]
+    intros = [line for line in heard if ": Hi, I'm " in line][:8]
+    rest = [line for line in heard if line not in intros]
+    cut = len(rest) > MEMORY_LINES
+    rest = rest[-MEMORY_LINES:]
+    trim = lambda line: line if len(line) <= MEMORY_LINE_CHARS else line[:MEMORY_LINE_CHARS].rsplit(" ", 1)[0] + "…"
+    if not (intros or rest or notes):
+        return ""
+    out = "\n\nYOUR MEMORY OF THE GAME (only what you personally heard or saw; nobody else can see this):"
+    if intros:
+        out += "\nHow everyone introduced themselves:\n" + "\n".join(trim(line) for line in intros)
+    if rest:
+        out += ("\nWhat happened after that" + (" (most recent part)" if cut else "") + ", oldest first:\n"
+                + "\n".join(trim(line) for line in rest))
+    if notes:
+        out += "\nYour private notes so far:\n" + "\n".join("- " + note for note in notes)
+    return out + ("\nCall back to real moments from this when it fits. If something isn't here, "
+                  "you don't remember it: don't invent it.")
+
+
 def notes_text(my_notes):
     if not my_notes:
         return ""
@@ -1037,7 +1067,11 @@ def agent_say(agent, convo, game):
     question += game_progress(game)
     question += partner_line(agent, game.get("pairs", []))
     question += opinion_text(agent, game.get("opinions", {}).get(agent), about=others or None)
-    question += notes_text(game.get("notes", {}).get(agent, [])[-2:])
+    memory = game.get("memory") or {}
+    if memory.get("heard") or memory.get("notes"):  # their whole notepad, not just this chat
+        question += memory_text(memory.get("heard"), memory.get("notes"), exclude=convo.get("lines", []))
+    else:
+        question += notes_text(game.get("notes", {}).get(agent, [])[-2:])
 
     line = clean_line(agent, ask_ai(instructions, question, max_tokens=LINE_TOKENS))
     line = drop_repeat_pet_names(agent, line, convo.get("lines", []))
@@ -1524,11 +1558,10 @@ def agent_partner_line(agent, convo, game):
         + "\n\nSay your next line: 1-2 sentences that react to what your partner just said. "
         "Only mention things that actually happened. Reply with only what you say out loud, without your name in front."
     )
-    if convo.get("kind") == "vote_huddle":
-        question += "\nWhat you personally heard:\n" + "\n".join(game.get("transcript", [])[-24:])
     question += game_progress(game if game.get("round") else {"round": convo.get("round")})  # the chat records its round
     question += opinion_text(agent, game.get("opinions", {}).get(agent))
-    question += notes_text(game.get("notes", {}).get(agent, [])[-2:])
+    question += memory_text(game.get("transcript", []), game.get("notes", {}).get(agent, []),
+                            exclude=convo.get("lines", []))
     line = clean_line(agent, ask_ai(instructions, question, max_tokens=LINE_TOKENS))
     line = drop_repeat_pet_names(agent, line, convo.get("lines", []))
     return line or "..."
@@ -1567,7 +1600,8 @@ def agent_deliberation_line(agent, convo, game, finalists, pitches, stage="pair"
     )
     question += opinion_text(agent, game.get("opinions", {}).get(agent),
                              about=[p for pair in finalists for p in pair])
-    question += notes_text(game.get("notes", {}).get(agent, [])[-2:])
+    question += memory_text(game.get("transcript", []), game.get("notes", {}).get(agent, []),
+                            exclude=convo.get("lines", []))
     line = clean_line(agent, ask_ai(instructions, question, max_tokens=LINE_TOKENS))
     line = drop_repeat_pet_names(agent, line, convo.get("lines", []))
     return line or "..."

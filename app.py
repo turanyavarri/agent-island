@@ -172,7 +172,9 @@ def inject_css():
   font-size: .82rem; margin: 6px 0; }}
 .ai-tally-bar {{ height: 12px; border: 2px solid var(--line); background: #fbf4e1; }}
 .ai-tally-bar span {{ display: block; height: 100%; background: var(--rust); }}
+/* Streamlit's own "Press Enter" sits on top of the text; ours goes under the box (enter_hint) */
 [data-testid="InputInstructions"] {{ display: none; }}
+.ai-enter-hint {{ font-size: .72rem; opacity: .75; text-align: right; margin: -6px 2px 8px; }}
 .ai-htp p {{ margin: 0 0 10px; line-height: 1.5; }}
 .ai-htp p:last-child {{ margin-bottom: 0; }}
 .ai-htp-head {{ font-family: 'Pixelify Sans', sans-serif; color: var(--rust); font-size: 1.05rem; margin: 14px 0 4px; }}
@@ -1162,7 +1164,7 @@ def partner_chat_html(height):
     left = max(0, 4 - len(convo["lines"]))
     return (f"<div class='ai-chat-head'>{avatar(other)}<div><div class='ai-h' style='margin:0;font-size:1.15rem'>"
             f"Partner chat with {esc(name_of(other))}</div><div class='ai-tip' style='margin:0'>"
-            f"Just the two of you · free, it doesn't use a private chat · {left} lines left</div></div></div>"
+            f"Just the two of you · free, it doesn't use a private chat · {left} line{'' if left == 1 else 's'} left</div></div></div>"
             f"<div class='ai-scroll ai-chat' style='max-height:{height}px'><div>{body}{typing_row()}</div></div>")
 
 
@@ -1399,12 +1401,18 @@ def show_chat(convo):
         st.markdown(
             f"<div class='ai-chat-head'>{avatar(other)}<div><div class='ai-h' style='margin:0;font-size:1.15rem'>"
             f"Talking with {esc(name_of(other))}</div><div class='ai-tip' style='margin:0'>"
-            f"{esc(convo['room'])} · {where} · {convo['lines_left']} lines left</div></div></div>"
+            f"{esc(convo['room'])} · {where} · {convo['lines_left']} line{'' if convo['lines_left'] == 1 else 's'} left</div></div></div>"
             f"<div class='ai-scroll ai-chat'><div>{body}</div></div>", unsafe_allow_html=True)
         if state["waiting_for"] == "island_line" and players_turn():
             tip = show_words.INPUT_TIPS["island_line"]
+            if len(convo.get("people") or []) == 2:
+                # lines alternate, so with N lines left you speak ceil(N/2) more times, this one included
+                mine_left = (int(convo.get("lines_left") or 1) + 1) // 2
+                st.markdown(f"<div class='ai-rule'>{esc(show_words.lines_left_note(mine_left))}</div>",
+                            unsafe_allow_html=True)
             with st.form("island_line", clear_on_submit=True, border=False):
                 text = st.text_area(tip["label"], placeholder=tip["example"], height=80)
+                enter_hint()
                 st.markdown(tip_line("island_line"), unsafe_allow_html=True)
                 if st.form_submit_button("Send", type="primary", width="stretch"):
                     if human.is_valid_speech(text):
@@ -1449,6 +1457,12 @@ def partner_wish_turn():
                 submit(choice)
 
 
+def enter_hint(action="send"):
+    """The keyboard shortcut, under the text box (Streamlit's own hint covered what you typed)."""
+    st.markdown(f"<div class='ai-enter-hint'>Press Ctrl+Enter (⌘+Enter on a Mac) to {action}, or click the button.</div>",
+                unsafe_allow_html=True)
+
+
 def text_turn(kind, kicker, title, button, dark=False):
     tip = show_words.INPUT_TIPS[kind]
     state = st.session_state.state
@@ -1460,9 +1474,17 @@ def text_turn(kind, kicker, title, button, dark=False):
         card_heading(kicker, title, kind)
         if question:
             st.markdown(f"**Caesar:** {esc(question)}")
+        if kind == "island_line":
+            convo = next((c for c in state.get("convos") or [] if HUMAN_NAME in (c.get("people") or [])), None)
+            if convo and len(convo.get("people") or []) == 2:
+                # lines alternate, so with N lines left you speak ceil(N/2) more times, this one included
+                mine_left = (int(convo.get("lines_left") or 1) + 1) // 2
+                st.markdown(f"<div class='ai-rule'>{esc(show_words.lines_left_note(mine_left))}</div>",
+                            unsafe_allow_html=True)
         with st.form(kind, clear_on_submit=True, border=False):
             text = st.text_area("Your answer" if question else tip["label"],
                                 placeholder=tip["example"], height=110)
+            enter_hint()
             if st.form_submit_button(button, type="primary", width="stretch"):
                 if human.is_valid_speech(text):
                     submit(text.strip())
@@ -1589,7 +1611,7 @@ def show_turn():
         return
 
     kind = state["waiting_for"]
-    if players_turn():
+    if players_turn() and kind != "partner_line":  # the partner chat already has Caesar's coaching panel
         helping_hand_line()
     if not players_turn():
         waiting_card()
@@ -1602,11 +1624,10 @@ def show_turn():
     elif kind == "notebook":
         notebook_turn()
     elif kind == "vote_huddle":
-        st.caption("A free, private check-in before voting. You do not have to agree with your partner.")
+        st.markdown("<div class='ai-tip'>A free, private check-in before voting. You don't have to agree with your partner.</div>",
+                    unsafe_allow_html=True)
         if st.button("Talk with my partner", type="primary", key="join_vote_huddle"):
-            submit(True)
-        if st.button("Skip partner check-in", key="skip_vote_huddle"):
-            submit(False)
+            submit(True)  # part of every round: no skip button
     elif kind in ("partner_line", "jury_line", "vote_huddle_line"):
         pair_chat_turn(kind)
     elif kind == "vote":
@@ -1987,11 +2008,12 @@ def pair_chat_body(kind, convo):
                     f"<div class='ai-tip'>{esc(tip)}</div>"
                     f"<div class='ai-scroll ai-chat'><div>{''.join(bubbles) or '<div class=ai-empty>Start the conversation.</div>'}</div></div>",
                     unsafe_allow_html=True)
-    if kind == "vote_huddle_line":
-        if st.button("Skip remaining check-in", key="skip_huddle_lines"):
-            submit("/skip")
+    # every pair chat is 4 lines, alternating, so the player gets 2: say when the next one is the last
+    mine_left = 2 if len(convo["lines"]) < 2 else 1
+    st.markdown(f"<div class='ai-rule'>{esc(show_words.lines_left_note(mine_left))}</div>", unsafe_allow_html=True)
     with st.form(kind, clear_on_submit=True, border=False):
         text = st.text_area("Your line", key=kind + "_draft", height=90)
+        enter_hint()
         if st.form_submit_button("Send", type="primary", width="stretch"):
             if human.is_valid_speech(text):
                 submit(text.strip())

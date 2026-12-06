@@ -473,6 +473,10 @@ def dialogue_view(state, actor, convo=None):
         view["transcript"] = convo["lines"][-4:]
         view["convos"] = [conversation_view(convo)]
     view["notes"] = {actor: state["notes"].get(actor, [])[-2:]}
+    # The contestant's own running notepad: everything they heard all game and every note they
+    # wrote. Only their own experience, never anyone else's private history.
+    view["memory"] = {"heard": list(state.get("_heard", {}).get(actor, [])),
+                      "notes": list(state["notes"].get(actor, []))}
     return view
 
 

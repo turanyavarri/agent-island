@@ -62,7 +62,7 @@ class WebIntegrationTests(unittest.TestCase):
                     label = {"intro": "Answer Caesar", "speak": "Say it", "confess": "Save confession",
                              "pitch": "Make my pitch", "island_line": "Send"}[kind]
                 elif kind == "vote_huddle":
-                    next(b for b in at.button if b.key == ("join_vote_huddle" if mode == "quick" else "skip_vote_huddle")).click().run()
+                    next(b for b in at.button if b.key == "join_vote_huddle").click().run()  # no skip: the check-in is part of every round
                     continue
                 elif kind == "partner_wish":
                     candidates = [p for p in state["players"] if p != "You"]

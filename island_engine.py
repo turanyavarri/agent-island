@@ -41,6 +41,7 @@ def _batch(state, services, convo, actor):
     shared["notes"] = {}
     shared["confessionals"] = {}
     shared["opinions"] = {}
+    shared["memory"] = {}  # one call writes BOTH people's lines, so neither one's private notepad goes in
     raw = _call(services["island_offscreen"], island.conversation_view(convo), shared)
     lines = _call(services["decode_island_offscreen"], raw)
     if not isinstance(lines, list) or len(lines) != convo["lines_left"]:

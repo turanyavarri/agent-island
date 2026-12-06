@@ -185,7 +185,7 @@ PHASE_POINTS = {
     ],
     "partner_huddle": [
         "Free and private: nobody else hears it.",
-        "Ask who they'd send home and why, or skip it.",
+        "You each get two lines. Ask who they'd send home and why.",
     ],
     "vote": [
         "Everyone votes on their own, your partner included.",
@@ -481,6 +481,15 @@ def secret_win_line(result, name):
     """result = agents.human_ever_named(guesses): False = won, True = named, None = undecided."""
     key = {False: "secret_win", True: "secret_win_missed"}.get(result, "secret_win_unknown")
     return CAESAR_LINES[key].format(name=name)
+
+
+# ---------- how many lines you have left in a conversation ----------
+def lines_left_note(mine_left):
+    """Shown above your text box in every two-person chat, so you know when to wrap it up.
+    mine_left: how many lines YOU still get, counting this one."""
+    if mine_left <= 1:
+        return "Your last line in this chat, so wrap it up: a parting thought, a promise, or a question to leave them with."
+    return f"You have {mine_left} lines left in this chat, including this one."
 
 
 # ---------- partner chat: Caesar's coaching (only the human sees these) ----------

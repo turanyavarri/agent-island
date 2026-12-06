@@ -56,6 +56,13 @@ class PhaseCardTests(unittest.TestCase):
         self.assertNotEqual(juror["points"], finalist["points"])
 
 
+class LastLineTests(unittest.TestCase):
+    def test_the_player_is_told_before_their_last_line(self):
+        self.assertIn("2 lines left", show_words.lines_left_note(2))
+        self.assertIn("last line", show_words.lines_left_note(1))
+        self.assertNotIn("skip", " ".join(show_words.PHASE_POINTS["partner_huddle"]).lower())  # the check-in isn't optional
+
+
 class HelpingHandTests(unittest.TestCase):
     def test_it_reads_the_map_and_your_allowances(self):
         state = island(rooms={"Fire Pit": ["You", "Charmer", "Loyalist"], "Beach": [], "Kitchen": [],
@@ -113,3 +120,39 @@ class GroundingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NotepadMemoryTests(unittest.TestCase):
+    """Contestants reread their own growing notepad before they speak."""
+
+    def test_the_notepad_keeps_intros_recent_lines_and_every_note(self):
+        heard = ["Selena: Hi, I'm Selena, and I run a book club.", "Caesar: Bold!"] + \
+                [f"Abel: line {i}" for i in range(50)]
+        text = agents.memory_text(heard, ["Note one.", "Note two.", "Note three."], exclude=["Abel: line 49"])
+        self.assertIn("Hi, I'm Selena", text)  # the intro survives however long the game gets
+        self.assertIn("Abel: line 48", text)
+        self.assertNotIn("Abel: line 49", text)  # already in the current conversation
+        self.assertNotIn("Abel: line 5\n", text)  # older lines drop off, newest kept
+        self.assertIn("- Note one.", text)  # every note, not just the last two
+        self.assertEqual(agents.memory_text([], []), "")
+
+    def test_island_lines_see_their_own_earlier_chat_but_not_anyone_elses(self):
+        import island
+        from unittest.mock import patch
+        from test_island import private_fixture, NAMES as ISLAND_NAMES
+        state = private_fixture()
+        first = island.start(state, "Villain", "Loyalist")
+        island.conversation_line(state, first, "Villain", "MY-EARLIER-SECRET with Dylan.", ISLAND_NAMES)
+        state["_heard"]["Charmer"].append("Somebody: OTHER-PRIVATE-CHAT")
+        view = island.dialogue_view(state, "Villain")
+        self.assertIn("MY-EARLIER-SECRET", " ".join(view["memory"]["heard"]))
+        self.assertNotIn("OTHER-PRIVATE-CHAT", repr(view["memory"]))
+        seen = []
+        with patch.object(agents, "ask_ai", side_effect=lambda i, q, **k: seen.append(q) or "Hi."):
+            agents.agent_say("Villain", {"people": ["Villain", "Charmer"], "room": "Hammocks", "lines": []}, view)
+        self.assertIn("MY-EARLIER-SECRET", seen[0])
+
+    def test_hidden_two_person_scenes_get_no_private_notepad(self):
+        import inspect
+        import island_engine
+        self.assertIn('shared["memory"] = {}', inspect.getsource(island_engine._batch))
