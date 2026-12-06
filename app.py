@@ -453,6 +453,9 @@ def loading_text():
     return f"{what}... {quip}"
 
 
+WAITING_TEXT = "The next line is on its way… Please wait."  # not "Caesar": a contestant may be next
+
+
 def wait_for_engine():
     """If another copy of the page is still running a step (Streamlit starts a new copy when
     you click during a slow AI call), show one waiting message, wait for that step to finish,
@@ -461,7 +464,7 @@ def wait_for_engine():
     gate = st.session_state.get("engine_gate")
     if gate is None or not gate.locked():
         return False
-    st.info("Caesar is thinking… Please wait.")
+    st.info(WAITING_TEXT)
     if gate.acquire(timeout=180):  # only to wait: released straight away
         gate.release()
     st.rerun()
@@ -472,7 +475,7 @@ def submit(answer):
     if card_pending():
         return
     wait_for_engine()
-    with st.spinner("Caesar is thinking… Please wait."):
+    with st.spinner(WAITING_TEXT):
         advance_one_line(answer)
     reveal_next()
     st.rerun()
@@ -927,8 +930,7 @@ def show_phase_card():
             unsafe_allow_html=True)
         for point in guide.get("points", []):
             st.markdown("- " + point)
-        helping_hand_badge()
-        st.caption(casting_board.helping_hand(st.session_state.state, st.session_state.services["names"]))
+        helping_hand_line(repeats=[guide.get("text", "")] + list(guide.get("points", [])), boxed=False)
         if shown_phase() == "pairing" and st.session_state.state.get("pairs"):
             st.markdown(pairs_html(240) or "", unsafe_allow_html=True)
         if st.button("Continue", key="phase_card_continue", type="primary", width="stretch"):
@@ -1063,7 +1065,7 @@ def speech_row(line, new=False):
 
 def interview_html():
     """Screen 3: one contestant at a time, like a door opening. Their self-intro, Caesar's
-    question, their answer, his reaction, then "Saved to Caesar's notebook".
+    question, their answer, his reaction, then "Saved to Caesar's casting board".
     Returns None when the lines on screen don't match the interview log (plain feed then)."""
     state = st.session_state.state
     order = state.get("interview_order") or []
@@ -1083,8 +1085,8 @@ def interview_html():
     saved = ""
     if entry and count == len(log):
         fly = " new" if seen[-1] == log[-1] else ""  # it flies in once, when it's saved
-        saved = (f"<div class='ai-saved{fly}'>📓 Saved to Caesar's notebook"
-                 "<span>Open it from the top bar</span></div>")
+        saved = (f"<div class='ai-saved{fly}'>📓 Saved to Caesar's casting board"
+                 "<span>Open Casting board in the top bar to read his notes</span></div>")
     grid = ""
     for index, person in enumerate(order):  # the interview grid: everyone, in interview order
         status = "done" if index < number else "now" if index == number else "next"
@@ -1224,7 +1226,7 @@ def feed_body(height):
         navigation = st.empty()
         if navigation.button(button_text, key="feed_next", type="primary", width="stretch"):
             if caught_up() and engine_can_go():
-                navigation.info("Caesar is thinking… Please wait.")
+                navigation.info(WAITING_TEXT)
             else:
                 navigation.empty()
             next_line()
@@ -1352,8 +1354,7 @@ def show_island_side():
     screen_extras.render_last_call(state)
     screen_extras.render_turn_banner(state)
     if players_turn():
-        helping_hand_badge()
-        st.caption(casting_board.helping_hand(state, st.session_state.services["names"]))
+        helping_hand_line()
     if state["waiting_for"] == "jury_watch" and players_turn():
         with st.container(key="panel_turn"):
             st.markdown(f"<div class='ai-kicker'>You're on the jury</div><div class='ai-h'>The jury box</div>"
@@ -1476,8 +1477,6 @@ def name_turn():
         with st.form("name", border=False):
             name = st.text_input(tip["label"], placeholder=tip["example"], max_chars=human.MAX_NAME_LENGTH)
             fact = screen_extras.fun_fact_input()
-            st.markdown(f"<div class='ai-note' style='margin:-6px 0 4px'>{esc(screen_extras.FUN_FACT_PUBLIC)}</div>",
-                        unsafe_allow_html=True)
             st.markdown(f"<div class='ai-kicker' style='margin-top:10px'>{esc(show_words.INPUT_TIPS['casting']['label'])}</div>"
                         f"{tip_line('casting')}", unsafe_allow_html=True)
             answers = []
@@ -1591,8 +1590,7 @@ def show_turn():
 
     kind = state["waiting_for"]
     if players_turn():
-        helping_hand_badge()
-        st.caption(casting_board.helping_hand(state, st.session_state.services["names"]))
+        helping_hand_line()
     if not players_turn():
         waiting_card()
         if shown_phase() == "partner_chat" and my_partner_chat():
@@ -2018,6 +2016,26 @@ def coaching_panel(kind):
 # ---------- Caesar's notebook (for the human's eyes only) ----------
 # Caesar lets the human look because they're alone against the whole cast. Contestants never
 # see it. Entries come only from the public interviews (game.py fills state["caesar_notebook"]).
+
+def same_words(a, b):
+    """True when two lines say the same thing (ignoring case, punctuation and filler)."""
+    words = lambda text: {w for w in "".join(c.lower() if c.isalnum() else " " for c in str(text)).split()
+                          if len(w) > 3}
+    a, b = words(a), words(b)
+    return bool(a and b) and len(a & b) / min(len(a), len(b)) >= 0.7
+
+
+def helping_hand_line(repeats=(), boxed=True):
+    """Caesar's helping hand: one line of help, readable (dark text on a cream panel) and
+    skipped when it only repeats what the card above already says."""
+    line = casting_board.helping_hand(st.session_state.state, st.session_state.services["names"])
+    if not line or any(same_words(line, other) for other in repeats):
+        return
+    from contextlib import nullcontext
+    with st.container(key="panel_help") if boxed else nullcontext():
+        helping_hand_badge()
+        st.markdown(f"<div class='ai-tip' style='margin:0'>{esc(line)}</div>", unsafe_allow_html=True)
+
 
 def helping_hand_badge():
     """The small badge on every bit of help Caesar gives the human: his notebook and his

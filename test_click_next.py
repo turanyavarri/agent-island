@@ -98,7 +98,7 @@ class ClickNextTests(unittest.TestCase):
             if "Interview 1 of" in html():
                 saw_interview = True
                 assert "ai-iv-door" in html()
-            if "Saved to Caesar's notebook" in html():
+            if "Saved to Caesar's casting board" in html():
                 saw_saved = True
             if "Here are your pairs" in html():
                 break

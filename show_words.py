@@ -151,7 +151,7 @@ PHASE_POINTS = {
     "interviews": [
         "Listen for what each person cares about: you'll choose allies and votes from this.",
         "Everyone is secretly guessing who the human is. Answer like a contestant, short and natural.",
-        "Caesar saves a card on each person. Open his notebook anytime to look back.",
+        "Caesar saves a card on each person. Open the Casting board anytime to look back.",
     ],
     "pairing": [
         "You and your partner are voted out together, and win together.",
