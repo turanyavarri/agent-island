@@ -17,7 +17,7 @@ Built by three AI Fellows in Rutgers University's IEEE ML/AI Club.
 | **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 365 automated tests, human playtesting |
 | **Stack** | Python, Streamlit, Claude (with Groq and Mistral support), Python `unittest` |
 
-**Headline results:** rewriting the profiles raised blind single-line identification from **67% to 83%** (chance 14.3%, n = 126 lines per version), and an independent Sonnet judge also reached 83% on the game's profiles (from 75%); a word-pattern ML baseline rose from 53% to 72%. In a one-game pilot, Caesar's announcements were grounded in a real earlier moment **4/4** times with retrieval and **0/4** without. Details and caveats are under [Testing and research evaluation](#testing-and-research-evaluation).
+**Headline results:** rewriting the profiles raised blind single-line identification from **67% to 83%** (chance 14.3%, n = 126 lines per version), and a second-model judge (Sonnet) also reached 83% on the game's profiles (from 75%); a word-pattern ML baseline rose from 53% to 72%. Across two real games, Caesar's announcements were grounded in a real earlier moment **8/8** times with retrieval and **0/8** without. Details and caveats are under [Testing and research evaluation](#testing-and-research-evaluation).
 
 ## Research question
 
@@ -249,7 +249,7 @@ Random chance is 1 in 7 (~14.3%).
 - **The rewrites fixed the characters that had blurred together.** With the original profiles, Taylor (Strategist) was identified only 28% of the time, usually mistaken for the Observer; with the game's profiles, 72%. Selena (Villain) rose from 44% to 83%.
 - **The final guidelines added no further distinguishability** (82% vs 83%), which supports the game's use of the +fields version.
 
-**Independent judge.** Because Haiku both wrote and judged the lines, we re-judged the same 504 lines with Claude Sonnet 5.5:
+**Second-model judge.** Because Haiku both wrote and judged the lines, we re-judged the same 504 lines with Claude Sonnet 5.5 (a different model from the same family):
 
 | Profiles | Haiku judge | Sonnet judge |
 |---|---:|---:|
@@ -258,7 +258,7 @@ Random chance is 1 in 7 (~14.3%).
 | + fields (game) | 83% | 83% |
 | full | 82% | 84% |
 
-The game's version scores 83% with either judge, so self-judging did not inflate it. Sonnet is a stronger reader of the original profiles, so the improvement it measures is smaller (+8 points, 75% → 83%; p ≈ 0.09 on its own). Both judges agree on which characters the rewrites fixed: with Sonnet, Taylor rose from 22% to 72% and Selena from 56% to 94%.
+A second model also scored the game's version at 83%. Sonnet is a stronger reader of the original profiles, so the improvement it measures is smaller (+8 points, 75% → 83%; p ≈ 0.09 on its own). Both judges found improvements in distinguishing the same characters: with Sonnet, Taylor rose from 22% to 72% and Selena from 56% to 94%.
 
 **ML baseline.** `ml_baseline.py` trains two classic classifiers (TF-IDF word and character n-grams with nearest-centroid and multinomial Naive Bayes, in plain Python) on the same lines, using leave-one-scenario-out splits so a test scenario is never seen in training. Both classifiers are reported:
 
@@ -269,7 +269,7 @@ The game's version scores 83% with either judge, so self-judging did not inflate
 | + fields (game) | 72% | 72% |
 | full | 70% | 71% |
 
-The best classifier reaches 53% → 72%, well above chance (p < 10⁻¹⁸), so part of the improvement is in surface language: the rewritten characters have recognizable verbal habits. The LLM judge stays 10–14 points ahead in every version, which suggests the personalities also differ beyond vocabulary. For example, Zayn (Observer) is identified 94% of the time by the judge but only 17% by the classifier, while Justin (Paranoid) is 18/18 for the classifier thanks to distinctive verbal habits. The classifier most often confuses Dylan with Taylor; the judge most often mistakes Dylan for the Charmer and Taylor for the Observer, so the two methods rely on different signals. The two methods use different information (the judge reads personality descriptions; the classifier learns from roughly 105 example lines), so the gap is suggestive rather than conclusive.
+The best classifier reaches 53% → 72%, well above chance (p < 10⁻¹⁸), so part of the improvement is in surface language: the rewritten characters have recognizable verbal habits. The LLM judge stays 10–14 points ahead in every version, which suggests contextual cues may contribute to distinguishability beyond word choice. For example, Zayn (Observer) is identified 94% of the time by the judge but only 17% by the classifier, while Justin (Paranoid) is 18/18 for the classifier thanks to distinctive verbal habits. The classifier most often confuses Dylan with Taylor; the judge most often mistakes Dylan for the Charmer and Taylor for the Observer, so the two methods rely on different signals. The two methods use different information (the judge reads personality descriptions; the classifier learns from roughly 105 example lines), so the gap is suggestive rather than conclusive.
 
 These are LLM-judged results with fixed scenarios and a judge that may share a model family with the generator. Distinguishability does not establish grounding or gameplay quality. Every generated line and judgment is saved in `logs/`.
 
@@ -287,7 +287,9 @@ python judge_check.py games/eval --output logs/judge_report.json
 
 This script samples actual contestant dialogue, asks an LLM judge to score personality fit on a 1–5 scale and checks for invented game events using the contestant's authorized history.
 
-**Pilot result (one real Standard game, 18 sampled lines):** average personality fit **3.94 / 5**, with 72% of lines scoring 4 or 5. One line (5.6%) was flagged for referring to an event the speaker had no record of. With only 2–4 lines per character, per-character averages are not meaningful yet.
+**Result (two real Standard games, 36 sampled lines):** average personality fit **3.89 / 5**, with 69% of lines scoring 4 or 5. Three lines (8.3%) were flagged for referring to an event the speaker had no record of: one factual mix-up (a contestant placed a private chat at the Fire Pit when it happened at the Beach) and two vague scene details ("the two who keep glancing at each other", "how they hold a glass"). The one-game pilot scored 3.94 / 5 with 1 of 18 lines flagged. With 4–8 lines per character, per-character averages are not meaningful yet.
+
+These invented details come from the model filling a gap when it lacks a fact. A natural next step is to give contestants a structured record of who talked to whom and where, and to apply the same kind of code check used for Caesar's citations to contestant lines.
 
 ### Caesar's memory evaluation
 
@@ -302,16 +304,16 @@ The full-game comparison is exploratory: different games can evolve differently,
 
 These experiments require real model calls.
 
-**Pilot result (one real Standard game, 2 elimination scenarios × 2 repeats, 4 matched pairs):**
+**Result (two real Standard games, 4 elimination scenarios × 2 repeats, 8 matched pairs):**
 
 | | Retrieval on | Retrieval off |
 |---|---:|---:|
-| Announcements calling back to an earlier moment | 4/4 | 0/4 |
-| Citations that passed the code check | 4/4 | — |
-| Judged grounded in a real earlier event | 4/4 | 0/4 |
-| Judged to invent an event | 0/4 | 0/4 |
+| Judged grounded in a real earlier event | 8/8 | 0/8 |
+| Judged to invent an event | 0/8 | 0/8 |
+| Citations that passed the code check | 8/8 | — |
+| Automatic callback detector (4+ quoted words, strict proxy) | 2/8 | 0/8 |
 
-In every matched pair, the retrieval-on announcement was grounded and the retrieval-off one was not; without retrieval, Caesar did not invent events but made no specific reference at all (4/4 judged "no reference"). Retrieval therefore added grounded specificity without adding invention. This is a small pilot: four pairs from one game, and repeats of the same scenario are not independent (a 4/4 sign test alone gives p = 0.06). More games are needed before claiming a general effect.
+In every matched pair, the retrieval-on announcement was grounded and the retrieval-off one was not; without retrieval, Caesar did not invent events but made no specific reference at all (8/8 judged "no reference"). Retrieval therefore added grounded specificity without adding invention. The automatic callback detector, which only counts four or more words in a row quoted from something a contestant said in public, caught 2 of the 8 grounded announcements: Caesar usually paraphrases, or refers to events rather than quoting them, so the detector is a strict lower bound and the judge's verdict is the better measure of grounding. Treating each of the 8 runs as a pair, a sign test gives p ≈ 0.004; but the runs reuse 4 scenarios, so the cautious scenario-level result is 4/4 (p = 0.06). The one-game pilot found the same pattern (4/4 vs 0/4). This is still a small study, and more games are needed before claiming a general effect.
 
 ### Human playtesting
 
@@ -326,6 +328,7 @@ Playtesting with friends and family drove much of the game's design, not just it
 | Staying invested | Elimination felt like the end | The secret human win still counts after elimination, and eliminated players vote as jurors |
 | Human–AI teamwork | Finalists weren't sure what to say; partners voted without talking | The AI partner privately suggests a pitch; a private pre-vote check-in |
 | Telling characters apart | Hard to tell who's who at a glance | Pixel avatars for every character, plus your own at casting |
+| Agents' picture of the game | Agents still treated a player as immune a round after her immunity ended, and talked about eliminated players | Every contestant gets a summary of the current game state (who is still in, who is on the jury, who is immune this round) before each line |
 | The reveal | Numerical relationship scores were hard to read | Words and visuals instead of numbers, with navigation that points to all eight tabs |
 
 Human playtesting finds experience problems; the automated suite keeps fixes from breaking what already works. These are qualitative design improvements, not a controlled usability study.
@@ -336,8 +339,8 @@ Human playtesting finds experience problems; the automated suite keeps fixes fro
 |---|---|
 | Lexical retrieval can miss semantic matches | Embedding-based or hybrid retrieval |
 | Citation checks confirm references, not every claim | Claim-level evidence verification |
-| LLM judges may share biases with the generator (partly addressed: a Sonnet re-judge matched Haiku on the game's profiles) | Human raters |
-| Small samples, especially the one-game pilots | More games and held-out scenarios |
+| LLM judges may share biases with the generator (partly addressed: a second-model Sonnet re-judge also scored the game's profiles at 83%) | Human raters |
+| Small samples (two real games for the memory and consistency checks) | More games and held-out scenarios |
 | Bounded contestant memory | Summarized or hierarchical long-term memory |
 | Handcrafted action weights | Learned social strategies, for example reinforcement learning, rewarded for staying in character as well as winning |
 | Live play depends on provider latency and cost | Caching, batching and model routing |
@@ -349,20 +352,21 @@ Human playtesting finds experience problems; the automated suite keeps fixes fro
 
 Agent Island was built collaboratively by three Rutgers IEEE ML/AI Fellows. Work overlapped across design, implementation, integration and testing; below are each member's primary areas.
 
-**Turanya: original concept, Streamlit interface and model integration**
-- Originated Agent Island and the Island Time concept.
+**Turanya: original idea, Streamlit interface and model integration**
+- Came up with the original idea for Agent Island and the initial Island Time idea.
 - Built the Streamlit application on top of the engine's step-by-step game loop: session-state-driven screens for the island map, player and producer views, the welcome flow, How to Play, one-at-a-time interviews, result cards and jury rooms, with Click Next pacing that reveals the feed one line at a time.
 - Built the model layer (`llm.py`): one interface over Claude, Groq and Mistral; call timeouts and rate-limit backoff that honors provider retry hints; per-call-type output caps; recovery for empty or cut-off replies (retry with more room, then keep only whole sentences); per-function token logging; and an offline simulated-reply mode that runs the whole game with no API key.
 - Built the reveal screen's core views: winners, secret roles, relationship bars, missed chats, popularity and the player-versus-Caesar comparison.
 - Built the human player's actions and inputs (`human.py`) and saved game records (`save.py`).
+- Ran playtests, including the recorded demo game used for the final evaluation.
 
 **Julia: game design, multi-agent AI and research**
-- Designed the game's structure, rules, phases and social mechanics, including the Island Time clock, send-home voting, partner wishes, the jury and the final.
+- Developed the original idea into the full game design: structure, rules, phases and social mechanics, including fleshing out Island Time (the clock and per-round action limits), send-home voting, partner wishes, the jury and the final.
 - Built the contestant AI (`agents.py`): seven psychological profiles; information-scoped prompts built only from what each agent witnessed, with a bounded window of recent experience and a persistent personal notepad; reflection, voting and human-identification decisions with strictly validated outputs.
 - Built Caesar (`host.py`, `caesar_memory.py`): episodic RAG with plain-Python TF-IDF and cosine-similarity retrieval and code-checked evidence citations; personalized interviews; preference-weighted pairing; risk-ranked immunity; secret predictions and tie-break decisions.
 - Designed and ran the personality evaluation: a blind seven-way classification test (chance 14.3%, n = 126 lines per version) whose results drove iterative character rewrites (67% → 83% single-line accuracy), plus a traditional ML baseline (TF-IDF classifiers with leave-one-scenario-out splits). Designed and ran LLM-judged in-character and invented-event checks and a matched, judge-blinded ablation of Caesar's retrieval on identical game history.
 - Ran an information-leak audit and closed shortcuts that let agents identify the human without reasoning about behavior (positional ordering, bio writing style, giveaway names).
-- Led human playtesting and the redesigns it prompted: one-hour private chats, the partner's private pitch suggestion, the pre-vote check-in, phase guidance, the word-only reveal and player avatars.
+- Ran playtests and implemented the redesigns that came out of both her own and Turanya's playtesting: one-hour private chats, the partner's private pitch suggestion, the pre-vote check-in, phase guidance, the word-only reveal and player avatars.
 - Wrote the original AI-to-engine adapters, player-facing wording, demo and presenter modes, and the project documentation.
 
 **Bella: game engine and system engineering**
