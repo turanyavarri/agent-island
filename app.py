@@ -30,6 +30,7 @@ import island
 import llm
 import screen_extras
 import casting_board
+import pixel_avatars
 import show_words
 from game import HUMAN_NAME, NO_INPUT
 
@@ -255,10 +256,15 @@ def inject_css():
 .ai-here {{ font-family: 'Pixelify Sans', sans-serif; font-size: .7rem; background: var(--rust); color: #fbf1dc;
   padding: 2px 6px; border: 2px solid var(--line); }}
 .ai-people {{ display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; min-height: 52px; }}
-.ai-av {{ text-align: center; width: 52px; }}
-.ai-tile {{ width: 34px; height: 34px; margin: 0 auto; border: 2px solid var(--line); color: #fbf1dc;
+.ai-av {{ text-align: center; width: 56px; }}
+.ai-tile {{ width: 42px; height: 42px; margin: 0 auto; border: 2px solid var(--line); color: #fbf1dc;
   display: flex; align-items: center; justify-content: center; font-family: 'Pixelify Sans', sans-serif;
-  font-size: 1.05rem; box-shadow: 2px 2px 0 rgba(42,26,12,.45); }}
+  font-size: 1.05rem; box-shadow: 2px 2px 0 rgba(42,26,12,.45); overflow: hidden; }}
+.ai-tile .ai-face {{ width: 100%; height: 100%; display: block; image-rendering: pixelated; }}
+.ai-look-preview {{ display: flex; flex-direction: column; align-items: center; gap: 6px; }}
+.ai-look-preview .ai-tile {{ width: 112px; height: 112px; border-width: 3px; box-shadow: 4px 4px 0 var(--line); }}
+.ai-skin-strip {{ display: flex; height: 14px; border: 2px solid var(--line); margin: 2px 0 -4px; }}
+.ai-skin-strip span {{ flex: 1; }}
 .ai-tile.me {{ outline: 2px solid var(--gold); outline-offset: 1px; }}
 .ai-nm {{ font-size: .7rem; margin-top: 3px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
 .ai-empty {{ font-size: .82rem; color: #7d6446; }}
@@ -305,7 +311,7 @@ def inject_css():
 .ai-caesar {{ display: flex; gap: 14px; align-items: flex-start; }}
 .ai-caesar > .ai-tile {{ flex: 0 0 auto; }}
 .ai-caesar > div:last-child {{ flex: 1 1 auto; min-width: 0; }}
-.ai-caesar-tile {{ width: 56px; height: 56px; flex: 0 0 56px; font-size: 1.6rem; background: var(--rust);
+.ai-caesar-tile {{ width: 64px; height: 64px; flex: 0 0 64px; font-size: 1.6rem; background: var(--rust);
   box-shadow: 3px 3px 0 var(--line); }}
 .ai-speech {{ background: var(--paper); border: 2.5px solid var(--line); padding: 12px 14px; font-size: .95rem;
   line-height: 1.55; color: var(--ink); min-height: 96px; box-shadow: 3px 3px 0 rgba(42,26,12,.35); }}
@@ -540,8 +546,17 @@ def avatar(person):
     name = name_of(person)
     me = " me" if person == HUMAN_NAME else ""
     shown = "You" if person == HUMAN_NAME else name
+    drawn = None
+    try:  # the pixel face: your own look, or the contestant's drawing; a face must never break a screen
+        import pixel_avatars  # here too: some tests lift this function out of app.py on its own
+        if person == HUMAN_NAME:
+            drawn = pixel_avatars.player_svg(st.session_state.state.get("player_look"))
+        else:
+            drawn = pixel_avatars.contestant_svg(person, name)
+    except Exception:
+        drawn = None
     return (f"<div class='ai-av'><div class='ai-tile{me}' style='background:{avatar_color(person)}'>"
-            f"{esc(name[:1].upper())}</div><div class='ai-nm'>{esc(shown)}</div></div>")
+            f"{drawn or esc(name[:1].upper())}</div><div class='ai-nm'>{esc(shown)}</div></div>")
 
 
 def tip_line(kind):
@@ -768,7 +783,7 @@ def how_to_play_card(key, on_finish, finish_label):
         for i in range(len(cards)))
     st.markdown(
         f"<div class='ai-kicker'>How to Play · {page + 1} of {len(cards)}</div>"
-        f"<div class='ai-caesar'><div class='ai-tile ai-caesar-tile'>C</div>"
+        f"<div class='ai-caesar'><div class='ai-tile ai-caesar-tile'>{pixel_avatars.caesar_svg()}</div>"
         f"<div><div class='ai-h' style='margin-bottom:4px'>{esc(title)}</div>"
         f"<div class='ai-speech ai-htp'>{how_to_play_html(words)}</div>"
         f"<div class='ai-note' style='margin-top:6px'>Caesar, your host</div></div></div>"
@@ -1540,6 +1555,7 @@ def name_turn():
     tip = show_words.INPUT_TIPS["name"]
     with st.container(key="panel_turn"):
         card_heading("Casting", "Who are you?", "name")
+        look_picker()
         with st.form("name", border=False):
             name = st.text_input(tip["label"], placeholder=tip["example"], max_chars=human.MAX_NAME_LENGTH)
             fact = screen_extras.fun_fact_input()
@@ -1558,12 +1574,48 @@ def name_turn():
                 if any(answer is None for answer in answers):
                     problems.append("Pick one side for each of the three questions.")
                 if not problems:
+                    st.session_state.state["player_look"] = current_look()
                     save_casting_picks(answers)
                     screen_extras.save_fun_fact(st.session_state.state, fact)
                     human.set_player_name(name)
                     submit(name.strip())
                 for problem in problems:
                     st.warning(problem)
+
+
+LOOK_KEYS = {"hair_color": "look_hair_color", "hair": "look_hair", "skin": "look_skin",
+             "face": "look_face", "extra": "look_extra"}
+
+
+def current_look():
+    return pixel_avatars.clean_look({part: st.session_state.get(key) for part, key in LOOK_KEYS.items()})
+
+
+def surprise_look():
+    for part, value in pixel_avatars.random_look().items():
+        st.session_state[LOOK_KEYS[part]] = value
+
+
+def look_picker():
+    """Pick your pixel avatar, with a live preview. Outside the form so the preview updates as you click."""
+    for part, key in LOOK_KEYS.items():
+        st.session_state.setdefault(key, pixel_avatars.DEFAULT_LOOK[part])
+    st.markdown("<div class='ai-kicker'>Your look</div>"
+                "<div class='ai-tip'>How you'll appear on the island. Change it any time before you join.</div>",
+                unsafe_allow_html=True)
+    face_col, shuffle_col = st.columns([1, 1], vertical_alignment="center")
+    with face_col:
+        st.markdown(f"<div class='ai-look-preview'><div class='ai-tile me' style='background:{YOU_COLOR}'>"
+                    f"{pixel_avatars.player_svg(current_look())}</div></div>", unsafe_allow_html=True)
+    with shuffle_col:
+        st.button("Surprise me", key="look_shuffle", on_click=surprise_look, width="stretch")
+    st.pills("Hair colour", list(pixel_avatars.HAIR_COLORS), key="look_hair_color")
+    st.pills("Hair", pixel_avatars.HAIR_STYLES, key="look_hair")
+    strip = "".join(f"<span style='background:{tone}'></span>" for tone in pixel_avatars.SKIN_TONES)
+    st.markdown(f"<div class='ai-skin-strip'>{strip}</div>", unsafe_allow_html=True)
+    st.select_slider("Skin tone", options=list(range(1, len(pixel_avatars.SKIN_TONES) + 1)), key="look_skin")
+    st.pills("Face", pixel_avatars.FACES, key="look_face")
+    st.pills("Extra", pixel_avatars.EXTRAS, key="look_extra")
 
 
 def save_casting_picks(answers):
