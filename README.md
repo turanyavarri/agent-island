@@ -6,6 +6,19 @@ Agent Island is a multi-agent social strategy game inspired by reality televisio
 
 Built by three AI Fellows in Rutgers University's IEEE ML/AI Club.
 
+### At a glance
+
+| | |
+|---|---|
+| **Multi-agent simulation** | Seven psychologically distinct AI contestants and an AI host, plus one human |
+| **Agent design** | Motivation-based profiles, personality-weighted actions, relationship-dependent decisions |
+| **Memory** | Per-agent scoped memory for contestants; episodic RAG (TF-IDF + cosine similarity) with code-checked citations for the host |
+| **Engine** | Deterministic rules, resumable step loop, all-or-nothing AI steps, engine-enforced information boundaries |
+| **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 365 automated tests, human playtesting |
+| **Stack** | Python, Streamlit, Claude (with Groq and Mistral support), Python `unittest` |
+
+**Headline results:** rewriting the profiles raised blind single-line identification from **67% to 83%** (chance 14.3%, n = 126 lines per version), and an independent Sonnet judge also reached 83% on the game's profiles (from 75%); a word-pattern ML baseline rose from 53% to 72%. In a one-game pilot, Caesar's announcements were grounded in a real earlier moment **4/4** times with retrieval and **0/4** without. Details and caveats are under [Testing and research evaluation](#testing-and-research-evaluation).
+
 ## Research question
 
 > Does grounding LLM agents in psychological backstories, internal contradictions and character-specific behavioral guidance make them more distinguishable in a multi-agent social simulation?
@@ -199,6 +212,14 @@ FAKE_AI=1 python -m unittest
 
 The suite (365 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
 
+### What each kind of validation shows
+
+| Validation | What it establishes | What it does not |
+|---|---|---|
+| Automated tests | Specified software behavior works, including full games through the real app forms | The quality of live AI replies |
+| Live-AI evaluations | How generated behavior performs under controlled conditions | Generality beyond the sampled scenarios and games |
+| Human playtesting | Whether people understand and enjoy the game | Statistically controlled usability results |
+
 ### Gameplay evaluation
 
 ```bash
@@ -213,7 +234,7 @@ The evaluator analyzes saved game records for relationships, voting, host predic
 
 #### Results (December 2026 run)
 
-Each version of the profiles generated six lines per contestant (one per fixed scenario) in three trials, with names masked. The game uses the **+fields** version.
+Each version of the profiles generated six lines per contestant (one per fixed scenario: Fire Pit small talk, an open question, being accused, a private vote question, an emotional disclosure and a personal question) in three trials, with names masked. Claude Haiku 5.5, the project default, both generated and judged. The game uses the **+fields** version.
 
 | Profiles | Single line (n = 126 per version) | Six lines together (n = 21) | Word-pattern ML baseline, single line |
 |---|---:|---:|---:|
@@ -228,7 +249,27 @@ Random chance is 1 in 7 (~14.3%).
 - **The rewrites fixed the characters that had blurred together.** With the original profiles, Taylor (Strategist) was identified only 28% of the time, usually mistaken for the Observer; with the game's profiles, 72%. Selena (Villain) rose from 44% to 83%.
 - **The final guidelines added no further distinguishability** (82% vs 83%), which supports the game's use of the +fields version.
 
-**ML baseline.** `ml_baseline.py` trains two classic classifiers (TF-IDF word and character n-grams with nearest-centroid and multinomial Naive Bayes, in plain Python) on the same lines, using leave-one-scenario-out splits so a test scenario is never seen in training. It reaches 53% → 72%, well above chance (p < 10⁻¹⁸), so part of the improvement is in surface language: the rewritten characters have recognizable verbal habits. The LLM judge stays 10–14 points ahead in every version, which suggests the personalities also differ beyond vocabulary. For example, Zayn (Observer) is identified 94% of the time by the judge but only 17% by the classifier. The two methods use different information (the judge reads personality descriptions; the classifier learns from roughly 105 example lines), so the gap is suggestive rather than conclusive.
+**Independent judge.** Because Haiku both wrote and judged the lines, we re-judged the same 504 lines with Claude Sonnet 5.5:
+
+| Profiles | Haiku judge | Sonnet judge |
+|---|---:|---:|
+| Original | 67% | 75% |
+| + everyday | 80% | 77% |
+| + fields (game) | 83% | 83% |
+| full | 82% | 84% |
+
+The game's version scores 83% with either judge, so self-judging did not inflate it. Sonnet is a stronger reader of the original profiles, so the improvement it measures is smaller (+8 points, 75% → 83%; p ≈ 0.09 on its own). Both judges agree on which characters the rewrites fixed: with Sonnet, Taylor rose from 22% to 72% and Selena from 56% to 94%.
+
+**ML baseline.** `ml_baseline.py` trains two classic classifiers (TF-IDF word and character n-grams with nearest-centroid and multinomial Naive Bayes, in plain Python) on the same lines, using leave-one-scenario-out splits so a test scenario is never seen in training. Both classifiers are reported:
+
+| Profiles | Nearest centroid | Naive Bayes |
+|---|---:|---:|
+| Original | 53% | 48% |
+| + everyday | 70% | 64% |
+| + fields (game) | 72% | 72% |
+| full | 70% | 71% |
+
+The best classifier reaches 53% → 72%, well above chance (p < 10⁻¹⁸), so part of the improvement is in surface language: the rewritten characters have recognizable verbal habits. The LLM judge stays 10–14 points ahead in every version, which suggests the personalities also differ beyond vocabulary. For example, Zayn (Observer) is identified 94% of the time by the judge but only 17% by the classifier, while Justin (Paranoid) is 18/18 for the classifier thanks to distinctive verbal habits. The classifier most often confuses Dylan with Taylor; the judge most often mistakes Dylan for the Charmer and Taylor for the Observer, so the two methods rely on different signals. The two methods use different information (the judge reads personality descriptions; the classifier learns from roughly 105 example lines), so the gap is suggestive rather than conclusive.
 
 These are LLM-judged results with fixed scenarios and a judge that may share a model family with the generator. Distinguishability does not establish grounding or gameplay quality. Every generated line and judgment is saved in `logs/`.
 
@@ -274,15 +315,35 @@ In every matched pair, the retrieval-on announcement was grounded and the retrie
 
 ### Human playtesting
 
-Playtesting with real players led to clearer phase instructions, Island Time guidance, private chats that finish within one hour, up-front jury onboarding, the partner's private pitch suggestion and more readable relationship feedback in the reveal. These are qualitative design improvements, not a controlled usability study.
+Playtesting with friends and family drove much of the game's design, not just its interface. Watching people play changed:
+
+| Area | What players ran into | What we changed |
+|---|---|---|
+| Conversation pacing | Private chats felt cut off across hours | Each private chat plays out within one hour |
+| Island Time | Turns and remaining actions were confusing | One action per hour, with a status bar showing moves and chats left |
+| Learning the rules | Too much to absorb up front | Rules taught when they matter (progressive disclosure): How to Play cards, phase cards and Caesar's helping hand |
+| Elimination | Players didn't realize voted-out pairs become the jury | Jury explained up front, with juror-specific guidance |
+| Staying invested | Elimination felt like the end | The secret human win still counts after elimination, and eliminated players vote as jurors |
+| Human–AI teamwork | Finalists weren't sure what to say; partners voted without talking | The AI partner privately suggests a pitch; a private pre-vote check-in |
+| Telling characters apart | Hard to tell who's who at a glance | Pixel avatars for every character, plus your own at casting |
+| The reveal | Numerical relationship scores were hard to read | Words and visuals instead of numbers, with navigation that points to all eight tabs |
+
+Human playtesting finds experience problems; the automated suite keeps fixes from breaking what already works. These are qualitative design improvements, not a controlled usability study.
 
 ## Limitations and future directions
 
-- LLMs can produce hallucinations, inconsistent behavior or imperfectly grounded explanations.
-- Contestant memory and judge context are bounded; lexical retrieval can miss semantic matches.
-- Live gameplay depends on provider availability, latency and token costs.
-- Preliminary LLM-judged experiments need larger samples, held-out scenarios and independent human evaluation.
-- Future work includes stronger retrieval and grounding, more sophisticated relationship modeling and broader usability studies.
+| Limitation | Possible next step |
+|---|---|
+| Lexical retrieval can miss semantic matches | Embedding-based or hybrid retrieval |
+| Citation checks confirm references, not every claim | Claim-level evidence verification |
+| LLM judges may share biases with the generator (partly addressed: a Sonnet re-judge matched Haiku on the game's profiles) | Human raters |
+| Small samples, especially the one-game pilots | More games and held-out scenarios |
+| Bounded contestant memory | Summarized or hierarchical long-term memory |
+| Handcrafted action weights | Learned social strategies, for example reinforcement learning, rewarded for staying in character as well as winning |
+| Live play depends on provider latency and cost | Caching, batching and model routing |
+| Qualitative playtesting | Structured usability studies |
+
+**Responsible use.** The seven archetypes are fictional behavioral models for a game, not clinical or psychological assessments. Deception and persuasion happen only between simulated characters inside the game, and saved games can contain players' own answers, so `games/` and `logs/` are kept out of the repository.
 
 ## Contributors
 
@@ -311,6 +372,8 @@ Agent Island was built collaboratively by three Rutgers IEEE ML/AI Fellows. Work
 - Built popularity-weighted turn order (`popularity.py`): validated AI opinion scores become sampling weights, drawn without replacement so every contestant acts exactly once per beat.
 - Enforced information boundaries in the engine: per-agent private views, participant-only private conversations and jury visibility rules; unified the AI adapters across terminal and Streamlit play.
 - Built the gameplay evaluator (`evaluate.py`) and much of the automated regression suite, including isolating offline tests from live model calls.
+
+All three of us shared integration, debugging, playtesting, testing and preparing the final demonstration; the project depends on each of these areas.
 
 ## Project status
 
