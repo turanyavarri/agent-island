@@ -241,15 +241,17 @@ python ml_baseline.py logs/blind_role_test_<run>.json --output logs/ml_baseline.
 ### In-character behavior and grounding
 
 ```bash
-python judge_check.py games --output logs/judge_report.json
+python judge_check.py games/eval --output logs/judge_report.json
 ```
 
 This script samples actual contestant dialogue, asks an LLM judge to score personality fit on a 1–5 scale and checks for invented game events using the contestant's authorized history.
 
+**Pilot result (one real Standard game, 18 sampled lines):** average personality fit **3.94 / 5**, with 72% of lines scoring 4 or 5. One line (5.6%) was flagged for referring to an event the speaker had no record of. With only 2–4 lines per character, per-character averages are not meaningful yet.
+
 ### Caesar's memory evaluation
 
 ```bash
-python compare_memory.py --matched games --repeats 2 --output logs/matched_memory.json
+python compare_memory.py --matched games/eval --repeats 2 --output logs/matched_memory.json
 python compare_memory.py --games 2
 ```
 
@@ -257,7 +259,18 @@ The matched evaluation replays elimination announcements on identical historical
 
 The full-game comparison is exploratory: different games can evolve differently, so it is not a controlled ablation. Speaker-name callbacks are a proxy for attribution, not verified attribution. The judge receives a bounded public transcript and may miss relevant evidence in long games.
 
-These experiments require real model calls. The matched comparison has not yet been completed using real saved games. No quantitative RAG improvement is claimed here without verified comparative results.
+These experiments require real model calls.
+
+**Pilot result (one real Standard game, 2 elimination scenarios × 2 repeats, 4 matched pairs):**
+
+| | Retrieval on | Retrieval off |
+|---|---:|---:|
+| Announcements calling back to an earlier moment | 4/4 | 0/4 |
+| Citations that passed the code check | 4/4 | — |
+| Judged grounded in a real earlier event | 4/4 | 0/4 |
+| Judged to invent an event | 0/4 | 0/4 |
+
+In every matched pair, the retrieval-on announcement was grounded and the retrieval-off one was not; without retrieval, Caesar did not invent events but made no specific reference at all (4/4 judged "no reference"). Retrieval therefore added grounded specificity without adding invention. This is a small pilot: four pairs from one game, and repeats of the same scenario are not independent (a 4/4 sign test alone gives p = 0.06). More games are needed before claiming a general effect.
 
 ### Human playtesting
 
@@ -286,7 +299,7 @@ Agent Island was built collaboratively by three Rutgers IEEE ML/AI Fellows. Work
 - Designed the game's structure, rules, phases and social mechanics, including the Island Time clock, send-home voting, partner wishes, the jury and the final.
 - Built the contestant AI (`agents.py`): seven psychological profiles; information-scoped prompts built only from what each agent witnessed, with a bounded window of recent experience and a persistent personal notepad; reflection, voting and human-identification decisions with strictly validated outputs.
 - Built Caesar (`host.py`, `caesar_memory.py`): episodic RAG with plain-Python TF-IDF and cosine-similarity retrieval and code-checked evidence citations; personalized interviews; preference-weighted pairing; risk-ranked immunity; secret predictions and tie-break decisions.
-- Designed and ran the personality evaluation: a blind seven-way classification test (chance 14.3%, n = 126 lines per version) whose results drove iterative character rewrites (67% → 83% single-line accuracy), plus a traditional ML baseline (TF-IDF classifiers with leave-one-scenario-out splits). Built LLM-judged in-character and invented-event checks and a matched, judge-blinded ablation of Caesar's retrieval on identical game history.
+- Designed and ran the personality evaluation: a blind seven-way classification test (chance 14.3%, n = 126 lines per version) whose results drove iterative character rewrites (67% → 83% single-line accuracy), plus a traditional ML baseline (TF-IDF classifiers with leave-one-scenario-out splits). Designed and ran LLM-judged in-character and invented-event checks and a matched, judge-blinded ablation of Caesar's retrieval on identical game history.
 - Ran an information-leak audit and closed shortcuts that let agents identify the human without reasoning about behavior (positional ordering, bio writing style, giveaway names).
 - Led human playtesting and the redesigns it prompted: one-hour private chats, the partner's private pitch suggestion, the pre-vote check-in, phase guidance, the word-only reveal and player avatars.
 - Wrote the original AI-to-engine adapters, player-facing wording, demo and presenter modes, and the project documentation.
