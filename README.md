@@ -2,31 +2,29 @@
 
 **Seven AI contestants. One human. Can you fool them all?**
 
-Agent Island is an LLM-powered multi-agent social strategy game inspired by reality television. A human player competes alongside autonomous AI contestants with distinct personalities, motivations, memories and social strategies. Hosted by Caesar, the game combines alliances, deception, relationship-driven decisions and jury voting with an investigation of AI character development and contextual memory.
+Agent Island is a multi-agent social strategy game inspired by reality television. One human competes alongside AI contestants who each have their own personality, motivations, memories and strategy. Hosted by Caesar, an AI host, the game combines alliances, deception, shifting relationships and jury voting, and doubles as a testbed for AI character design and contextual memory.
 
-Developed by three AI Fellows in Rutgers University's IEEE ML/AI Club.
+Built by three AI Fellows in Rutgers University's IEEE ML/AI Club.
 
-## Project overview
+## Research question
 
-Our central research question is:
+> Does grounding LLM agents in psychological backstories, internal contradictions and character-specific behavioral guidance make them more distinguishable in a multi-agent social simulation?
 
-> Does incorporating psychological backstories, internal contradictions and character-specific behavioral guidance improve the distinguishability of LLM-driven agents in a multi-agent social simulation?
+We also study how individual experiences, evolving relationships and retrieval-augmented generation (RAG) support contextual behavior in a shared social world. The project pairs generative AI with a deterministic game engine, structured evaluation and human playtesting.
 
-We also investigate how individualized experiences, evolving relationships and retrieval-augmented generation (RAG) support contextual behavior in a shared social environment. The project combines generative AI with deterministic game orchestration, structured evaluation and human playtesting.
+## How the game works
 
-## Gameplay
+1. **Casting and interviews:** Design your pixel avatar, answer casting questions, share a fun fact and sit for a personalized interview with Caesar. Meet the AI contestants and privately name a preferred partner.
+2. **Pairing:** Caesar forms permanent pairs from first impressions and everyone's private preferences. Partners share a goal but keep their own motives.
+3. **Island Time:** Move around the island, build alliances, watch public interactions and start private conversations. Everyone gets one action per hour, and moves and private-chat invitations are limited for the whole round. A private chat plays out within a single hour, usually as four alternating lines.
+4. **Reflection and voting:** Contestants update their opinions of each other, make private guesses about who the human is, check in with their partners and vote to send a pair home. Standard mode gives one pair immunity in the first round.
+5. **The final:** Eliminated contestants form the jury. The two remaining pairs pitch their case, and each juror votes to send one pair home; the other pair wins. A human finalist gets a private pitch suggestion from their AI partner and speaks for the pair; an eliminated human votes as a juror.
+6. **The reveal:** Explore eight tabs showing hidden personalities, suspicions, relationship changes, missed conversations and whether the human's secret survived.
 
-1. **Casting and interviews:** Answer casting questions, share a fun fact and participate in a personalized interview with Caesar. Meet the AI contestants and privately express a partner preference.
-2. **Pairing:** Caesar forms permanent pairs using initial impressions and preferences. Partners share a goal but retain individual motivations.
-3. **Island Time:** Navigate the island, form alliances, observe public interactions and initiate private conversations. Each contestant receives one turn per hour; movement and private conversation allowances apply across the round. A move uses a turn, and a full private chat normally consists of four alternating lines within one hour.
-4. **Reflection and voting:** Contestants update their opinions, make private human-identity guesses, consult their partners and vote to eliminate a pair. Standard mode includes first-round immunity.
-5. **The final:** Eliminated contestants join the jury. The remaining two pairs pitch their case, and individual jurors vote to send one pair home; the other pair wins. A human finalist can receive a private pitch suggestion from their AI partner; an eliminated human participates as a juror.
-6. **The reveal:** Discover hidden personalities, suspicions, relationship changes, missed conversations and the outcome of the secret human mission.
-
-### Two paths to victory
+### Two ways to win
 
 - **Pair victory:** Convince the jury that your pair deserves to win.
-- **Secret human victory:** Remain unidentified in every official AI guess, including final guesses. A successful secret victory overrides the pair outcome and can be achieved even after elimination. Public accusations alone do not count as official guesses.
+- **Secret human victory:** Stay unidentified in every official AI guess, including the final guesses. A secret victory overrides the pair result and still counts after elimination. Public accusations are not official guesses.
 
 ### Game modes
 
@@ -41,15 +39,15 @@ We also investigate how individualized experiences, evolving relationships and r
 | Private conversation invitations per round | 1 | 2 |
 | Immunity | No | First round |
 
-Both modes use the same underlying engine.
+Both modes run on the same engine.
 
 ## AI design
 
 ### Psychological character modeling
 
-The seven Standard-mode contestants are designed around distinct psychological motivations rather than superficial speaking styles.
+The seven contestants are built around distinct psychological motivations rather than surface-level speaking styles.
 
-| Contestant | Archetype | Central motivation |
+| Contestant | Archetype | Core motivation |
 |---|---|---|
 | Abel | Charmer | Belonging and approval |
 | Selena | Villain | Power and control |
@@ -59,25 +57,25 @@ The seven Standard-mode contestants are designed around distinct psychological m
 | Zayn | Observer | Independence and autonomy |
 | Taylor | Strategist | Achievement and competence |
 
-Character profiles incorporate backstories, desires, fears, contradictions and behavioral tendencies. Personality-weighted action selection and relationship-dependent decisions help agents pursue different social strategies without scripting a fixed outcome.
+Each profile includes a backstory, desires, fears, contradictions and behavioral tendencies. Personality-weighted actions and relationship-dependent decisions let agents pursue different social strategies without scripting the outcome.
 
-### Individualized contestant memory
+### Individual contestant memory
 
-Each contestant receives an information-scoped view of the game, including interactions they were authorized to hear, personal reflections and evolving relationship opinions. Dialogue prompts preserve cast introductions and a bounded window of recent experiences. Agents can use these experiences when speaking, forming strategies and advising their partners.
+Each contestant sees only its own slice of the game: the conversations it was part of, its personal notes and reflections, and its changing opinions of everyone else. Dialogue prompts keep the cast introductions plus a bounded window of recent experience, which agents draw on when they speak, strategize and advise their partners.
 
-Contestant memory is distinct from Caesar's retrieval system: contestants use their own scoped history and notes rather than a shared global RAG store.
+This is not RAG: contestants work from their own scoped history and notes, not a shared retrieval store.
 
 ### Caesar's episodic RAG
 
-Caesar retrieves relevant evidence from his interview notebook and public game history. The retrieval layer uses TF-IDF and cosine similarity to select relevant memories, supplies evidence identifiers to the model and checks returned citation identifiers against the retrieved set.
+Caesar retrieves relevant evidence from his interview notebook and the public game history. Retrieval uses TF-IDF and cosine similarity to pick the most relevant memories, passes their evidence IDs to the model, and checks that every ID Caesar cites was actually retrieved.
 
-This supports contextual announcements, elimination commentary and tie-break explanations. Pairing also uses the interview notebook directly. The human can consult a notebook of public observations to help navigate the social environment.
+Retrieval grounds his announcements, elimination commentary and tie-break explanations; pairing reads the interview notebook directly. The human player has a notebook of public observations of their own.
 
-Retrieval is intended to improve grounding, not guarantee factual accuracy. Citation identifier checks do not independently establish that every generated claim is supported by its cited evidence.
+Retrieval is meant to improve grounding, not guarantee accuracy. The citation check confirms that a reference points to a retrieved record; it does not prove that every generated claim is supported by that record.
 
 ## Technical architecture
 
-Agent Island separates generative behavior from deterministic rules. LLMs generate character dialogue, reflections and strategic responses; the engine manages legal actions, game state, scheduling, voting eligibility and progression.
+Agent Island separates generative behavior from deterministic rules. LLMs write character dialogue, reflections and strategic choices; the engine controls legal actions, game state, scheduling, voting eligibility and progression.
 
 ```mermaid
 flowchart TD
@@ -98,21 +96,21 @@ flowchart TD
 | Contestant AI | `agents.py` | Psychological profiles, dialogue, reflections, memory and decisions |
 | Host AI and retrieval | `host.py`, `caesar_memory.py` | Interviews, pairing, host decisions and episodic RAG |
 | Game engine | `game.py`, `round_flow.py`, `island.py`, `island_engine.py` | State, scheduling, rules and progression |
-| Integration | `adapters.py` | Connects AI functions to engine hooks |
-| Social dynamics | `popularity.py` | Relationship-based turn ordering |
-| Player interface | `app.py`, `human.py`, `show_words.py`, `casting_board.py`, `screen_extras.py` | Streamlit, terminal interaction, casting board and player guidance |
-| Records and reveal | `notebook.py`, `reveal.py`, `reveal_screen.py`, `save.py` | Player notes, post-game analysis and saved records |
-| Model connection | `llm.py` | Provider communication, response handling and simulated replies |
-| Evaluation | `evaluate.py`, `blind_role_test.py`, `judge_check.py`, `compare_memory.py` | Gameplay metrics, personality evaluation and grounding experiments |
+| Integration | `adapters.py` | Connects the AI functions to the engine |
+| Social dynamics | `popularity.py` | Relationship-based turn order |
+| Player interface | `app.py`, `human.py`, `show_words.py`, `casting_board.py`, `screen_extras.py`, `pixel_avatars.py` | Streamlit app, terminal play, casting board, player guidance and avatars |
+| Records and reveal | `notebook.py`, `reveal.py`, `reveal_screen.py`, `save.py` | Player notes, post-game analysis and saved games |
+| Model connection | `llm.py` | Provider calls, response handling and simulated replies |
+| Evaluation | `evaluate.py`, `blind_role_test.py`, `judge_check.py`, `compare_memory.py` | Gameplay metrics, personality tests and grounding experiments |
 
 ### Information boundaries and reliability
 
-- Contestants receive restricted views instead of unrestricted access to the complete game state.
-- Private Island Time and partner conversations are restricted to their participants; sharing a room does not grant access to another private conversation.
-- Fire Pit speech is available to people present. Activity notices can reveal who is interacting without exposing private dialogue.
-- Engine actions are staged on private state snapshots and committed after successful completion. Session and engine gates help prevent overlapping actions and duplicate committed events.
-- Voting excludes ineligible pairs, including a contestant's own pair and immune pairs. Tied eliminations require Caesar's decision.
-- Guided phase cards, Click Next navigation and a private pre-vote partner check-in help players understand their role without forcing partners to vote identically.
+- Contestants get restricted views, never the full game state.
+- Private Island Time and partner conversations are visible only to their participants; being in the same room does not give access to someone else's private chat.
+- Fire Pit speech is heard by everyone present. Activity notices can show who is talking without exposing what was said.
+- Engine actions run on private state snapshots and are committed only when they complete. Session and engine checks prevent overlapping actions and duplicate events.
+- Votes exclude ineligible pairs, such as a contestant's own pair and immune pairs. Tied eliminations go to Caesar.
+- Phase cards, Click Next navigation and a private pre-vote partner check-in help players understand each moment, without forcing partners to vote the same way.
 
 ## Getting started
 
@@ -142,7 +140,7 @@ Set your own provider credentials in `.env`. The project supports Anthropic, Gro
 python -m streamlit run app.py
 ```
 
-Select Quick or Standard and follow the guided instructions.
+Choose Quick or Standard and follow the on-screen guide.
 
 ### Terminal gameplay
 
@@ -199,7 +197,7 @@ We distinguish deterministic system correctness, AI behavior and human usability
 FAKE_AI=1 python -m unittest
 ```
 
-The suite covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, saved records and Streamlit integration. Streamlit app tests play Quick and Standard games through the real forms using simulated replies. Some integration tests require the installed UI dependencies.
+The suite (360 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
 
 ### Gameplay evaluation
 
@@ -249,7 +247,7 @@ These experiments require real model calls. The matched comparison has not yet b
 
 ### Human playtesting
 
-Human playtesting informed clearer phase instructions, Island Time action guidance, jury onboarding, private pitch assistance and more readable post-game relationship feedback. These are qualitative design improvements, not a controlled usability study.
+Playtesting with real players led to clearer phase instructions, Island Time guidance, private chats that finish within one hour, up-front jury onboarding, the partner's private pitch suggestion and more readable relationship feedback in the reveal. These are qualitative design improvements, not a controlled usability study.
 
 ## Limitations and future directions
 
@@ -261,11 +259,31 @@ Human playtesting informed clearer phase instructions, Island Time action guidan
 
 ## Contributors
 
-Agent Island was developed collaboratively by three Rutgers IEEE ML/AI Fellows. Contributions overlap across design, implementation, integration and testing; the following describes each member's primary areas of ownership.
+Agent Island was built collaboratively by three Rutgers IEEE ML/AI Fellows. Work overlapped across design, implementation, integration and testing; below are each member's primary areas.
 
-- **Turanya — Original concept, interface and model integration.** Originated Agent Island and the Island Time concept; developed the Streamlit application and player interaction layer, integrated LLM providers, and contributed to collaborative gameplay design and application integration.
-- **Julia — Game design, multi-agent AI and research.** Expanded the game structure, rules, phases and social mechanics, including the jury and final experience; developed psychological character profiles, contestant dialogue and decision-making, individualized memory, AI host behavior and Caesar's episodic RAG; designed and implemented AI evaluation and validation workflows; led human playtesting, player guidance and UX refinements, and contributed to technical integration.
-- **Bella — Game engine and system engineering.** Developed the deterministic engine, state management, turn scheduling and phase progression; implemented pairing, immunity, voting, elimination and jury mechanics, relationship/popularity systems, information boundaries and reliability safeguards; contributed automated regression tests and code-level system verification.
+**Turanya: original concept, Streamlit interface and model integration**
+- Originated Agent Island and the Island Time concept.
+- Built the Streamlit application on top of the engine's step-by-step game loop: session-state-driven screens for the island map, player and producer views, the welcome flow, How to Play, one-at-a-time interviews, result cards and jury rooms, with Click Next pacing that reveals the feed one line at a time.
+- Built the model layer (`llm.py`): one interface over Claude, Groq and Mistral; call timeouts and rate-limit backoff that honors provider retry hints; per-call-type output caps; recovery for empty or cut-off replies (retry with more room, then keep only whole sentences); per-function token logging; and an offline simulated-reply mode that runs the whole game with no API key.
+- Built the reveal screen's core views: winners, secret roles, relationship bars, missed chats, popularity and the player-versus-Caesar comparison.
+- Built the human player's actions and inputs (`human.py`) and saved game records (`save.py`).
+
+**Julia: game design, multi-agent AI and research**
+- Designed the game's structure, rules, phases and social mechanics, including the Island Time clock, send-home voting, partner wishes, the jury and the final.
+- Built the contestant AI (`agents.py`): seven psychological profiles; information-scoped prompts built only from what each agent witnessed, with a bounded window of recent experience and a persistent personal notepad; reflection, voting and human-identification decisions with strictly validated outputs.
+- Built Caesar (`host.py`, `caesar_memory.py`): episodic RAG with plain-Python TF-IDF and cosine-similarity retrieval and code-checked evidence citations; personalized interviews; preference-weighted pairing; risk-ranked immunity; secret predictions and tie-break decisions.
+- Designed and ran the AI evaluations: a blind seven-way personality classification test (chance 14.3%) whose results drove iterative character rewrites; LLM-judged in-character and invented-event checks; and a matched, judge-blinded ablation of Caesar's retrieval on identical game history.
+- Ran an information-leak audit and closed shortcuts that let agents identify the human without reasoning about behavior (positional ordering, bio writing style, giveaway names).
+- Led human playtesting and the redesigns it prompted: one-hour private chats, the partner's private pitch suggestion, the pre-vote check-in, phase guidance, the word-only reveal and player avatars.
+- Wrote the original AI-to-engine adapters, player-facing wording, demo and presenter modes, and the project documentation.
+
+**Bella: game engine and system engineering**
+- Built the deterministic game engine (`game.py`, `island.py`, `round_flow.py`, `island_engine.py`): game state, turn scheduling and phase progression as a resumable step loop that pauses for player input.
+- Made AI-dependent steps transactional: actions run on a staged copy of the state and commit only on success, so a failed or retried model call never leaves a partial result, and retries reuse decisions already made.
+- Implemented pairing, immunity, ballot validation, elimination, Caesar-decided ties and the jury final, plus partner wishes, human detection and per-round opinion snapshots that feed the reveal.
+- Built popularity-weighted turn order (`popularity.py`): validated AI opinion scores become sampling weights, drawn without replacement so every contestant acts exactly once per beat.
+- Enforced information boundaries in the engine: per-agent private views, participant-only private conversations and jury visibility rules; unified the AI adapters across terminal and Streamlit play.
+- Built the gameplay evaluator (`evaluate.py`) and much of the automated regression suite, including isolating offline tests from live model calls.
 
 ## Project status
 
