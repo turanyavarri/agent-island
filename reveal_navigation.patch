@@ -1,0 +1,38 @@
+diff --git a/app.py b/app.py
+index 3ace074..8cd090b 100644
+--- a/app.py
++++ b/app.py
+@@ -289,6 +289,18 @@ def inject_css():
+ .stTabs [role="tab"] p {{ font-family: 'Pixelify Sans', sans-serif; font-size: 1rem; color: var(--ink); }}
+ .stTabs [role="tab"][aria-selected="true"] p {{ color: var(--rust); font-weight: 700; }}
+ 
++/* Reveal navigation only: make the eight sections look like clickable tabs. */
++.st-key-reveal_navigation .ai-reveal-nav {{ background: var(--cream); border: 2px solid var(--line);
++  padding: 10px 12px; color: var(--ink); }}
++.st-key-reveal_navigation .stTabs [role="tablist"] {{ gap: 6px; padding: 8px; }}
++.st-key-reveal_navigation .stTabs [role="tab"] {{ flex-shrink: 0; white-space: nowrap;
++  border: 1px solid var(--line); background: var(--paper); padding: 8px 12px; min-height: 42px; }}
++.st-key-reveal_navigation .stTabs [role="tab"][aria-selected="true"] {{ background: var(--rust);
++  border-color: var(--line); }}
++.st-key-reveal_navigation .stTabs [role="tab"][aria-selected="true"] p {{ color: var(--paper); }}
++.st-key-reveal_navigation .stTabs [role="tab"]:hover:not([aria-selected="true"]) {{ background: #ead8b3; }}
++.st-key-reveal_navigation .stTabs [role="tab"]:focus-visible {{ outline: 2px solid var(--rust); outline-offset: -3px; }}
++
+ /* Caesar's How to Play cards */
+ .ai-caesar {{ display: flex; gap: 14px; align-items: flex-start; }}
+ .ai-caesar > .ai-tile {{ flex: 0 0 auto; }}
+@@ -1772,7 +1784,13 @@ def render_reveal():
+     reveal = state.get("reveal_data") or {}
+     tabs = [words["fooled"], words["roles"], words["relationships"], words["missed_chats"],
+             words["popularity"], "Your reads vs reality", words["vs_caesar"], words["wishes"]]
+-    panes = dict(zip(tabs, st.tabs(tabs)))
++    with st.container(key="reveal_navigation"):
++        st.markdown(
++            "<div class='ai-reveal-nav'><div class='ai-h'>Explore the reveal</div>"
++            "<div class='ai-tip'>Click through all 8 tabs below to discover what happened behind the scenes. "
++            "Use the arrows or scroll sideways to see more tabs.</div></div>",
++            unsafe_allow_html=True)
++        panes = dict(zip(tabs, st.tabs(tabs)))
+ 
+     def on_panel(tab, key):  # cream panel under a tab, so text isn't on the teal
+         with panes[tab]:
