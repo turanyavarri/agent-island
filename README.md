@@ -20,7 +20,7 @@ We also investigate how individualized experiences, evolving relationships and r
 2. **Pairing:** Caesar forms permanent pairs using initial impressions and preferences. Partners share a goal but retain individual motivations.
 3. **Island Time:** Navigate the island, form alliances, observe public interactions and initiate private conversations. Each contestant receives one turn per hour; movement and private conversation allowances apply across the round. A move uses a turn, and a full private chat normally consists of four alternating lines within one hour.
 4. **Reflection and voting:** Contestants update their opinions, make private human-identity guesses, consult their partners and vote to eliminate a pair. Standard mode includes first-round immunity.
-5. **The final:** Eliminated contestants join the jury. The remaining two pairs pitch their case, and individual jurors vote for the winning pair. A human finalist can receive a private pitch suggestion from their AI partner; an eliminated human participates as a juror.
+5. **The final:** Eliminated contestants join the jury. The remaining two pairs pitch their case, and individual jurors vote to send one pair home; the other pair wins. A human finalist can receive a private pitch suggestion from their AI partner; an eliminated human participates as a juror.
 6. **The reveal:** Discover hidden personalities, suspicions, relationship changes, missed conversations and the outcome of the secret human mission.
 
 ### Two paths to victory
@@ -199,7 +199,7 @@ We distinguish deterministic system correctness, AI behavior and human usability
 FAKE_AI=1 python -m unittest
 ```
 
-The suite covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, saved records and Streamlit integration. Browser integration tests exercise Quick and Standard forms and finalist/juror pathways. Some integration tests require the installed UI dependencies.
+The suite covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, saved records and Streamlit integration. Streamlit app tests play Quick and Standard games through the real forms using simulated replies. Some integration tests require the installed UI dependencies.
 
 ### Gameplay evaluation
 
@@ -213,12 +213,14 @@ The evaluator analyzes saved game records for relationships, voting, host predic
 
 `blind_role_test.py` asks an LLM judge to identify anonymized contestant dialogue among the seven personality archetypes.
 
+#### Earlier reported results (not re-verified)
+
 | Dialogue shown to judge | Original profiles | Rewritten profiles | Random chance |
 |---|---:|---:|---:|
 | One line | 62% | 84% | ~14.3% |
 | Six lines together | Not reported | 100% | ~14.3% |
 
-The reported single-line result represents a **22-percentage-point improvement**. These are preliminary project-reported results from an LLM-judged evaluation, not an independently replicated experiment. Character distinguishability does not establish overall intelligence, grounding or gameplay effectiveness. The results should be interpreted in light of sample size, iterative profile tuning and possible judge bias.
+The reported single-line result represents a **22-percentage-point improvement**. These are preliminary project-reported results from an earlier LLM-judged evaluation, not re-verified. The supporting logs and sample sizes are not included in the repository; both the single-line and six-line results should be treated as unverified until the original logs are recovered or the experiment is rerun. Character distinguishability does not establish overall intelligence, grounding or gameplay effectiveness. The results should be interpreted in light of sample size, iterative profile tuning and possible judge bias.
 
 ```bash
 python blind_role_test.py --trials 3
@@ -243,7 +245,7 @@ The matched evaluation replays elimination announcements on identical historical
 
 The full-game comparison is exploratory: different games can evolve differently, so it is not a controlled ablation. Speaker-name callbacks are a proxy for attribution, not verified attribution. The judge receives a bounded public transcript and may miss relevant evidence in long games.
 
-These experiments require real model calls. No quantitative RAG improvement is claimed here without verified comparative results.
+These experiments require real model calls. The matched comparison has not yet been completed using real saved games. No quantitative RAG improvement is claimed here without verified comparative results.
 
 ### Human playtesting
 
@@ -262,7 +264,7 @@ Human playtesting informed clearer phase instructions, Island Time action guidan
 Agent Island was developed collaboratively by three Rutgers IEEE ML/AI Fellows. Contributions overlap across design, implementation, integration and testing; the following describes each member's primary areas of ownership.
 
 - **Turanya — Original concept, interface and model integration.** Originated Agent Island and the Island Time concept; developed the Streamlit application and player interaction layer, integrated LLM providers, and contributed to collaborative gameplay design and application integration.
-- **Julia John — Game design, multi-agent AI and research.** Expanded the game structure, rules, phases and social mechanics, including the jury and final experience; developed psychological character profiles, contestant dialogue and decision-making, individualized memory, AI host behavior and Caesar's episodic RAG; designed and implemented AI evaluation and validation workflows; led human playtesting, player guidance and UX refinements, and contributed to technical integration.
+- **Julia — Game design, multi-agent AI and research.** Expanded the game structure, rules, phases and social mechanics, including the jury and final experience; developed psychological character profiles, contestant dialogue and decision-making, individualized memory, AI host behavior and Caesar's episodic RAG; designed and implemented AI evaluation and validation workflows; led human playtesting, player guidance and UX refinements, and contributed to technical integration.
 - **Bella — Game engine and system engineering.** Developed the deterministic engine, state management, turn scheduling and phase progression; implemented pairing, immunity, voting, elimination and jury mechanics, relationship/popularity systems, information boundaries and reliability safeguards; contributed automated regression tests and code-level system verification.
 
 ## Project status
