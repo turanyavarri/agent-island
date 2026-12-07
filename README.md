@@ -353,7 +353,7 @@ Human playtesting finds experience problems; the automated suite keeps fixes fro
 Agent Island was built collaboratively by three Rutgers IEEE ML/AI Fellows. Work overlapped across design, implementation, integration and testing; below are each member's primary areas.
 
 **Turanya: original idea, Streamlit interface and model integration**
-- Came up with the original idea for Agent Island and the initial Island Time idea.
+- Came up with the original idea for Agent Island and the initial Island Time idea, and contributed to the game design.
 - Built the Streamlit application on top of the engine's step-by-step game loop: session-state-driven screens for the island map, player and producer views, the welcome flow, How to Play, one-at-a-time interviews, result cards and jury rooms, with Click Next pacing that reveals the feed one line at a time.
 - Built the model layer (`llm.py`): one interface over Claude, Groq and Mistral; call timeouts and rate-limit backoff that honors provider retry hints; per-call-type output caps; recovery for empty or cut-off replies (retry with more room, then keep only whole sentences); per-function token logging; and an offline simulated-reply mode that runs the whole game with no API key.
 - Built the reveal screen's core views: winners, secret roles, relationship bars, missed chats, popularity and the player-versus-Caesar comparison.
