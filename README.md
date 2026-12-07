@@ -101,7 +101,7 @@ flowchart TD
 | Player interface | `app.py`, `human.py`, `show_words.py`, `casting_board.py`, `screen_extras.py`, `pixel_avatars.py` | Streamlit app, terminal play, casting board, player guidance and avatars |
 | Records and reveal | `notebook.py`, `reveal.py`, `reveal_screen.py`, `save.py` | Player notes, post-game analysis and saved games |
 | Model connection | `llm.py` | Provider calls, response handling and simulated replies |
-| Evaluation | `evaluate.py`, `blind_role_test.py`, `judge_check.py`, `compare_memory.py` | Gameplay metrics, personality tests and grounding experiments |
+| Evaluation | `evaluate.py`, `blind_role_test.py`, `ml_baseline.py`, `judge_check.py`, `compare_memory.py` | Gameplay metrics, personality tests, ML baseline and grounding experiments |
 
 ### Information boundaries and reliability
 
@@ -197,7 +197,7 @@ We distinguish deterministic system correctness, AI behavior and human usability
 FAKE_AI=1 python -m unittest
 ```
 
-The suite (360 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
+The suite (365 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
 
 ### Gameplay evaluation
 
@@ -211,17 +211,31 @@ The evaluator analyzes saved game records for relationships, voting, host predic
 
 `blind_role_test.py` asks an LLM judge to identify anonymized contestant dialogue among the seven personality archetypes.
 
-#### Earlier reported results (not re-verified)
+#### Results (December 2026 run)
 
-| Dialogue shown to judge | Original profiles | Rewritten profiles | Random chance |
+Each version of the profiles generated six lines per contestant (one per fixed scenario) in three trials, with names masked. The game uses the **+fields** version.
+
+| Profiles | Single line (n = 126 per version) | Six lines together (n = 21) | Word-pattern ML baseline, single line |
 |---|---:|---:|---:|
-| One line | 62% | 84% | ~14.3% |
-| Six lines together | Not reported | 100% | ~14.3% |
+| Original | 67% | 76% | 53% |
+| + everyday rewrites | 80% | 100% | 70% |
+| **+ depth fields (game)** | **83%** | **100%** | **72%** |
+| + shared guidelines (full) | 82% | 100% | 71% |
 
-The reported single-line result represents a **22-percentage-point improvement**. These are preliminary project-reported results from an earlier LLM-judged evaluation, not re-verified. The supporting logs and sample sizes are not included in the repository; both the single-line and six-line results should be treated as unverified until the original logs are recovered or the experiment is rerun. Character distinguishability does not establish overall intelligence, grounding or gameplay effectiveness. The results should be interpreted in light of sample size, iterative profile tuning and possible judge bias.
+Random chance is 1 in 7 (~14.3%).
+
+- **The rewrites made the characters substantially easier to tell apart.** Single-line accuracy rose from 67% to 83% (two-proportion z ≈ 3.0, p ≈ 0.002; approximate, since lines from the same character are not fully independent). This replicates an earlier, unlogged run that reported 62% → 84%.
+- **The rewrites fixed the characters that had blurred together.** With the original profiles, Taylor (Strategist) was identified only 28% of the time, usually mistaken for the Observer; with the game's profiles, 72%. Selena (Villain) rose from 44% to 83%.
+- **The final guidelines added no further distinguishability** (82% vs 83%), which supports the game's use of the +fields version.
+
+**ML baseline.** `ml_baseline.py` trains two classic classifiers (TF-IDF word and character n-grams with nearest-centroid and multinomial Naive Bayes, in plain Python) on the same lines, using leave-one-scenario-out splits so a test scenario is never seen in training. It reaches 53% → 72%, well above chance (p < 10⁻¹⁸), so part of the improvement is in surface language: the rewritten characters have recognizable verbal habits. The LLM judge stays 10–14 points ahead in every version, which suggests the personalities also differ beyond vocabulary. For example, Zayn (Observer) is identified 94% of the time by the judge but only 17% by the classifier. The two methods use different information (the judge reads personality descriptions; the classifier learns from roughly 105 example lines), so the gap is suggestive rather than conclusive.
+
+These are LLM-judged results with fixed scenarios and a judge that may share a model family with the generator. Distinguishability does not establish grounding or gameplay quality. Every generated line and judgment is saved in `logs/`.
 
 ```bash
 python blind_role_test.py --trials 3
+python blind_role_test.py --rejudge logs/blind_role_test_<run>.json
+python ml_baseline.py logs/blind_role_test_<run>.json --output logs/ml_baseline.json
 ```
 
 ### In-character behavior and grounding
@@ -272,7 +286,7 @@ Agent Island was built collaboratively by three Rutgers IEEE ML/AI Fellows. Work
 - Designed the game's structure, rules, phases and social mechanics, including the Island Time clock, send-home voting, partner wishes, the jury and the final.
 - Built the contestant AI (`agents.py`): seven psychological profiles; information-scoped prompts built only from what each agent witnessed, with a bounded window of recent experience and a persistent personal notepad; reflection, voting and human-identification decisions with strictly validated outputs.
 - Built Caesar (`host.py`, `caesar_memory.py`): episodic RAG with plain-Python TF-IDF and cosine-similarity retrieval and code-checked evidence citations; personalized interviews; preference-weighted pairing; risk-ranked immunity; secret predictions and tie-break decisions.
-- Designed and ran the AI evaluations: a blind seven-way personality classification test (chance 14.3%) whose results drove iterative character rewrites; LLM-judged in-character and invented-event checks; and a matched, judge-blinded ablation of Caesar's retrieval on identical game history.
+- Designed and ran the personality evaluation: a blind seven-way classification test (chance 14.3%, n = 126 lines per version) whose results drove iterative character rewrites (67% → 83% single-line accuracy), plus a traditional ML baseline (TF-IDF classifiers with leave-one-scenario-out splits). Built LLM-judged in-character and invented-event checks and a matched, judge-blinded ablation of Caesar's retrieval on identical game history.
 - Ran an information-leak audit and closed shortcuts that let agents identify the human without reasoning about behavior (positional ordering, bio writing style, giveaway names).
 - Led human playtesting and the redesigns it prompted: one-hour private chats, the partner's private pitch suggestion, the pre-vote check-in, phase guidance, the word-only reveal and player avatars.
 - Wrote the original AI-to-engine adapters, player-facing wording, demo and presenter modes, and the project documentation.
