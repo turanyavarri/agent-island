@@ -108,7 +108,7 @@ class WebIntegrationTests(unittest.TestCase):
             next(b for b in at.button if b.label == "Open the reveal").click().run()
             assert not at.exception, str(at.exception)
             assert len(at.tabs) == 8  # a live game: the reveal's own tabs only
-            assert any(tab.label == "Who wanted whom" for tab in at.tabs)
+            assert any(tab.label.endswith(" Who wanted whom") for tab in at.tabs)
             wish = next(row for row in state["reveal_data"]["partner_wishes"] if row["wisher"] == "You")
             assert wish["wish"] == state["player_partner_wish"]
         records = [json.loads(p.read_text(encoding="utf-8")) for p in Path("games").glob("*/*.json")]
@@ -146,13 +146,15 @@ class WebIntegrationTests(unittest.TestCase):
             assert not at.exception, str(at.exception)
             assert len(at.tabs) == 11  # the 8 reveal tabs, then the board and both notebooks
             labels = [tab.label for tab in at.tabs]
-            assert labels[8:] == ["Casting board", "Caesar's notebook", "Bella's notebook"], labels
+            assert [label.split(" ", 1)[1] for label in labels[8:]] == ["Casting board", "Caesar's notebook", "Bella's notebook"], labels
             text = " ".join(m.value for m in at.markdown)
             assert "What Caesar noticed" in text or "keeping" in text, "Caesar's notebook is empty"
             assert "Round 1" in text, "the player's notebook is empty"
             overheard = [e.label for e in at.expander if e.label.startswith("Round 1 · Fire Pit, 2 pm")]
             assert overheard and overheard[0].endswith("mentions you"), [e.label for e in at.expander]
-            assert "Bella won!" in " ".join(m.value for m in at.markdown) or not any(
+            top = " ".join(m.value for m in at.markdown)
+            assert "Win #1 · the jury vote" in top and "Win #2 · the secret mission" in top
+            assert ("The jury handed Bella the island" in top or "Bella won the island AND" in top) or not any(
                 "You" in pair for pair in [replay.load(mode)["winner"]])
             at.button(key="end_reveal").click().run()
             at.button(key="replay_leave").click().run()

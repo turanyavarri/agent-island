@@ -885,3 +885,29 @@ def loading_for(phase):
     Turanya: use this instead of "The island is talking...". The pairing step also collects the
     partner wishes first, so it starts with LOADING["wishes"] when that's the slow part."""
     return LOADING[LOADING_FOR_PHASE.get(phase, "island_time")]
+
+# ---------- what's happening on each screen (one bright line, live game and replays) ----------
+# Short and subject-free, so the same line works for "you" in a live game and "Julia" in a replay.
+STAGE_BANNERS = {  # (icon, a bit of show, then what actually happens here)
+    "picks": ("🎬", "Welcome to the island!", "Casting call: the human builds a contestant with a look, three picks and a fun fact."),
+    "casting": ("🎤", "Meet the competition", "Interviews: Caesar meets every contestant. Everyone is quietly trying to spot the human."),
+    "pairing": ("🤝", "Meet your other half", "The pairing: partners stay together for the whole game."),
+    "start": ("🛡️", "Safety is on the line", "Immunity: one pair can't be voted out this round."),
+    "strategy": ("🗺️", "Make a plan", "Strategy chat: partners talk in private before Island Time."),
+    "hour": ("🏝️", "Let the games begin", "Island Time: each hour, move, pull someone aside, or speak up at the Fire Pit."),
+    "last_hour": ("🔔", "Time is running out!", "Last call: the final hour of Island Time. The vote is next."),
+    "notebook": ("📓", "Dear diary", "The notebook: private reads on who to trust, who to meet, who's going home."),
+    "checkin": ("🗳️", "It's decision time", "Check-in and vote: one last private word with your partner, then a secret ballot."),
+    "vote": ("🔥", "The island has spoken", "Elimination: the votes are counted. One pair leaves and joins the jury."),
+    "pitches": ("🎙️", "One last chance", "Final pitches: two pairs, one jury, everything to play for."),
+    "jury": ("⚖️", "Gone, but not powerless", "The jury: the eliminated players pick the winners."),
+    "verdict": ("🏆", "And the winners are…", "The verdict: the jury has chosen. One secret is still left."),
+}
+
+# The reveal's opening: two ways to win, each with its own result
+REVEAL_RESULTS = {
+    "both": ("PERFECT GAME!", "{who} won the island AND fooled every single contestant."),
+    "jury": ("WINNERS!", "The jury handed {who} the island."),
+    "secret": ("UNDETECTED!", "Not one contestant figured out {who} was the human."),
+    "none": ("THAT'S THE GAME!", "What a season. Thanks for playing: here's everything that happened behind your back."),
+}

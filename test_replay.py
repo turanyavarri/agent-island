@@ -192,7 +192,7 @@ class RealRecordingTests(unittest.TestCase):
                     self.assertIn(f"r{past['round']}-h{clock}", ids, mode)
                 for stage in ("strategy", "checkin", "vote"):
                     self.assertIn(f"r{past['round']}-{stage}", ids, mode)
-            self.assertEqual(ids[:2], ["casting", "pairing"])
+            self.assertEqual(ids[:3], ["picks", "casting", "pairing"])
             self.assertEqual(ids[-3:], ["final-pitches", "final-jury", "final-verdict"])
 
     def test_every_recorded_line_is_placed_exactly_once_in_order(self):
@@ -279,6 +279,35 @@ class RealRecordingTests(unittest.TestCase):
         self.assertEqual(replay.snapshot_notebook(record, checkpoints, ids.index("r1-h5")), [])
         self.assertEqual([n["round"] for n in replay.snapshot_notebook(record, checkpoints, ids.index("r1-notebook"))], [1])
 
+    def test_the_full_transcript_is_paced_to_the_moment(self):
+        record = replay.load("quick")
+        checkpoints = replay.build_checkpoints(record)
+        ids = [cp["id"] for cp in checkpoints]
+        self.assertEqual(replay.snapshot_record(record, checkpoints, 0)["dialogue_log"], [])  # the casting card
+        at_casting = replay.snapshot_record(record, checkpoints, ids.index("casting"))["dialogue_log"]
+        self.assertTrue(at_casting and all(e["round"] == 0 for e in at_casting))
+        before_vote = replay.snapshot_record(record, checkpoints, ids.index("r1-checkin"))["dialogue_log"]
+        self.assertFalse(any("eliminated pair is" in e["text"] for e in before_vote))
+        self.assertEqual(len(replay.snapshot_record(record, checkpoints, len(ids) - 1)["dialogue_log"]),
+                         len(record["dialogue_log"]))
+
+    def test_all_four_endings_come_from_the_records(self):
+        import reveal
+        base = {"features": {"detection": True}, "round_history": [{"round": 1, "eliminated": ["Villain", "Observer"]}]}
+        cases = {("both", True, False): {"winner": ["You", "Loyalist"], "human_named": False},
+                 ("jury", True, True): {"winner": ["You", "Loyalist"], "human_named": True},
+                 ("secret", False, False): {"winner": ["Charmer", "Paranoid"], "human_named": False},
+                 ("none", False, True): {"winner": ["Charmer", "Paranoid"], "human_named": True}}
+        for (key, jury, named), fields in cases.items():
+            result = reveal.final_outcome(dict(base, **fields))
+            self.assertEqual((result["key"], result["jury_won"]), (key, jury), key)
+        self.assertEqual(reveal.final_outcome(dict(base, winner=["Charmer"], human_named=None))["key"], "none")  # undecided
+        self.assertEqual(reveal.final_outcome(dict(base, features={}, winner=["Charmer"], human_named=False))["key"], "none")
+        quick, standard = replay.load("quick"), replay.load("standard")
+        self.assertEqual(reveal.final_outcome(quick)["key"], "jury")
+        self.assertEqual((reveal.final_outcome(standard)["key"], reveal.final_outcome(standard)["out_round"]), ("none", 1))
+        self.assertEqual(reveal.final_outcome(standard)["named_by"], 2)
+
     def test_public_replays_leave_out_debug_fields(self):
         for mode, record in self.recordings():
             self.assertFalse(make_replay.DEBUG_FIELDS & set(record), mode)
@@ -326,6 +355,24 @@ class ReplayScreenTests(unittest.TestCase):
                 self.assertNotIn("replay_mode", at.session_state)
         after = {mode: Path(replay.replay_path(mode)).read_bytes() for mode in ("quick", "standard")}
         self.assertEqual(before, after)
+
+    def test_the_closing_card_leads_to_the_other_replay_or_home(self):
+        try:
+            from streamlit.testing.v1 import AppTest
+        except ImportError:
+            self.skipTest("Streamlit isn't installed")
+        at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+        at.button(key="replay_quick").click().run()
+        at.button(key="replay_reveal").click().run()
+        self.assertIn("Watch the Standard replay", at.button(key="wrap_another").label)
+        at.button(key="wrap_another").click().run()
+        self.assertFalse(at.exception, at.exception)
+        self.assertEqual(at.session_state.replay_mode, "standard")
+        self.assertEqual(at.session_state.replay_cp, "picks")  # starts from the top
+        at.button(key="replay_reveal").click().run()
+        at.button(key="wrap_home").click().run()
+        self.assertFalse(at.exception, at.exception)
+        self.assertNotIn("replay_mode", at.session_state)
 
     def test_the_wording_no_longer_says_every_line_was_ai(self):
         source = (ROOT / "app.py").read_text(encoding="utf-8")

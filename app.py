@@ -36,6 +36,7 @@ import replay
 import show_words
 from game import HUMAN_NAME, NO_INPUT
 
+
 st.set_page_config(page_title="Agent Island", page_icon="🏝️", layout="wide")
 
 MAX_STEPS_PER_CLICK = 3000  # safety net so a bug can't spin forever
@@ -341,6 +342,67 @@ def inject_css():
 .ai-chat-head {{ display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }}
 .ai-whispers li {{ font-size: .82rem; margin-bottom: 6px; }}
 .ai-note {{ font-size: .75rem; opacity: .75; }}
+
+.ai-chip {{ display: inline-block; background: var(--gold); border: 2px solid var(--line); padding: 2px 8px; margin: 4px 6px 0 0;
+  font-family: 'Pixelify Sans', sans-serif; font-size: .85rem; }}
+.ai-castcard {{ display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; background: var(--paper);
+  border: 2.5px solid var(--line); box-shadow: 3px 3px 0 var(--line); padding: 14px; }}
+/* what's happening on this screen */
+.ai-stage {{ display: flex; gap: 12px; align-items: center; background: var(--gold); border: 2.5px solid var(--line);
+  box-shadow: 3px 3px 0 var(--line); padding: 8px 12px; margin: 2px 0 12px; animation: ai-in .35s ease-out; }}
+.ai-stage-icon {{ font-size: 1.6rem; line-height: 1; }}
+.ai-stage-title {{ font-family: 'Pixelify Sans', sans-serif; font-weight: 700; font-size: 1.05rem; color: var(--ink); }}
+.ai-stage-line {{ font-size: .8rem; color: #4d3518; line-height: 1.35; }}
+.ai-stage-vote, .ai-stage-last_hour {{ background: #f2b48f; }}
+.ai-stage-verdict, .ai-stage-pitches {{ background: #f7d98c; }}
+.ai-stage-hour {{ background: #cfe3c4; }}
+.st-key-wrap_card {{ background: #1f4a43; border: 3px solid var(--line); box-shadow: 6px 6px 0 var(--teal-deep);
+  padding: 0 0 14px; max-width: 720px; margin: 0 auto; }}
+.st-key-wrap_card [data-testid="stHorizontalBlock"] {{ padding: 0 18px; }}
+.ai-wrap-text {{ text-align: center; padding: 16px 20px 6px; }}
+.ai-wrap-title {{ font-family: 'Silkscreen', monospace; font-weight: 700; font-size: 2.2rem; color: #f7ead2;
+  text-shadow: 3px 3px 0 #142a25; margin: 6px 0; }}
+.ai-wrap-credit {{ text-align: center; font-size: .75rem; color: #cfd9cf; margin-top: 6px; }}
+.st-key-wrap_card button[data-testid="stBaseButton-primary"] {{ background: var(--gold) !important; color: var(--ink) !important; }}
+.st-key-wrap_card button[data-testid="stBaseButton-primary"] p {{ color: var(--ink) !important; }}
+.ai-pips {{ display: flex; gap: 4px; align-items: center; margin-top: 4px; }}
+.ai-pips span {{ width: 14px; height: 8px; border: 2px solid var(--line); background: var(--paper); }}
+.ai-pips span.done {{ background: #3d7f78; }}
+.ai-pips span.now {{ background: var(--rust); }}
+.ai-pips em {{ font-style: normal; font-size: .72rem; margin-left: 6px; color: #4d3518; }}
+.ai-guesses {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 10px; }}
+.ai-guess {{ border: 2.5px solid var(--line); box-shadow: 3px 3px 0 var(--line); padding: 10px 12px; background: var(--paper); }}
+.ai-guess.hit {{ background: #f2c9b3; border-color: #8c2f1f; }}
+.ai-guess.miss {{ background: #dcebd6; }}
+.ai-guess-head {{ display: flex; gap: 10px; align-items: center; }}
+.ai-guess-head .ai-nm {{ display: none; }}
+.ai-guess-verdict {{ font-family: 'Pixelify Sans', sans-serif; font-size: .78rem; letter-spacing: 1px; text-transform: uppercase; }}
+.ai-guess-why {{ font-size: .82rem; line-height: 1.4; margin-top: 6px; }}
+.ai-secret-intro {{ background: #1f4a43; color: #f7ead2; border: 3px solid var(--line); padding: 14px 16px; margin-bottom: 10px; }}
+.ai-secret-intro b {{ font-family: 'Silkscreen', monospace; font-size: 1.3rem; color: var(--gold); display: block; margin-bottom: 4px; }}
+
+/* the reveal's celebration */
+.ai-finale {{ position: relative; overflow: hidden; background: #1f4a43; border: 3px solid var(--line);
+  box-shadow: 6px 6px 0 var(--teal-deep); padding: 22px 24px 18px; color: #f7ead2; }}
+.ai-finale-kicker {{ font-family: 'Pixelify Sans', sans-serif; color: var(--gold); letter-spacing: 2px; font-size: .8rem;
+  text-transform: uppercase; }}
+.ai-finale-title {{ font-family: 'Silkscreen', monospace; font-weight: 700; font-size: 2.6rem; line-height: 1.05;
+  color: #f7ead2; text-shadow: 4px 4px 0 #142a25; margin: 6px 0; animation: ai-pop .6s ease-out; }}
+.ai-finale-line {{ font-size: .95rem; color: #e8dcbc; }}
+.ai-finale .ai-nm {{ color: #f7ead2; }}
+@keyframes ai-pop {{ 0% {{ transform: scale(.6); opacity: 0; }} 70% {{ transform: scale(1.06); opacity: 1; }} 100% {{ transform: none; }} }}
+.ai-results {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; position: relative; z-index: 1; }}
+.ai-result {{ border: 2.5px solid var(--line); box-shadow: 3px 3px 0 #142a25; padding: 10px 12px; background: #f7ead2; color: var(--ink); }}
+.ai-result.won {{ background: var(--gold); }}
+.ai-result.lost {{ background: #e9cdbb; }}
+.ai-result-kicker {{ font-family: 'Pixelify Sans', sans-serif; font-size: .75rem; letter-spacing: 1.5px; text-transform: uppercase; color: #6b4a22; }}
+.ai-result-big {{ font-family: 'Silkscreen', monospace; font-weight: 700; font-size: 1.25rem; margin: 2px 0; }}
+.ai-result-line {{ font-size: .8rem; line-height: 1.35; }}
+.ai-confetti {{ position: absolute; inset: 0; pointer-events: none; z-index: 0; }}
+.ai-confetti i {{ position: absolute; top: -12px; width: 8px; height: 8px; animation: ai-fall linear 2 both; opacity: .9; }}
+@media (prefers-reduced-motion: reduce) {{ .ai-confetti, .ai-finale-title, .ai-stage {{ animation: none !important; }} .ai-confetti {{ display: none; }} }}
+@keyframes ai-fall {{ 0% {{ transform: translateY(0) rotate(0); }} 100% {{ transform: translateY(420px) rotate(360deg); }} }}
+@media (max-width: 760px) {{ .ai-results {{ grid-template-columns: 1fr; }} .ai-finale-title {{ font-size: 1.9rem; }} }}
 </style>
 """, unsafe_allow_html=True)
 
@@ -571,6 +633,28 @@ def avatar(person):
             f"{drawn or esc(name[:1].upper())}</div><div class='ai-nm'>{esc(shown)}</div></div>")
 
 
+def stage_banner_html(kind, hour=None, hours=None):
+    """One bright strip saying what this screen is (show_words.STAGE_BANNERS). hour/hours (0-based,
+    Island Time only) add a row of pips: which hour of the afternoon this is."""
+    icon, title, line = show_words.STAGE_BANNERS.get(kind, ("", "", ""))
+    if not title:
+        return ""
+    pips = ""
+    if hour is not None and hours:
+        pips = ("<div class='ai-pips'>" + "".join(
+            f"<span class='{'now' if i == hour else 'done' if i < hour else ''}'></span>" for i in range(hours))
+            + f"<em>Hour {hour + 1} of {hours}</em></div>")
+    return (f"<div class='ai-stage ai-stage-{esc(kind)}'><span class='ai-stage-icon'>{icon}</span>"
+            f"<div><div class='ai-stage-title'>{esc(title)}</div><div class='ai-stage-line'>{esc(line)}</div>{pips}</div></div>")
+
+
+LIVE_STAGE = {"intro": "casting", "opening": "casting", "pairing": "pairing", "round_twist": "start",
+              "partner_chat": "strategy", "island_hour": "hour", "talk": "hour", "last_call": "last_hour",
+              "notebook": "notebook", "vote_huddle": "checkin", "vote": "checkin", "elimination": "vote",
+              "round_end": "vote", "final_pitches": "pitches", "jury_deliberation": "jury", "jury_vote": "jury",
+              "final_result": "verdict", "final_guesses": "verdict", "finished": "verdict"}
+
+
 def tip_line(kind):
     return f"<div class='ai-tip'>{esc(show_words.INPUT_TIPS[kind]['tip'])}</div>"
 
@@ -604,10 +688,12 @@ def show_header():
             bits.append(f"Partner: {name_of(partner)}")
 
     with st.container(key="topbar"):
-        title, *buttons = st.columns([3.3, 0.9, 1.9, 1.6, 1.3], vertical_alignment="center")
-        title.markdown(
-            f"<div class='ai-head'><span class='ai-title'>AGENT ISLAND</span>"
-            f"<span class='ai-phase'>{esc(' · '.join(bits))}</span></div>", unsafe_allow_html=True)
+        welcome = not state and not st.session_state.get("chosen_mode")  # the banner has its own big title
+        title, *buttons = st.columns([7.1, 0.9] if welcome else [3.3, 0.9, 1.9, 1.6, 1.3], vertical_alignment="center")
+        if not welcome:
+            title.markdown(
+                f"<div class='ai-head'><span class='ai-title'>AGENT ISLAND</span>"
+                f"<span class='ai-phase'>{esc(' · '.join(bits))}</span></div>", unsafe_allow_html=True)
         if buttons[0].button("Rules", key="top_rules", width="stretch"):
             open_rules()
         if state:
@@ -765,8 +851,83 @@ def preview_mode():
     return os.environ.get("AGENT_ISLAND_PREVIEW") == "1" or not llm.has_key()
 
 
+# ---------- the welcome banner (matches the Agent Island banner: pixel sunset, palm, teal sea) ----------
+
+HERO_CSS = """<style>
+.ai-hero { position: relative; overflow: hidden; background: #1f4a43; border: 3px solid var(--line);
+  box-shadow: 6px 6px 0 var(--teal-deep); margin: 0 0 22px; min-height: 300px; }
+.ai-hero-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ai-hero-text { position: relative; z-index: 1; padding: 26px 30px 0; max-width: 62%; }
+.ai-hero-kicker { font-family: 'Pixelify Sans', sans-serif; color: #f4c777; letter-spacing: 2px; font-size: .82rem;
+  text-transform: uppercase; }
+.ai-hero-title { font-family: 'Silkscreen', monospace; font-weight: 700; color: #f7ead2; font-size: 3.4rem; line-height: 1;
+  margin: 8px 0 10px; text-shadow: 4px 4px 0 #142a25; }
+.ai-hero-line { font-family: 'Space Mono', monospace; color: #e8dcbc; font-size: .95rem; line-height: 1.5; }
+.ai-hero-line b { color: #f4c777; font-weight: 700; }
+.ai-hero-cast { position: relative; z-index: 1; display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap;
+  padding: 18px 30px 16px; }
+.ai-hero-face { width: 46px; height: 46px; border: 2px solid var(--line); background: #3d7f78;
+  box-shadow: 2px 2px 0 rgba(20,42,37,.8); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.ai-hero-face .ai-face { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.ai-hero-face.host { width: 56px; height: 56px; background: #c15a3c; }
+.ai-hero-face.you { background: #f4c777; font-family: 'Silkscreen', monospace; font-size: 1.5rem; color: #1f4a43; }
+.ai-hero-tag { font-family: 'Pixelify Sans', sans-serif; font-size: .72rem; color: #f7ead2; text-align: center; margin-top: 3px; }
+@media (max-width: 1100px) { .ai-hero-text { max-width: 100%; } .ai-hero-art { opacity: .3; } }
+@media (max-width: 760px) { .ai-hero-title { font-size: 2.4rem; } }
+</style>"""
+
+
+def hero_art_svg():
+    """The banner's scene, drawn in big pixels: stars, a striped setting sun, a palm, the sea."""
+    px = []
+    for x, y in ((62, 6), (70, 12), (88, 4), (95, 15), (55, 15), (80, 9)):  # little square stars
+        px.append(f"<rect x='{x}' y='{y}' width='1' height='1' fill='#f7ead2' opacity='.8'/>")
+    sun = ("<clipPath id='sun'><circle cx='80' cy='44' r='17'/></clipPath>"
+           "<g clip-path='url(#sun)'><rect x='60' y='26' width='40' height='40' fill='#f4c777'/>"
+           + "".join(f"<rect x='60' y='{y}' width='40' height='{h}' fill='#1f4a43'/>"
+                     for y, h in ((44, 1), (48, 1.5), (52, 2), (56, 2.5)))
+           + "</g>")
+    sea = "".join(f"<rect x='0' y='{y}' width='100' height='{h}' fill='{c}'/>" for y, h, c in (
+        (58, 2, '#3d7f78'), (61, 1, '#2f6b64'), (63, 2, '#3d7f78'), (66, 1, '#2f6b64'), (68, 3, '#3d7f78'),
+        (72, 30, '#2f6b64')))
+    trunk = "".join(f"<rect x='{91 - i // 3}' y='{24 + i * 2}' width='2' height='2' fill='#6b4423'/>" for i in range(18))
+    fronds = ""
+    for dx, rise in ((-1, -1.2), (-1, -0.4), (-0.6, -1.9), (0.6, -1.9), (1, -1.2), (1, -0.4)):  # pixel fronds that droop
+        for i in range(1, 9):
+            x, y = 90 + dx * i * 1.9, 21 + rise * i + 0.22 * i * i
+            size = 2 if i < 7 else 1.5
+            fronds += f"<rect x='{x:.1f}' y='{y:.1f}' width='{size}' height='{size}' fill='#142a25'/>"
+    fronds += ("<rect x='88' y='22' width='2' height='2' fill='#c15a3c'/>"
+               "<rect x='91' y='23' width='2' height='2' fill='#c15a3c'/>")
+    return ("<svg class='ai-hero-art' viewBox='0 0 100 80' preserveAspectRatio='xMaxYMid slice' "
+            "xmlns='http://www.w3.org/2000/svg' shape-rendering='crispEdges' aria-hidden='true'>"
+            + "".join(px) + sun + sea + trunk + fronds + "</svg>")
+
+
+def hero_html():
+    """The welcome banner: title, the pitch, and the cast lined up on the shore."""
+    faces = []
+    try:
+        faces.append(("host", pixel_avatars.caesar_svg(), "Caesar"))
+        for name in pixel_avatars.BY_NAME:
+            faces.append(("", pixel_avatars.contestant_svg(None, name), "?"))
+    except Exception:  # a face must never break the welcome screen
+        faces = []
+    faces.append(("you", "?", "You"))
+    cast = "".join(f"<div><div class='ai-hero-face {kind}'>{svg}</div><div class='ai-hero-tag'>{esc(tag)}</div></div>"
+                   for kind, svg, tag in faces)
+    return (HERO_CSS + "<div class='ai-hero'>" + hero_art_svg()
+            + "<div class='ai-hero-text'><div class='ai-hero-kicker'>A reality show for AI agents</div>"
+            "<div class='ai-hero-title'>AGENT<br>ISLAND</div>"
+            "<div class='ai-hero-line'>AI contestants with secret personalities. Caesar, a host who remembers "
+            "everything. And <b>one hidden human: you</b>. Survive the votes with your partner, and don't let them "
+            "figure out who's real.</div></div>"
+            f"<div class='ai-hero-cast'>{cast}</div></div>")
+
+
 def mode_picker():
     """Step 1 of the welcome: Quick or Standard. Step 2 is How to Play for that game."""
+    st.markdown(hero_html(), unsafe_allow_html=True)
     st.markdown("<div class='ai-kicker' style='color:#f1c26a'>Welcome to Agent Island</div>"  # light: on the teal
                 "<div class='ai-h' style='font-size:1.5rem;color:#f8ebcb'>Which game do you want to play?</div>"
                 "<div class='ai-tip' style='color:#e8dcbc'>Then Caesar explains how it works. "
@@ -1337,6 +1498,11 @@ def feed_body(height):
 def show_feed(height=360):
     with st.container(key="panel_feed"):
         card_heading(stage_title(), "What you hear")
+        live_stage = LIVE_STAGE.get(shown_phase(), "")
+        state = st.session_state.state
+        in_hours = live_stage in ("hour", "last_hour") and state.get("settings")
+        st.markdown(stage_banner_html(live_stage, min(state.get("clock", 0), state["settings"]["beats"] - 1) if in_hours else None,
+                                      state["settings"]["beats"] if in_hours else None), unsafe_allow_html=True)
         feed_body(height)
 
 
@@ -1919,18 +2085,9 @@ def render_reveal(back_label="Back to the game summary", on_back=None, player_na
     first_pairs = (state.get("round_history") or [{}])[0].get("pairs") or state["pairs"]
     partner = next((p for pair in first_pairs if HUMAN_NAME in pair for p in pair if p != HUMAN_NAME), None)
 
-    if player_name:
-        title = f"{player_name} won!" if HUMAN_NAME in winner else "The winners"
-    else:
-        title = "You won!" if HUMAN_NAME in winner else "The winners"
-    names = " & ".join(name_of(p) for p in winner) or "Nobody"
+    with st.container(key="reveal_head"):
+        st.markdown(finale_html(state, winner, out_round, player_name), unsafe_allow_html=True)
     with st.container(key="panel_reveal_head"):
-        st.markdown(
-            f"<div class='ai-kicker'>The reveal</div>"
-            f"<div class='ai-reveal-title'>{esc(title)}</div>"
-            f"<div class='ai-people' style='margin:6px 0 4px'>{''.join(avatar(p) for p in winner)}</div>"
-            f"<div class='ai-tip' style='font-size:.95rem'>{esc(names)} take the island.</div>",
-            unsafe_allow_html=True)
         if state.get("jury_winner") and tuple(state["jury_winner"]) != winner:
             st.caption("Jury's choice: " + " & ".join(name_of(p) for p in state["jury_winner"]))
         if player_name:
@@ -1953,11 +2110,13 @@ def render_reveal(back_label="Back to the game summary", on_back=None, player_na
         tabs += list(extras)
     with st.container(key="reveal_navigation"):
         st.markdown(
-            "<div class='ai-reveal-nav'><div class='ai-h'>Explore the reveal</div>"
+            "<div class='ai-reveal-nav'><div class='ai-kicker'>Behind the island</div>"
+            "<div class='ai-h'>The game is over. The secrets aren't.</div>"
             f"<div class='ai-tip'>Click through all {len(tabs)} tabs below to discover what happened behind the scenes. "
             "Use the arrows or scroll sideways to see more tabs.</div></div>",
             unsafe_allow_html=True)
-        panes = dict(zip(tabs, st.tabs(tabs)))
+        icons = ["🕵️", "🎭", "💞", "🤫", "📈", "🔍", "🎩", "💌", "📋", "📓", "✏️"]  # one per tab, in order
+        panes = dict(zip(tabs, st.tabs([f"{icon} {tab}" for icon, tab in zip(icons, tabs)])))
 
     def on_panel(tab, key):  # cream panel under a tab, so text isn't on the teal
         with panes[tab]:
@@ -2000,6 +2159,112 @@ def render_reveal(back_label="Back to the game summary", on_back=None, player_na
                 st.write(f"What {player_name} wrote after each Island Time: who they trusted, "
                          "who they wanted to meet and who they thought was going home.")
                 show_player_notebook(empty=f"{player_name} didn't keep a notebook in this game.")
+
+    st.write("")
+    closing_card(player_name)
+
+def finale_html(state, winner, out_round, player_name=None):
+    """The top of the reveal: a big result, confetti when the human won either way, and the two
+    ways to win side by side (the jury's vote, and the secret mission of never being named)."""
+    import reveal as reveal_rules
+    result = reveal_rules.final_outcome(state, HUMAN_NAME)
+    jury_won, secret_won, detection, key = result["jury_won"], result["secret_won"], result["detection"], result["key"]
+    named = state.get("human_named")
+    title, line = show_words.REVEAL_RESULTS[key]
+    out = result["out_round"]
+    winners = " & ".join(name_of(p) for p in winner) or "Nobody"
+    if jury_won:
+        island = ("won", "WON", f"The jury picked {winners}.")
+    elif out:
+        island = ("lost", f"OUT IN ROUND {out}", f"Voted out, then a juror. {winners} took the island.")
+    else:
+        island = ("lost", "RUNNER-UP", f"Made the final; the jury picked {winners}.")
+    if not detection:
+        secret = ("", "OFF", "Human detection wasn't on in this game.")
+    elif secret_won:
+        secret = ("won", "UNDETECTED", "Every confessional and final guess missed the human.")
+    elif named:
+        secret = ("lost", "SPOTTED", f"Named as the human by {result['named_by']} contestant{'s' if result['named_by'] != 1 else ''}. See who below.")
+    else:
+        secret = ("", "UNDECIDED", "A guess never came back usable, so no secret win.")
+    confetti = ""
+    celebrated = st.session_state.setdefault("celebrated", set())  # confetti once per game, not on every rerun
+    game_key = state.get("game_id") or id(state)
+    if (jury_won or secret_won) and game_key not in celebrated:
+        celebrated.add(game_key)
+        colors = ["#f4c777", "#c15a3c", "#3d7f78", "#f7ead2", "#e58fb0"]
+        confetti = "<div class='ai-confetti'>" + "".join(
+            f"<i style='left:{(i * 37) % 100}%;background:{colors[i % 5]};animation-duration:{3 + (i % 5) * .7:.1f}s;"
+            f"animation-delay:{(i % 7) * .4:.1f}s'></i>" for i in range(28)) + "</div>"
+    card = lambda kicker, result: (
+        f"<div class='ai-result {result[0]}'><div class='ai-result-kicker'>{kicker}</div>"
+        f"<div class='ai-result-big'>{esc(result[1])}</div><div class='ai-result-line'>{esc(result[2])}</div></div>")
+    line = line.format(who=player_name or ("you" if key == "jury" else "You"))
+    return (f"<div class='ai-finale'>{confetti}<div style='position:relative;z-index:1'>"
+            f"<div class='ai-finale-kicker'>The reveal · {'replay of ' + esc(player_name) + chr(39) + 's game' if player_name else 'game over'}</div>"
+            f"<div class='ai-finale-title'>{esc(title)}</div>"
+            f"<div class='ai-finale-line'>{esc(line)}</div>"
+            f"<div class='ai-people' style='margin:10px 0 0'>{''.join(avatar(p) for p in winner)}</div></div>"
+            f"<div class='ai-results'>{card('Win #1 · the jury vote', island)}"
+            f"{card('Win #2 · the secret mission', secret)}</div></div>")
+
+
+def wrap_svg():
+    """The closing scene: a striped sunset between two pixel palms, over a teal sea."""
+    sun = ("<clipPath id='wrap-sun'><circle cx='50' cy='26' r='13'/></clipPath><g clip-path='url(#wrap-sun)'>"
+           "<rect x='36' y='12' width='28' height='28' fill='#f4c777'/>"
+           + "".join(f"<rect x='36' y='{y}' width='28' height='{h}' fill='#1f4a43'/>" for y, h in ((27, 1), (30, 1.3), (33, 1.6), (36, 2)))
+           + "</g>")
+    sea = "<rect x='0' y='34' width='100' height='12' fill='#3d7f78'/><rect x='0' y='37' width='100' height='1' fill='#2f6b64'/>"
+    palms = ""
+    for base, lean in ((14, 1), (86, -1)):
+        palms += "".join(f"<rect x='{base + lean * (i // 4)}' y='{44 - i * 2}' width='2' height='2' fill='#142a25'/>" for i in range(14))
+        top_x, top_y = base + lean * 3, 16
+        for dx, rise in ((-1, -0.9), (-1, -0.2), (1, -0.9), (1, -0.2), (0.5, -1.5), (-0.5, -1.5)):
+            palms += "".join(f"<rect x='{top_x + dx * k * 1.7:.1f}' y='{top_y + rise * k + 0.2 * k * k:.1f}' width='2' height='2' fill='#142a25'/>"
+                             for k in range(1, 7))
+    return ("<svg viewBox='0 0 100 46' width='100%' preserveAspectRatio='xMidYMid meet' style='display:block;max-width:440px;margin:0 auto' "
+            "xmlns='http://www.w3.org/2000/svg' shape-rendering='crispEdges' aria-hidden='true'>"
+            "<rect width='100' height='46' fill='#1f4a43'/>" + sun + sea + palms + "</svg>")
+
+
+def closing_card(player_name=None):
+    """The very end, after the reveal: a sunset, "That's a wrap!", and where to go next."""
+    with st.container(key="wrap_card"):
+        st.markdown("<div class='ai-wrap'>" + wrap_svg() +
+                    "<div class='ai-wrap-text'><div class='ai-finale-kicker'>Until next season…</div>"
+                    "<div class='ai-wrap-title'>That's a wrap!</div>"
+                    "<div class='ai-finale-line'>Every conversation, alliance and decision shaped a different story. "
+                    "No two games are quite the same.</div></div></div>", unsafe_allow_html=True)
+        another, home = st.columns(2)
+        modes = replay.available()
+        current = st.session_state.get("replay_mode")
+        others = [m for m in modes if m != current]
+        if player_name and others:
+            label = f"Watch the {MODE_CHOICES[others[0]][0]} replay"
+        else:
+            label = "Play a game yourself" if player_name else ("Watch a real AI game" if modes else "Play again")
+        if another.button(label, type="primary", width="stretch", key="wrap_another"):
+            if player_name and others:
+                start_replay(others[0])
+            elif player_name:
+                leave_replay()
+            elif modes:
+                st.session_state.pop("state", None)
+                start_replay(modes[0])
+            else:
+                st.session_state.pop("state", None)
+                st.session_state.chosen_mode = None
+            st.rerun()
+        if home.button("Return home", width="stretch", key="wrap_home"):
+            if player_name:
+                leave_replay()
+            else:
+                st.session_state.pop("state", None)
+                st.session_state.chosen_mode = None
+            st.rerun()
+        st.markdown("<div class='ai-wrap-credit'>Created by Turanya, Julia &amp; Bella · Rutgers IEEE ML/AI Fellows</div>",
+                    unsafe_allow_html=True)
 
 
 def reveal_roles(state, winner, out_round, partner):
@@ -2180,6 +2445,10 @@ def reveal_guesses(state):
         return
     guesses = state.get("human_guesses", [])
     result = state.get("human_named")  # False = nobody named you (secret win), True = named, None = undecided
+    st.markdown("<div class='ai-secret-intro'><b>But there's one more secret…</b>"
+                "Every AI contestant made official guesses about who the human was: in each round's confessional, "
+                "and once more at the very end. Here's who they named, and the reason each one gave.</div>",
+                unsafe_allow_html=True)
     st.markdown(f"<div class='ai-speech'>{esc(show_words.secret_win_line(result, name_of(HUMAN_NAME)))}</div>",
                 unsafe_allow_html=True)
     named = {g.get("guesser") for g in guesses if g.get("guess") == HUMAN_NAME}
@@ -2187,12 +2456,20 @@ def reveal_guesses(state):
     st.markdown(f"<div class='ai-tip' style='margin-top:8px'>{esc(show_words.REVEAL_HEADINGS['named_count'])}: "
                 f"<b>{len(named)}</b> · {esc(show_words.REVEAL_HEADINGS['secret_win'])}: "
                 f"<b>{esc(show_words.REVEAL_HEADINGS[verdict])}</b></div>", unsafe_allow_html=True)
-    table = pd.DataFrame([{"Round": "Final" if g.get("kind") == "final" else str(g.get("round")),
-                           "Who guessed": name_of(g.get("guesser")),
-                           "Their guess": name_of(g["guess"]) if g.get("guess") else "Invalid",
-                           "Why": g.get("why", "")} for g in guesses])
-    if not table.empty:
-        st.dataframe(table, width="stretch", hide_index=True)
+    cards = []
+    for g in guesses:  # the saved guesses, as recorded: who, their guess, the reason they gave
+        guess = g.get("guess")
+        hit = guess == HUMAN_NAME
+        when = "Final guess" if g.get("kind") == "final" else f"Round {g.get('round')} confessional"
+        target = name_of(guess) if guess else "no usable guess"
+        verdict_text = "🎯 Named the human" if hit else f"Suspected {target}"
+        cards.append(
+            f"<div class='ai-guess {'hit' if hit else 'miss'}'><div class='ai-guess-head'>{avatar(g.get('guesser'))}"
+            f"<div><div class='ai-h' style='font-size:1rem;margin:0'>{esc(name_of(g.get('guesser')))}</div>"
+            f"<div class='ai-guess-verdict'>{esc(verdict_text)} · {esc(when)}</div></div></div>"
+            f"<div class='ai-guess-why'>{esc(g.get('why') or '')}</div></div>")
+    if cards:
+        st.markdown(f"<div class='ai-guesses'>{''.join(cards)}</div>", unsafe_allow_html=True)
 
 
 def notebook_turn():
@@ -2622,7 +2899,7 @@ def replay_pairs_cards(pairs, lines=(), immune=(), out=()):
     for number, pair in enumerate(pairs):
         mine = " mine" if HUMAN_NAME in pair else ""
         badge = ("<span class='ai-here'>YOUR PAIR</span>" if mine else "") + \
-                ("<span class='ai-here' style='background:#25825b'>IMMUNE</span>" if number in immune else "") + \
+                ("<span class='ai-here' style='background:#f1c26a;color:#2a1a0c'>🛡️ IMMUNE</span>" if number in immune else "") + \
                 ("<span class='ai-here' style='background:#8c2f1f'>OUT</span>" if tuple(pair) in out else "")
         line = (f"<div class='ai-pair-line'><b>Caesar:</b> {esc(lines[number])}</div>"
                 if number < len(lines) and lines[number] else "")
@@ -2656,6 +2933,35 @@ def replay_casting(record):
                    f"<div class='ai-iv-head'>{avatar(person)}<span class='ai-h' style='margin:0'>{esc(name_of(person))}</span></div>"
                    f"<div class='ai-iv-door'>{lines}</div></div>")
     return blocks
+
+
+def replay_picks(record):
+    """The first screen of a replay: the human's casting card, as they built it."""
+    player = name_of(HUMAN_NAME)
+    face = pixel_avatars.player_svg(record.get("player_look"), f"{player}'s avatar")
+    chips = "".join(f"<span class='ai-chip'>{esc(p)}</span>" for p in record.get("player_picks") or [])
+    fact = record.get("player_fun_fact")
+    return (f"<div class='ai-castcard'><div class='ai-look-preview'><div class='ai-tile me' style='background:{YOU_COLOR}'>"
+            f"{face}</div></div><div><div class='ai-kicker'>Contestant · the hidden human</div>"
+            f"<div class='ai-h' style='font-size:1.6rem;margin:0 0 6px'>{esc(player)}</div>"
+            + (f"<div class='ai-kicker' style='margin-top:6px'>Casting picks</div><div>{chips}</div>" if chips else "")
+            + (f"<div class='ai-kicker' style='margin-top:10px'>Fun fact</div><div class='ai-feed-line'>{esc(fact)}</div>" if fact else "")
+            + "</div></div>"
+            "<div class='ai-tip' style='margin-top:12px'>Every other contestant is an AI agent with a secret personality. "
+            "Nobody is told who the human is.</div>")
+
+
+def replay_how_to_win(record):
+    player = name_of(HUMAN_NAME)
+    with st.container(key="panel_turn"):
+        st.markdown("<div class='ai-kicker'>Two ways to win</div>"
+                    "<div class='ai-h'>What to watch for</div>"
+                    f"<div class='ai-feed-line'><b>🏆 The jury vote:</b> {esc(player)} and a partner survive the "
+                    "eliminations and win over the jury at the final.</div>"
+                    f"<div class='ai-feed-line'><b>🕵️ The secret mission:</b> no contestant ever names {esc(player)} "
+                    "as the human, in a confessional or a final guess.</div>"
+                    "<div class='ai-tip'>Press Next to start, or open the casting board and notebooks from the top bar.</div>",
+                    unsafe_allow_html=True)
 
 
 def replay_player_card(record, extra=""):
@@ -2838,8 +3144,11 @@ def replay_verdict_left(record):
 def replay_verdict_side(record):
     player = name_of(HUMAN_NAME)
     with st.container(key="panel_turn"):
-        st.markdown("<div class='ai-kicker'>Two ways to win</div>"
-                    f"<div class='ai-h' style='font-size:1.1rem'>The jury picked its pair. Did anyone figure out {esc(player)} was the human?</div>"
+        winners = [tuple(p) for p in [record.get("winner") or ()]][0]
+        st.markdown("<div class='ai-kicker'>🎉 The end of the game</div>"
+                    f"<div class='ai-h'>{esc(' & '.join(name_of(p) for p in winners))} take the island!</div>"
+                    f"<div class='ai-people'>{''.join(avatar(p) for p in winners)}</div>"
+                    f"<div class='ai-h' style='font-size:1.05rem'>One secret left: did anyone figure out {esc(player)} was the human?</div>"
                     f"<div class='ai-tip'>That's the second win: {esc(player)} also wins alone if nobody names them "
                     "as the human. Every guess, and why, is in the reveal.</div>", unsafe_allow_html=True)
         st.button("See the reveal", type="primary", width="stretch", key="replay_reveal_end",
@@ -2871,12 +3180,13 @@ def replay_go(cp_id):
 
 
 @st.dialog("Full transcript", width="large")
-def replay_transcript_dialog():
-    record = replay.load(st.session_state.replay_mode)
+def replay_transcript_dialog(record):
     unheard = bool(st.session_state.get("replay_unheard"))
-    st.caption("Every recorded line in order" + (", including the hidden conversations." if unheard else
-                                                  ", as the human heard it."))
-    st.markdown(scene_html(replay.build_scenes(record, show_unheard=unheard)), unsafe_allow_html=True)
+    st.caption("As it was at this moment of the game: every line so far, in order"
+               + (", including the hidden conversations." if unheard else ", as the human heard it."))
+    scenes = replay.build_scenes(record, show_unheard=unheard)
+    st.markdown(scene_html(scenes) if scenes else "<div class='ai-empty'>Nothing has been said yet.</div>",
+                unsafe_allow_html=True)
 
 
 def show_replay():
@@ -2930,7 +3240,7 @@ def show_replay():
         if buttons[2].button(f"{names[HUMAN_NAME]}'s notebook", key="replay_mine", width="stretch"):
             replay_notebook_dialog(names[HUMAN_NAME])
         if buttons[3].button("Full transcript", key="replay_transcript", width="stretch"):
-            replay_transcript_dialog()
+            replay_transcript_dialog(replay.snapshot_record(record, checkpoints, position))
     now = replay.TABS.index(checkpoint["tab"])
     tabs = "".join(f"<span class='ai-tab {'now' if i == now else 'done' if i < now else 'next'}'>"
                    f"{'▶ ' if i == now else ''}{esc(label)}</span>" for i, label in enumerate(replay.TABS))
@@ -2963,10 +3273,18 @@ def show_replay():
     lines = replay_lines_html(checkpoint["entries"], show_unheard)
     main_column, side_column = st.columns([3, 2], gap="medium")
     with main_column, st.container(key="panel_feed"):
-        heading = {"casting": "The interviews", "notebook": "After Island Time", "vote": "The votes are in"}.get(
+        heading = {"picks": "Meet the human player", "casting": "The interviews", "notebook": "After Island Time",
+                   "vote": "The votes are in", "verdict": "And the winners are..."}.get(
             kind, f"What {names[HUMAN_NAME]} heard")
         card_heading(checkpoint["title"], heading)
-        if kind == "casting":
+        last_hour = kind == "hour" and checkpoint["clock"] == int((record.get("settings") or {}).get("beats") or 6) - 1
+        hours = int((record.get("settings") or {}).get("beats") or 6)
+        st.markdown(stage_banner_html("last_hour" if last_hour else kind,
+                                      checkpoint["clock"] if kind == "hour" else None, hours if kind == "hour" else None),
+                    unsafe_allow_html=True)
+        if kind == "picks":
+            body = replay_picks(record)
+        elif kind == "casting":
             body = replay_casting(record)
         elif kind == "pairing":
             pairs = (record.get("round_history") or [{}])[0].get("pairs") or record.get("pairs") or []
@@ -2985,12 +3303,14 @@ def show_replay():
             body = lines
         if not body.strip():
             body = replay_empty_note(record, checkpoint, show_unheard)
-        elif kind not in ("casting", "pairing", "notebook") and not lines and checkpoint["entries"]:
+        elif kind not in ("picks", "casting", "pairing", "notebook") and not lines and checkpoint["entries"]:
             body += replay_empty_note(record, checkpoint, show_unheard)
         st.markdown(f"<div class='ai-replay-body'>{body}</div>", unsafe_allow_html=True)
     with side_column:
         if kind == "hour":
             replay_hour_side(record, checkpoint)
+        elif kind == "picks":
+            replay_how_to_win(record)
         elif kind == "casting":
             replay_player_card(record)
         elif kind == "pairing":

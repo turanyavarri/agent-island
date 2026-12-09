@@ -353,6 +353,7 @@ def build_checkpoints(record):
             checkpoints.append({"id": cp_id, "tab": tab, "title": title, "kind": kind,
                                 "round": round_number, "clock": clock, "entries": entries})
 
+    add("picks", "Intros", "Casting call · Julia's casting card", "picks")
     add("casting", "Intros", "Casting · meet the islanders", "casting")
     add("pairing", "Pairs", "The pairing", "pairing")
     notebook_rounds = {n.get("round") for n in record.get("player_notebook") or []}
@@ -439,3 +440,10 @@ def snapshot_notebook(record, checkpoints, position):
     """The player's notebook pages written by the end of checkpoint `position`."""
     done = {cp["round"] for cp in checkpoints[:position + 1] if cp["kind"] == "notebook"}
     return [entry for entry in record.get("player_notebook") or [] if entry.get("round") in done]
+
+
+def snapshot_record(record, checkpoints, position):
+    """The record with only the dialogue heard up to checkpoint `position`: for the paced
+    "Full transcript" (build_scenes on it shows the game as far as this moment)."""
+    keep = {index for cp in checkpoints[:position + 1] for index, _ in cp["entries"]}
+    return dict(record, dialogue_log=[e for i, e in enumerate(record.get("dialogue_log") or []) if i in keep])
