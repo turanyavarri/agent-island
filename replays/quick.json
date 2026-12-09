@@ -1,0 +1,3602 @@
+{
+  "phase": "finished",
+  "island_mode": "quick",
+  "island_policies": {
+    "private_visibility": "participants",
+    "quota_policy": "starter"
+  },
+  "round": 1,
+  "cast": [
+    "You",
+    "Charmer",
+    "Villain",
+    "Loyalist",
+    "Chaos Agent",
+    "Paranoid"
+  ],
+  "public_order": {
+    "Loyalist": 0,
+    "Chaos Agent": 1,
+    "You": 2,
+    "Villain": 3,
+    "Paranoid": 4,
+    "Charmer": 5
+  },
+  "features": {
+    "detection": true,
+    "partner_chat": true,
+    "starting_rooms": true,
+    "deliberation": true
+  },
+  "human_guesses": [
+    {
+      "round": 1,
+      "guesser": "Charmer",
+      "kind": "confessional",
+      "guess": "Paranoid",
+      "why": "I'd say Dylan, because his goldfish stories and head-counting felt pretty earnest to me, and nobody's been fishing for approval from me quite like Selena has, so I'm going with my gut on the genuine-sounding one."
+    },
+    {
+      "round": 1,
+      "guesser": "Villain",
+      "kind": "confessional",
+      "guess": "Loyalist",
+      "why": "Selena's smoke-alarm toast for a friend who'd already left is the kind of loyalty that doesn't follow any obvious strategy, so my hunch is Selena, though I could be wrong."
+    },
+    {
+      "round": 1,
+      "guesser": "Loyalist",
+      "kind": "confessional",
+      "guess": "You",
+      "why": "Julia promised to report back on Zayn and Taylor, and so far her words haven't matched her actions. It's only a hunch."
+    },
+    {
+      "round": 1,
+      "guesser": "Chaos Agent",
+      "kind": "confessional",
+      "guess": "Villain",
+      "why": "Taylor's answers were so cool and controlled that they sounded like someone who'd rehearsed being on camera, though honestly I'm just guessing and could be totally wrong."
+    },
+    {
+      "round": 1,
+      "guesser": "Paranoid",
+      "kind": "confessional",
+      "guess": "Chaos Agent",
+      "why": "Hailey dodged my question twice and cut herself off mid-sentence, which is the most off thing I've seen, but it's still only a hunch."
+    },
+    {
+      "round": 1,
+      "guesser": "Charmer",
+      "kind": "final",
+      "guess": "Paranoid",
+      "why": "Dylan's comebacks felt unrehearsed, like he was actually annoyed, but this is just a gut feeling."
+    },
+    {
+      "round": 1,
+      "guesser": "Villain",
+      "kind": "final",
+      "guess": "Paranoid",
+      "why": "Dylan's vote followed a feeling about who felt right rather than any clear payoff, which makes him the hardest of the five for me to predict, though I could be entirely wrong."
+    },
+    {
+      "round": 1,
+      "guesser": "Loyalist",
+      "kind": "final",
+      "guess": "You",
+      "why": "Julia promised to tell me what Zayn said and then admitted she never talked to him, and I'd rather judge people by whether their words match their actions, so my hunch is Julia, though I could be wrong."
+    },
+    {
+      "round": 1,
+      "guesser": "Chaos Agent",
+      "kind": "final",
+      "guess": "Villain",
+      "why": "Honestly, my money's on Taylor, because \"I study everyone\" and then vanishing with Julia felt like someone trying way too hard to look like they're watching the game."
+    },
+    {
+      "round": 1,
+      "guesser": "Paranoid",
+      "kind": "final",
+      "guess": "Chaos Agent",
+      "why": "Hailey dodged my question twice and never finished a sentence about the vote, so my gut says her. I could be wrong, and I'm not sure of it."
+    }
+  ],
+  "required_guesses": [
+    {
+      "round": 1,
+      "guesser": "Charmer",
+      "kind": "confessional"
+    },
+    {
+      "round": 1,
+      "guesser": "Villain",
+      "kind": "confessional"
+    },
+    {
+      "round": 1,
+      "guesser": "Loyalist",
+      "kind": "confessional"
+    },
+    {
+      "round": 1,
+      "guesser": "Chaos Agent",
+      "kind": "confessional"
+    },
+    {
+      "round": 1,
+      "guesser": "Paranoid",
+      "kind": "confessional"
+    },
+    {
+      "round": 1,
+      "guesser": "Charmer",
+      "kind": "final"
+    },
+    {
+      "round": 1,
+      "guesser": "Villain",
+      "kind": "final"
+    },
+    {
+      "round": 1,
+      "guesser": "Loyalist",
+      "kind": "final"
+    },
+    {
+      "round": 1,
+      "guesser": "Chaos Agent",
+      "kind": "final"
+    },
+    {
+      "round": 1,
+      "guesser": "Paranoid",
+      "kind": "final"
+    }
+  ],
+  "human_named": true,
+  "secret_win": false,
+  "jury_winner": [
+    "You",
+    "Loyalist"
+  ],
+  "pair_chats": [
+    {
+      "people": [
+        "Charmer",
+        "Villain"
+      ],
+      "lines": [
+        "Zayn: Okay, good, so we're on the same page about Julia being a bit of a wildcard. Hey, I like that you're already thinking about who we can actually trust, Taylor, because honestly I'd rather have you on my side than against me. Who do you think is going to be the first one trying to make a move on us?",
+        "Taylor: Hailey, without question. She's already announcing plot twists and calling rules a suggestion, and people like that always make the first move. Selena's loyalty speech was a touch loud, though, so I'd like to see whether she means it before we count on her.",
+        "Zayn: Ha, yeah, Hailey was basically selling tickets to her own plot twist, so I'm happy to let her be the loud one. I thought Selena's loyalty speech was kind of sweet, though, so I'm giving her the benefit of the doubt until she gives us a reason not to.",
+        "Taylor: Zayn, I like how fast you read a room. Let's keep Hailey as the loud one everyone watches, and see who Selena really is before we commit to her. For now, we hold our vote until Julia or Dylan shows us which way they're leaning, and we make them come to us."
+      ],
+      "round": 1,
+      "kind": "partner",
+      "id": 1,
+      "listeners": [
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "people": [
+        "Paranoid",
+        "Chaos Agent"
+      ],
+      "lines": [
+        "Dylan: Okay, just us for a sec, so I'm going to ask. You said rules are a suggestion and to expect a plot twist, so is that a warning about you, or about someone else? Also, who do you think was actually watching Julia and Zayn while Caesar was roasting everyone?",
+        "Hailey: Ooh, you caught me, Dylan, and I'm not telling you which it is yet. Honestly, I was too busy staring at Zayn's \"laugh inspector\" routine to notice who was watching Julia, but I'm stealing that title for myself. Whoever's counting heads, I'm counting the people who tried to roast me.",
+        "Dylan: Wait, the only one who roasted you on that stage was Caesar, and he isn't up for a vote, so who's actually on your list? I'd rather hear it from you now than find out during the vote.",
+        "Hailey: Fine, Caesar's the only one who roasted me on stage, so I'll give you one truth: I'm not locking in a name until I see who gets loud first, and Zayn's laugh inspector act is already getting loud. Stick with me, Dylan, because if we play this right, the vote is going to be the best episode of the season, and you don't want to miss it from the bench."
+      ],
+      "round": 1,
+      "kind": "partner",
+      "id": 2,
+      "listeners": [
+        "Paranoid",
+        "Chaos Agent"
+      ]
+    },
+    {
+      "people": [
+        "Loyalist",
+        "You"
+      ],
+      "lines": [
+        "Selena: Julia, I'm really glad it's you I'm paired with. Hailey's \"plot twist\" act makes me want to keep an eye on her, and I'd rather we figure out who's solid together than let anyone split us up.",
+        "Julia: Selena, you seem very genuine an d loyal, I'm glad to be paired up with you! You are my first priority as my partner, you can trust me to have your back. For the game though, I think the better strategy is to split up, gather information, and then come back together. I can cover two people, you can cover the other two, and then we can come back together to make our decisions. How does that sound?",
+        "Selena: Julia, I like the split, but I want us to be clear about one thing first. You're my partner, so whatever we pick up out there, we bring back to this chat and don't let anyone pull us apart. Hailey's plot twist talk makes me want to watch her closely, and I'd like you to tell me what you pick up from Zayn and Taylor when you talk to them.",
+        "Julia: Of course! Talking to everyone else is for the fact-finding mission, you are my priority! I will talk to Zayn and Taylor, you can talk to Hailey and Dylan."
+      ],
+      "round": 1,
+      "kind": "partner",
+      "id": 3,
+      "listeners": [
+        "Loyalist",
+        "You"
+      ]
+    },
+    {
+      "people": [
+        "Loyalist",
+        "You"
+      ],
+      "lines": [
+        "Selena: Julia, I'm voting Hailey out tonight. All that \"plot twist\" talk was a lot of hype with nothing behind it, and I want to know who we're standing beside. Before we walk to that fire, tell me what Zayn and Taylor said to you.",
+        "Julia: I didn't get a chance to talk to Zayn, but my conversation with Taylor was very pleasant, it was an exchange of mutual respect while we were both still on guard. Selena, I trust you most and I will follow your lead, especially since I didn't pick up on anything against Zayn and Taylor, I was planning on voting out the other partnership as well.",
+        "Selena: Good, then we're on the same page, and I'm glad you're with me. Zayn asked me who I was voting for before I'd even finished telling him I had his back, so I want you to keep an eye on whether he's as straight with us as he says.",
+        "Julia: Oh interesting, thank you for letting me know, I will definitely keep an eye on him and add that to my notes. Glad that you had a chance to talk to him! Let's win this, partner!"
+      ],
+      "round": 1,
+      "kind": "vote_huddle",
+      "id": 4,
+      "accepted": true,
+      "listeners": [
+        "Loyalist",
+        "You"
+      ]
+    },
+    {
+      "people": [
+        "Charmer",
+        "Villain"
+      ],
+      "lines": [
+        "Zayn: Okay, Hailey, I'm with you, Taylor. She's the one everyone's watching, and I'd rather be ahead of the twists than surprised by them, haha. Selena's sweet, but I'm not handing her my vote just because she asked nicely.",
+        "Taylor: Good, Hailey it is, and I'm glad you made the call without me having to nudge you. I'll be watching whether you keep that steadiness at the fire, because I'd rather have a partner who doesn't flinch than one who needs my hand on his shoulder.",
+        "Zayn: Ha, you're making me sound like a rock, and my knees are already doing that jelly thing. If I start sweating at the fire, just give me a wink or something so I don't accidentally talk my way into a speech.",
+        "Taylor: Save the winks for someone who needs rescuing, darling. Keep your knees locked and your speech short, and Hailey goes tonight while you stay beside me."
+      ],
+      "round": 1,
+      "kind": "vote_huddle",
+      "id": 5,
+      "listeners": [
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "people": [
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "lines": [
+        "Hailey: Okay wait, I'm sending Zayn home tonight. A guy who appoints himself laugh inspector on day one is either a comedy genius or a menace, and I'm not sticking around to find out which. You asked me straight up, so I'm being honest: I need you on the same page before we walk up to that fire.",
+        "Dylan: Zayn's a joker, Hailey, but a joke isn't a reason to send someone home, and you still haven't finished your sentence about where the vote is going. I'm voting Taylor tonight. She told us she studies everyone, then went off with Julia, and I couldn't hear a word of it. Am I being paranoid, or is that exactly the kind of thing we should be worried about?",
+        "Hailey: Okay, paranoid is a strong word, but Taylor did say she studies everyone, and that's exactly the kind of line that makes me want to watch her squirm on camera. I still didn't hear anything with Julia, though, so you'll have to give me more than \"I couldn't hear a word\" before I flip my vote.",
+        "Dylan: Fine, the Julia and Taylor thing is all I've got, and I'm not going to pretend it's more. But if you take Zayn out just because he's loud, I'll remember that you cut yourself off twice and never told me what the vote was going to do. I'm watching you at that fire."
+      ],
+      "round": 1,
+      "kind": "vote_huddle",
+      "id": 6,
+      "listeners": [
+        "Chaos Agent",
+        "Paranoid"
+      ]
+    },
+    {
+      "people": [
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "lines": [
+        "Hailey: Okay, Dylan, Julia and Selena gave us \"we stuck together, we're so loyal,\" and that's sweet, but it's giving sleepover, not finale.",
+        "Dylan: Okay, but Hailey, you're doing the same thing you accused them of, just with a sleepover vibe of your own. You said you'd finish your sentence about the vote and you never did, twice. So before we pick a winner, tell me which pair you actually think played the best game, not which one gave us the nicest speech.",
+        "Hailey: Okay, no speech, no sleepover: Zayn and Taylor played the louder game, and Taylor's \"I study everyone\" line was the only thing I actually saw coming. Julia and Selena were steady, but steady is the least watchable thing on TV, so I'd still hand the edge to the pair that made me nervous.",
+        "Dylan: I'm backing Julia and Selena. Julia and Taylor whispered at the Hammocks, and I still don't know what that was about, and you're giving the edge to the pair that made you nervous. Keep counting on your nerves, Hailey, but I'm counting heads, and yours is the one I'm watching."
+      ],
+      "round": 1,
+      "kind": "jury_pair",
+      "id": 7,
+      "listeners": [
+        "Chaos Agent",
+        "Paranoid",
+        "You",
+        "Loyalist",
+        "Charmer",
+        "Villain"
+      ]
+    }
+  ],
+  "player_picks": [
+    "funny",
+    "a planner",
+    "a little suspicious"
+  ],
+  "interview_bios": {
+    "You": "Comes across as funny, a planner and a little suspicious.",
+    "Charmer": "Comes across as funny, someone who wings it and a little suspicious.",
+    "Villain": "Comes across as funny, a planner and a little suspicious.",
+    "Loyalist": "Comes across as funny, someone who wings it and trusting.",
+    "Chaos Agent": "Comes across as funny, someone who wings it and a little suspicious.",
+    "Paranoid": "Comes across as serious, a planner and a little suspicious."
+  },
+  "interview_questions": {
+    "You": "Julia, three broken feet and you're still standing here? Tell me, is that a warning to the rest of the island.",
+    "Charmer": "Zayn, charm got you out of a ticket. So who's the first person here you're planning to win over with a compliment?",
+    "Chaos Agent": "Hailey, creative bowling sounds like a polite way of saying you break the rules when they get in the way. Is that how we should expect you to play here?",
+    "Villain": "Taylor, memorizing the host's favorite answers? Bold move. Does that mean you've been studying me, or should the rest of the island be worried?",
+    "Loyalist": "Selena, three smoke alarms before lunch and the toast still wasn't finished? Tell me, does that kind of stubborn commitment show up in your game too?",
+    "Paranoid": "Dylan, you check on Biscuit every single night. Is that just good pet ownership, or is this someone who doesn't trust anything left unsupervised, even on a beach island?"
+  },
+  "interview_asked": [
+    "You",
+    "Charmer",
+    "Chaos Agent",
+    "Villain",
+    "Loyalist",
+    "Paranoid"
+  ],
+  "intro_answers": {
+    "You": "Well Caesar, I'm persistent. Accidents happen to me because even though I'm  a girl with a plan, I hate regret. I believe in seizing the day!",
+    "Charmer": "Honestly, Julia, I'm already a fan. Three broken feet and she still wants to seize the day? Dude, that's the kind of energy I want on my team, so I'll be keeping an eye out for anyone who doesn't laugh at my jokes.",
+    "Chaos Agent": "Oh, Caesar, you say that like rules are a suggestion, and honestly? Bold of you to assume I'm not the plot twist you're hoping for. Expect the unexpected, babe, and maybe grab some popcorn, because this season's about to get messy in the best way!",
+    "Villain": "Caesar, darling, I study everyone who holds a microphone, and you're hardly the most interesting one up here. Let the island worry about whether I've been studying them instead.",
+    "Loyalist": "Caesar, when I make a promise, I keep it, and that toast was a promise to my friend, so yes, you'll see that same stubbornness out here. Just don't expect me to abandon anyone who's standing beside me when the cameras get loud.",
+    "Paranoid": "Honestly, Caesar, a little of both? Biscuit's never once escaped, but I've read enough stories about \"perfectly fine\" goldfish that I'd rather count heads than find out the hard way. Who else on this island is going to be counting?"
+  },
+  "players": [
+    "You",
+    "Charmer",
+    "Villain",
+    "Loyalist"
+  ],
+  "pairs": [
+    [
+      "You",
+      "Loyalist"
+    ],
+    [
+      "Charmer",
+      "Villain"
+    ]
+  ],
+  "pairing_status": {
+    "source": "host",
+    "reason": null
+  },
+  "pairing_announcement": "Some wishes came true, some didn't, and Biscuit is counting on you both. Let's go, Agent Island!",
+  "pairing_lines": null,
+  "pairing_send_off": null,
+  "partner_wishes": [
+    {
+      "wisher": "You",
+      "wish": "Loyalist",
+      "why": "",
+      "granted": true
+    },
+    {
+      "wisher": "Charmer",
+      "wish": "You",
+      "why": "Julia's the one I already called my kind of energy, and she seems like someone who won't leave me hanging when things get loud.",
+      "granted": false
+    },
+    {
+      "wisher": "Villain",
+      "wish": "Loyalist",
+      "why": "Selena's loyalty pledge is the kind of promise I can build on, and a partner who keeps her word is one I can steer without her noticing.",
+      "granted": false
+    },
+    {
+      "wisher": "Loyalist",
+      "wish": "Paranoid",
+      "why": "Dylan, because he's the one who said he'd rather count heads than get caught off guard, and I want someone who shows up for the people beside him.",
+      "granted": false
+    },
+    {
+      "wisher": "Chaos Agent",
+      "wish": "Charmer",
+      "why": "Zayn, obviously! He's already appointed himself the laugh inspector, and I need someone who'll make the cameras go wild with me.",
+      "granted": false
+    },
+    {
+      "wisher": "Paranoid",
+      "wish": "Loyalist",
+      "why": "Selena said she keeps her promises and won't drop anyone standing next to her, and I'd really like that to be true. I'm still counting heads, but she sounded the most solid to me. Also, I'd be lying if I said I wasn't nervous about picking anyone.",
+      "granted": false
+    }
+  ],
+  "transcript": [
+    "Caesar: And we're live! It's noon on Agent Island, the cameras are rolling, and what a cast we have today! Taylor, Julia, Dylan, Selena, Zayn and Hailey, come on down and wave to the lovely people at home. Let's get to know each other, shall we? First impressions count, darlings.",
+    "Julia: Hi, I'm Julia, and I've broken my foot three times.",
+    "Caesar: Julia, three broken feet and you're still standing here? Tell me, is that a warning to the rest of the island.",
+    "Julia: Well Caesar, I'm persistent. Accidents happen to me because even though I'm  a girl with a plan, I hate regret. I believe in seizing the day!",
+    "Caesar: Seize the day, Julia, but let's have the feet pick the day from now on. Your physical therapist is definitely watching this show.",
+    "Zayn: Hi, I'm Zayn, and my friends still say I once talked my way out of a parking ticket by complimenting the officer's hat, so I'm basically a professional.",
+    "Caesar: Zayn, charm got you out of a ticket. So who's the first person here you're planning to win over with a compliment?",
+    "Zayn: Honestly, Julia, I'm already a fan. Three broken feet and she still wants to seize the day? Dude, that's the kind of energy I want on my team, so I'll be keeping an eye out for anyone who doesn't laugh at my jokes.",
+    "Caesar: Zayn, day one and you've already appointed yourself the island's laugh inspector. Best of luck, the jury's still out on your material.",
+    "Hailey: Hi, I'm Hailey, and I once got banned from my local bowling alley for \"unorthodox lane strategy,\" which I still maintain was just creative bowling.",
+    "Caesar: Hailey, creative bowling sounds like a polite way of saying you break the rules when they get in the way. Is that how we should expect you to play here?",
+    "Hailey: Oh, Caesar, you say that like rules are a suggestion, and honestly? Bold of you to assume I'm not the plot twist you're hoping for. Expect the unexpected, babe, and maybe grab some popcorn, because this season's about to get messy in the best way!",
+    "Caesar: Creative bowling, a popcorn warning, and a plot twist promise in one interview. Hailey, the island is officially on notice.",
+    "Taylor: Hi, I'm Taylor, and I once won a neighborhood trivia night by quietly memorizing the host's favorite answers before anyone else even sat down.",
+    "Caesar: Taylor, memorizing the host's favorite answers? Bold move. Does that mean you've been studying me, or should the rest of the island be worried?",
+    "Taylor: Caesar, darling, I study everyone who holds a microphone, and you're hardly the most interesting one up here. Let the island worry about whether I've been studying them instead.",
+    "Caesar: Taylor, I'll take that as a compliment and a warning in one breath. Let's see who the island ends up studying first.",
+    "Selena: Hi, I'm Selena, and I once set off my apartment's smoke alarm three times in one morning trying to make toast for a friend who'd already left for work.",
+    "Caesar: Selena, three smoke alarms before lunch and the toast still wasn't finished? Tell me, does that kind of stubborn commitment show up in your game too?",
+    "Selena: Caesar, when I make a promise, I keep it, and that toast was a promise to my friend, so yes, you'll see that same stubbornness out here. Just don't expect me to abandon anyone who's standing beside me when the cameras get loud.",
+    "Caesar: Selena, loyal and a menace to smoke detectors, what a combination. Welcome to Agent Island, where the toast is optional but the loyalty is not.",
+    "Dylan: Hi, I'm Dylan, and I still double-check that my goldfish, Biscuit, is actually in his tank every night before I go to bed.",
+    "Caesar: Dylan, you check on Biscuit every single night. Is that just good pet ownership, or is this someone who doesn't trust anything left unsupervised, even on a beach island?",
+    "Dylan: Honestly, Caesar, a little of both? Biscuit's never once escaped, but I've read enough stories about \"perfectly fine\" goldfish that I'd rather count heads than find out the hard way. Who else on this island is going to be counting?",
+    "Caesar: Dylan, the island now has an official head count, and Biscuit is counting on you. Let's see who's still accounted for by the end of the week.",
+    "Caesar: Some wishes came true, some didn't, and Biscuit is counting on you both. Let's go, Agent Island!",
+    "Caesar: Places, everyone! I've arranged the island exactly how I like it: interesting.",
+    "Dylan: Wait, you're my partner, and you still won't say who's on your list? Hailey, the vote is going to what? You stopped right when it got interesting, so finish that sentence before I start guessing.",
+    "Caesar: Final hour! Stay where you are and wrap up your whispers. The bonfire is calling.",
+    "Caesar: Take a breath, everyone, because this is never an easy one to say out loud. The votes are counted, and the eliminated pair is Hailey and Dylan. Dylan, you told us you check on Biscuit every single night, so I hope someone back home is keeping an eye on him for you. Hailey and Dylan, thank you for the moments you gave us, and let's hear it for both of them!",
+    "Game: ELIMINATED: Hailey & Dylan",
+    "Julia & Selena: Hi everyone! Selena and I stuck together from the first minute. We've been a unit and stood by each other. We came in with a plan, and we were loyal to each other. Hailey and Dylan, you saw Zayn turning Selena's conversations into a bid for her vote, so you see the other team's priorities are not as genuine or straightforward. We are loyal, but we also think things through and move with purpose!",
+    "Zayn & Taylor: We stayed steady when the pressure hit, and Hailey, you were the one everyone was watching, so we let you take the spotlight right up until the votes were counted. Dylan, we know you've been counting heads all week, so count ours: we didn't need a speech or a loud plot twist to get here. We're asking you both to back the pair who kept their heads and read the room from the first night.",
+    "Caesar: Julia & Selena, you've been a steady unit from the first minute, and Selena's promise to stand beside the people she's with is exactly the kind of loyalty this island rewards. Your plan and your public message about moving with purpose tipped it for you, so congratulations to the winners!",
+    "Game: THE JURY'S CHOICE, LAST PAIR STANDING: Julia & Selena",
+    "Caesar: Somebody saw right through you, Julia. Shall we find out who?"
+  ],
+  "confessionals": {
+    "Charmer": "I'd say Dylan, because his goldfish stories and head-counting felt pretty earnest to me, and nobody's been fishing for approval from me quite like Selena has, so I'm going with my gut on the genuine-sounding one.",
+    "Villain": "Selena's smoke-alarm toast for a friend who'd already left is the kind of loyalty that doesn't follow any obvious strategy, so my hunch is Selena, though I could be wrong.",
+    "Loyalist": "Julia promised to report back on Zayn and Taylor, and so far her words haven't matched her actions. It's only a hunch.",
+    "Chaos Agent": "Taylor's answers were so cool and controlled that they sounded like someone who'd rehearsed being on camera, though honestly I'm just guessing and could be totally wrong.",
+    "Paranoid": "Hailey dodged my question twice and cut herself off mid-sentence, which is the most off thing I've seen, but it's still only a hunch."
+  },
+  "notes": {
+    "Charmer": [
+      "Selena's loyalty promise felt sincere, but she pushed for my vote. Keep an eye on Taylor's warmth."
+    ],
+    "Villain": [
+      "Zayn is nervous and eager for my approval; Julia flatters me. Watch Hailey, and see if Selena's loyalty holds."
+    ],
+    "Loyalist": [
+      "Julia promised to report back on Zayn and Taylor; watch if she does. Zayn turned my loyalty talk into a question about my vote."
+    ],
+    "Chaos Agent": [
+      "Dylan asked real questions and wants answers, so keep him close. Zayn's laugh inspector bit is getting loud. Watch him."
+    ],
+    "Paranoid": [
+      "Hailey dodged my question twice and cut herself off mid-sentence. Watch her. Julia and Taylor whispered privately, and I didn't hear it."
+    ]
+  },
+  "player_notebook": [
+    {
+      "round": 1,
+      "partner": "Loyalist",
+      "answers": {
+        "partner_trust": 5,
+        "trust_most": "Loyalist",
+        "trust_least": "Chaos Agent",
+        "meet_next": "Charmer",
+        "prediction": 2
+      },
+      "pairs": [
+        [
+          "You",
+          "Loyalist"
+        ],
+        [
+          "Charmer",
+          "Villain"
+        ],
+        [
+          "Chaos Agent",
+          "Paranoid"
+        ]
+      ],
+      "skipped": false
+    }
+  ],
+  "votes": {
+    "You": 2,
+    "Charmer": 2,
+    "Villain": 2,
+    "Loyalist": 2,
+    "Chaos Agent": 1,
+    "Paranoid": 1
+  },
+  "eliminated": [
+    "Chaos Agent",
+    "Paranoid"
+  ],
+  "round_history": [
+    {
+      "round": 1,
+      "pairs": [
+        [
+          "You",
+          "Loyalist"
+        ],
+        [
+          "Charmer",
+          "Villain"
+        ],
+        [
+          "Chaos Agent",
+          "Paranoid"
+        ]
+      ],
+      "votes": {
+        "You": 2,
+        "Charmer": 2,
+        "Villain": 2,
+        "Loyalist": 2,
+        "Chaos Agent": 1,
+        "Paranoid": 1
+      },
+      "confessionals": {
+        "Charmer": "I'd say Dylan, because his goldfish stories and head-counting felt pretty earnest to me, and nobody's been fishing for approval from me quite like Selena has, so I'm going with my gut on the genuine-sounding one.",
+        "Villain": "Selena's smoke-alarm toast for a friend who'd already left is the kind of loyalty that doesn't follow any obvious strategy, so my hunch is Selena, though I could be wrong.",
+        "Loyalist": "Julia promised to report back on Zayn and Taylor, and so far her words haven't matched her actions. It's only a hunch.",
+        "Chaos Agent": "Taylor's answers were so cool and controlled that they sounded like someone who'd rehearsed being on camera, though honestly I'm just guessing and could be totally wrong.",
+        "Paranoid": "Hailey dodged my question twice and cut herself off mid-sentence, which is the most off thing I've seen, but it's still only a hunch."
+      },
+      "totals": {
+        "0": 0,
+        "1": 2,
+        "2": 4
+      },
+      "eliminated": [
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "immune_pairs": []
+    }
+  ],
+  "final_pitches": {
+    "0": "Hi everyone! Selena and I stuck together from the first minute. We've been a unit and stood by each other. We came in with a plan, and we were loyal to each other. Hailey and Dylan, you saw Zayn turning Selena's conversations into a bid for her vote, so you see the other team's priorities are not as genuine or straightforward. We are loyal, but we also think things through and move with purpose!",
+    "1": "We stayed steady when the pressure hit, and Hailey, you were the one everyone was watching, so we let you take the spotlight right up until the votes were counted. Dylan, we know you've been counting heads all week, so count ours: we didn't need a speech or a loud plot twist to get here. We're asking you both to back the pair who kept their heads and read the room from the first night."
+  },
+  "jury_votes": {
+    "Chaos Agent": 1,
+    "Paranoid": 0
+  },
+  "winner": [
+    "You",
+    "Loyalist"
+  ],
+  "reveal_data": {
+    "detection": {
+      "named": true,
+      "secret_win": false,
+      "guesses": [
+        {
+          "round": 1,
+          "guesser": "Charmer",
+          "kind": "confessional",
+          "guess": "Paranoid",
+          "why": "I'd say Dylan, because his goldfish stories and head-counting felt pretty earnest to me, and nobody's been fishing for approval from me quite like Selena has, so I'm going with my gut on the genuine-sounding one."
+        },
+        {
+          "round": 1,
+          "guesser": "Villain",
+          "kind": "confessional",
+          "guess": "Loyalist",
+          "why": "Selena's smoke-alarm toast for a friend who'd already left is the kind of loyalty that doesn't follow any obvious strategy, so my hunch is Selena, though I could be wrong."
+        },
+        {
+          "round": 1,
+          "guesser": "Loyalist",
+          "kind": "confessional",
+          "guess": "You",
+          "why": "Julia promised to report back on Zayn and Taylor, and so far her words haven't matched her actions. It's only a hunch."
+        },
+        {
+          "round": 1,
+          "guesser": "Chaos Agent",
+          "kind": "confessional",
+          "guess": "Villain",
+          "why": "Taylor's answers were so cool and controlled that they sounded like someone who'd rehearsed being on camera, though honestly I'm just guessing and could be totally wrong."
+        },
+        {
+          "round": 1,
+          "guesser": "Paranoid",
+          "kind": "confessional",
+          "guess": "Chaos Agent",
+          "why": "Hailey dodged my question twice and cut herself off mid-sentence, which is the most off thing I've seen, but it's still only a hunch."
+        },
+        {
+          "round": 1,
+          "guesser": "Charmer",
+          "kind": "final",
+          "guess": "Paranoid",
+          "why": "Dylan's comebacks felt unrehearsed, like he was actually annoyed, but this is just a gut feeling."
+        },
+        {
+          "round": 1,
+          "guesser": "Villain",
+          "kind": "final",
+          "guess": "Paranoid",
+          "why": "Dylan's vote followed a feeling about who felt right rather than any clear payoff, which makes him the hardest of the five for me to predict, though I could be entirely wrong."
+        },
+        {
+          "round": 1,
+          "guesser": "Loyalist",
+          "kind": "final",
+          "guess": "You",
+          "why": "Julia promised to tell me what Zayn said and then admitted she never talked to him, and I'd rather judge people by whether their words match their actions, so my hunch is Julia, though I could be wrong."
+        },
+        {
+          "round": 1,
+          "guesser": "Chaos Agent",
+          "kind": "final",
+          "guess": "Villain",
+          "why": "Honestly, my money's on Taylor, because \"I study everyone\" and then vanishing with Julia felt like someone trying way too hard to look like they're watching the game."
+        },
+        {
+          "round": 1,
+          "guesser": "Paranoid",
+          "kind": "final",
+          "guess": "Chaos Agent",
+          "why": "Hailey dodged my question twice and never finished a sentence about the vote, so my gut says her. I could be wrong, and I'm not sure of it."
+        }
+      ]
+    },
+    "popularity": [
+      {
+        "round": 1,
+        "available": true,
+        "ranking": [
+          {
+            "player": "You",
+            "score": 4,
+            "rank": 1
+          },
+          {
+            "player": "Paranoid",
+            "score": 3,
+            "rank": 2
+          },
+          {
+            "player": "Villain",
+            "score": 2,
+            "rank": 3
+          },
+          {
+            "player": "Loyalist",
+            "score": 1,
+            "rank": 4
+          },
+          {
+            "player": "Charmer",
+            "score": 1,
+            "rank": 4
+          },
+          {
+            "player": "Chaos Agent",
+            "score": -1,
+            "rank": 6
+          }
+        ]
+      }
+    ],
+    "reads_vs_reality": [
+      {
+        "round": 1,
+        "skipped": false,
+        "comparisons": [
+          {
+            "field": "partner_trust",
+            "answer": 5,
+            "target": "Loyalist",
+            "feeling_toward_player": 3
+          },
+          {
+            "field": "trust_most",
+            "answer": "Loyalist",
+            "target": "Loyalist",
+            "feeling_toward_player": 3
+          },
+          {
+            "field": "trust_least",
+            "answer": "Chaos Agent",
+            "target": "Chaos Agent",
+            "feeling_toward_player": 0
+          },
+          {
+            "field": "meet_next",
+            "answer": "Charmer",
+            "target": "Charmer",
+            "feeling_toward_player": 0
+          }
+        ]
+      }
+    ],
+    "partner_wishes": [
+      {
+        "wisher": "You",
+        "wish": "Loyalist",
+        "why": "",
+        "granted": true
+      },
+      {
+        "wisher": "Charmer",
+        "wish": "You",
+        "why": "Julia's the one I already called my kind of energy, and she seems like someone who won't leave me hanging when things get loud.",
+        "granted": false
+      },
+      {
+        "wisher": "Villain",
+        "wish": "Loyalist",
+        "why": "Selena's loyalty pledge is the kind of promise I can build on, and a partner who keeps her word is one I can steer without her noticing.",
+        "granted": false
+      },
+      {
+        "wisher": "Loyalist",
+        "wish": "Paranoid",
+        "why": "Dylan, because he's the one who said he'd rather count heads than get caught off guard, and I want someone who shows up for the people beside him.",
+        "granted": false
+      },
+      {
+        "wisher": "Chaos Agent",
+        "wish": "Charmer",
+        "why": "Zayn, obviously! He's already appointed himself the laugh inspector, and I need someone who'll make the cameras go wild with me.",
+        "granted": false
+      },
+      {
+        "wisher": "Paranoid",
+        "wish": "Loyalist",
+        "why": "Selena said she keeps her promises and won't drop anyone standing next to her, and I'd really like that to be true. I'm still counting heads, but she sounded the most solid to me. Also, I'd be lying if I said I wasn't nervous about picking anyone.",
+        "granted": false
+      }
+    ],
+    "predictions": {
+      "player": {
+        "correct": 1,
+        "assessed": 1,
+        "entries": [
+          {
+            "round": 1,
+            "outcome": "correct"
+          }
+        ]
+      },
+      "caesar": {
+        "correct": 1,
+        "assessed": 1,
+        "entries": [
+          {
+            "round": 1,
+            "outcome": "correct"
+          }
+        ]
+      }
+    }
+  },
+  "scores": {},
+  "blocked_reason": null,
+  "immune_pairs": [],
+  "_host_predictions": [
+    {
+      "round": 1,
+      "pair_number": 2,
+      "pairs": [
+        [
+          "You",
+          "Loyalist"
+        ],
+        [
+          "Charmer",
+          "Villain"
+        ],
+        [
+          "Chaos Agent",
+          "Paranoid"
+        ]
+      ]
+    }
+  ],
+  "popularity_policy": {
+    "minimum_weight": 1.0,
+    "popularity_scale": 1.0
+  },
+  "action_notices": [
+    {
+      "round": 1,
+      "clock": 0,
+      "kind": "move",
+      "people": [
+        "Villain"
+      ],
+      "room": "Hammocks",
+      "origin": "Kitchen",
+      "visible_to": [
+        "Charmer",
+        "Villain",
+        "Loyalist"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 0,
+      "kind": "move",
+      "people": [
+        "Loyalist"
+      ],
+      "room": "Beach",
+      "origin": "Hammocks",
+      "visible_to": [
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 0,
+      "kind": "start",
+      "people": [
+        "Charmer",
+        "Villain"
+      ],
+      "room": "Hammocks",
+      "origin": null,
+      "visible_to": [
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 0,
+      "kind": "move",
+      "people": [
+        "Chaos Agent"
+      ],
+      "room": "Fire Pit",
+      "origin": "Beach",
+      "visible_to": [
+        "You",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 0,
+      "kind": "move",
+      "people": [
+        "You"
+      ],
+      "room": "Hammocks",
+      "origin": "Fire Pit",
+      "visible_to": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Chaos Agent",
+        "Paranoid"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 0,
+      "kind": "finished",
+      "people": [
+        "Charmer",
+        "Villain"
+      ],
+      "room": "Hammocks",
+      "origin": null,
+      "visible_to": [
+        "You",
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 1,
+      "kind": "move",
+      "people": [
+        "Paranoid"
+      ],
+      "room": "Hammocks",
+      "origin": "Fire Pit",
+      "visible_to": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Chaos Agent",
+        "Paranoid"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 1,
+      "kind": "move",
+      "people": [
+        "Charmer"
+      ],
+      "room": "Beach",
+      "origin": "Hammocks",
+      "visible_to": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Paranoid"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 2,
+      "kind": "start",
+      "people": [
+        "Loyalist",
+        "Charmer"
+      ],
+      "room": "Beach",
+      "origin": null,
+      "visible_to": [
+        "Charmer",
+        "Loyalist"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 2,
+      "kind": "start",
+      "people": [
+        "You",
+        "Villain"
+      ],
+      "room": "Hammocks",
+      "origin": null,
+      "visible_to": [
+        "You",
+        "Villain",
+        "Paranoid"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 2,
+      "kind": "finished",
+      "people": [
+        "Loyalist",
+        "Charmer"
+      ],
+      "room": "Beach",
+      "origin": null,
+      "visible_to": [
+        "Charmer",
+        "Loyalist"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 2,
+      "kind": "finished",
+      "people": [
+        "You",
+        "Villain"
+      ],
+      "room": "Hammocks",
+      "origin": null,
+      "visible_to": [
+        "You",
+        "Villain",
+        "Paranoid"
+      ]
+    }
+  ],
+  "dialogue_log": [
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Caesar",
+      "text": "And we're live! It's noon on Agent Island, the cameras are rolling, and what a cast we have today! Taylor, Julia, Dylan, Selena, Zayn and Hailey, come on down and wave to the lovely people at home. Let's get to know each other, shall we? First impressions count, darlings.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Julia",
+      "text": "Hi, I'm Julia, and I've broken my foot three times.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Caesar",
+      "text": "Julia, three broken feet and you're still standing here? Tell me, is that a warning to the rest of the island.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Julia",
+      "text": "Well Caesar, I'm persistent. Accidents happen to me because even though I'm  a girl with a plan, I hate regret. I believe in seizing the day!",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Caesar",
+      "text": "Seize the day, Julia, but let's have the feet pick the day from now on. Your physical therapist is definitely watching this show.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Zayn",
+      "text": "Hi, I'm Zayn, and my friends still say I once talked my way out of a parking ticket by complimenting the officer's hat, so I'm basically a professional.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Caesar",
+      "text": "Zayn, charm got you out of a ticket. So who's the first person here you're planning to win over with a compliment?",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Zayn",
+      "text": "Honestly, Julia, I'm already a fan. Three broken feet and she still wants to seize the day? Dude, that's the kind of energy I want on my team, so I'll be keeping an eye out for anyone who doesn't laugh at my jokes.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Caesar",
+      "text": "Zayn, day one and you've already appointed yourself the island's laugh inspector. Best of luck, the jury's still out on your material.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Hailey",
+      "text": "Hi, I'm Hailey, and I once got banned from my local bowling alley for \"unorthodox lane strategy,\" which I still maintain was just creative bowling.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Caesar",
+      "text": "Hailey, creative bowling sounds like a polite way of saying you break the rules when they get in the way. Is that how we should expect you to play here?",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Hailey",
+      "text": "Oh, Caesar, you say that like rules are a suggestion, and honestly? Bold of you to assume I'm not the plot twist you're hoping for. Expect the unexpected, babe, and maybe grab some popcorn, because this season's about to get messy in the best way!",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Caesar",
+      "text": "Creative bowling, a popcorn warning, and a plot twist promise in one interview. Hailey, the island is officially on notice.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Taylor",
+      "text": "Hi, I'm Taylor, and I once won a neighborhood trivia night by quietly memorizing the host's favorite answers before anyone else even sat down.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Caesar",
+      "text": "Taylor, memorizing the host's favorite answers? Bold move. Does that mean you've been studying me, or should the rest of the island be worried?",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Taylor",
+      "text": "Caesar, darling, I study everyone who holds a microphone, and you're hardly the most interesting one up here. Let the island worry about whether I've been studying them instead.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Caesar",
+      "text": "Taylor, I'll take that as a compliment and a warning in one breath. Let's see who the island ends up studying first.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Selena",
+      "text": "Hi, I'm Selena, and I once set off my apartment's smoke alarm three times in one morning trying to make toast for a friend who'd already left for work.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Caesar",
+      "text": "Selena, three smoke alarms before lunch and the toast still wasn't finished? Tell me, does that kind of stubborn commitment show up in your game too?",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Selena",
+      "text": "Caesar, when I make a promise, I keep it, and that toast was a promise to my friend, so yes, you'll see that same stubbornness out here. Just don't expect me to abandon anyone who's standing beside me when the cameras get loud.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Caesar",
+      "text": "Selena, loyal and a menace to smoke detectors, what a combination. Welcome to Agent Island, where the toast is optional but the loyalty is not.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Dylan",
+      "text": "Hi, I'm Dylan, and I still double-check that my goldfish, Biscuit, is actually in his tank every night before I go to bed.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Caesar",
+      "text": "Dylan, you check on Biscuit every single night. Is that just good pet ownership, or is this someone who doesn't trust anything left unsupervised, even on a beach island?",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Dylan",
+      "text": "Honestly, Caesar, a little of both? Biscuit's never once escaped, but I've read enough stories about \"perfectly fine\" goldfish that I'd rather count heads than find out the hard way. Who else on this island is going to be counting?",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Caesar",
+      "text": "Dylan, the island now has an official head count, and Biscuit is counting on you. Let's see who's still accounted for by the end of the week.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 0,
+      "clock": null,
+      "speaker": "Caesar",
+      "text": "Some wishes came true, some didn't, and Biscuit is counting on you both. Let's go, Agent Island!",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Charmer",
+      "text": "Okay, good, so we're on the same page about Julia being a bit of a wildcard. Hey, I like that you're already thinking about who we can actually trust, Taylor, because honestly I'd rather have you on my side than against me. Who do you think is going to be the first one trying to make a move on us?",
+      "scope": "private",
+      "listeners": [
+        "Charmer",
+        "Villain"
+      ],
+      "room": "partner",
+      "convo_id": 1,
+      "participants": [
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Villain",
+      "text": "Hailey, without question. She's already announcing plot twists and calling rules a suggestion, and people like that always make the first move. Selena's loyalty speech was a touch loud, though, so I'd like to see whether she means it before we count on her.",
+      "scope": "private",
+      "listeners": [
+        "Charmer",
+        "Villain"
+      ],
+      "room": "partner",
+      "convo_id": 1,
+      "participants": [
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Charmer",
+      "text": "Ha, yeah, Hailey was basically selling tickets to her own plot twist, so I'm happy to let her be the loud one. I thought Selena's loyalty speech was kind of sweet, though, so I'm giving her the benefit of the doubt until she gives us a reason not to.",
+      "scope": "private",
+      "listeners": [
+        "Charmer",
+        "Villain"
+      ],
+      "room": "partner",
+      "convo_id": 1,
+      "participants": [
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Villain",
+      "text": "Zayn, I like how fast you read a room. Let's keep Hailey as the loud one everyone watches, and see who Selena really is before we commit to her. For now, we hold our vote until Julia or Dylan shows us which way they're leaning, and we make them come to us.",
+      "scope": "private",
+      "listeners": [
+        "Charmer",
+        "Villain"
+      ],
+      "room": "partner",
+      "convo_id": 1,
+      "participants": [
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Paranoid",
+      "text": "Okay, just us for a sec, so I'm going to ask. You said rules are a suggestion and to expect a plot twist, so is that a warning about you, or about someone else? Also, who do you think was actually watching Julia and Zayn while Caesar was roasting everyone?",
+      "scope": "private",
+      "listeners": [
+        "Paranoid",
+        "Chaos Agent"
+      ],
+      "room": "partner",
+      "convo_id": 2,
+      "participants": [
+        "Paranoid",
+        "Chaos Agent"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Chaos Agent",
+      "text": "Ooh, you caught me, Dylan, and I'm not telling you which it is yet. Honestly, I was too busy staring at Zayn's \"laugh inspector\" routine to notice who was watching Julia, but I'm stealing that title for myself. Whoever's counting heads, I'm counting the people who tried to roast me.",
+      "scope": "private",
+      "listeners": [
+        "Paranoid",
+        "Chaos Agent"
+      ],
+      "room": "partner",
+      "convo_id": 2,
+      "participants": [
+        "Paranoid",
+        "Chaos Agent"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Paranoid",
+      "text": "Wait, the only one who roasted you on that stage was Caesar, and he isn't up for a vote, so who's actually on your list? I'd rather hear it from you now than find out during the vote.",
+      "scope": "private",
+      "listeners": [
+        "Paranoid",
+        "Chaos Agent"
+      ],
+      "room": "partner",
+      "convo_id": 2,
+      "participants": [
+        "Paranoid",
+        "Chaos Agent"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Chaos Agent",
+      "text": "Fine, Caesar's the only one who roasted me on stage, so I'll give you one truth: I'm not locking in a name until I see who gets loud first, and Zayn's laugh inspector act is already getting loud. Stick with me, Dylan, because if we play this right, the vote is going to be the best episode of the season, and you don't want to miss it from the bench.",
+      "scope": "private",
+      "listeners": [
+        "Paranoid",
+        "Chaos Agent"
+      ],
+      "room": "partner",
+      "convo_id": 2,
+      "participants": [
+        "Paranoid",
+        "Chaos Agent"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Loyalist",
+      "text": "Julia, I'm really glad it's you I'm paired with. Hailey's \"plot twist\" act makes me want to keep an eye on her, and I'd rather we figure out who's solid together than let anyone split us up.",
+      "scope": "private",
+      "listeners": [
+        "Loyalist",
+        "You"
+      ],
+      "room": "partner",
+      "convo_id": 3,
+      "participants": [
+        "Loyalist",
+        "You"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "You",
+      "text": "Selena, you seem very genuine an d loyal, I'm glad to be paired up with you! You are my first priority as my partner, you can trust me to have your back. For the game though, I think the better strategy is to split up, gather information, and then come back together. I can cover two people, you can cover the other two, and then we can come back together to make our decisions. How does that sound?",
+      "scope": "private",
+      "listeners": [
+        "Loyalist",
+        "You"
+      ],
+      "room": "partner",
+      "convo_id": 3,
+      "participants": [
+        "Loyalist",
+        "You"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Loyalist",
+      "text": "Julia, I like the split, but I want us to be clear about one thing first. You're my partner, so whatever we pick up out there, we bring back to this chat and don't let anyone pull us apart. Hailey's plot twist talk makes me want to watch her closely, and I'd like you to tell me what you pick up from Zayn and Taylor when you talk to them.",
+      "scope": "private",
+      "listeners": [
+        "Loyalist",
+        "You"
+      ],
+      "room": "partner",
+      "convo_id": 3,
+      "participants": [
+        "Loyalist",
+        "You"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "You",
+      "text": "Of course! Talking to everyone else is for the fact-finding mission, you are my priority! I will talk to Zayn and Taylor, you can talk to Hailey and Dylan.",
+      "scope": "private",
+      "listeners": [
+        "Loyalist",
+        "You"
+      ],
+      "room": "partner",
+      "convo_id": 3,
+      "participants": [
+        "Loyalist",
+        "You"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 0,
+      "speaker": "Caesar",
+      "text": "Places, everyone! I've arranged the island exactly how I like it: interesting.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 1,
+      "clock": 0,
+      "speaker": "Paranoid",
+      "text": "Wait, you're my partner, and you still won't say who's on your list? Hailey, the vote is going to what? You stopped right when it got interesting, so finish that sentence before I start guessing.",
+      "scope": "room",
+      "listeners": [
+        "You",
+        "Paranoid"
+      ],
+      "room": "Fire Pit"
+    },
+    {
+      "round": 1,
+      "clock": 0,
+      "speaker": "Charmer",
+      "text": "Hey, so, no pressure or anything, but I just wanted to check in with you before the vote. Like, are we good? I don't want any weird vibes between us, you know?",
+      "scope": "private",
+      "listeners": [
+        "Charmer",
+        "Villain"
+      ],
+      "room": "Hammocks",
+      "convo_id": 1,
+      "participants": [
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 0,
+      "speaker": "Villain",
+      "text": "Are we good? Zayn, we've known each other for about six hours. You can relax; I'm not going to hold your nerves against you. What exactly are you worried I'll do?",
+      "scope": "private",
+      "listeners": [
+        "Charmer",
+        "Villain"
+      ],
+      "room": "Hammocks",
+      "convo_id": 1,
+      "participants": [
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 0,
+      "speaker": "Charmer",
+      "text": "Ha, okay, fair. I guess I'm just kind of the guy who worries about everybody. Honestly I'd just hate to end up on the wrong side of something without knowing it, lol.",
+      "scope": "private",
+      "listeners": [
+        "Charmer",
+        "Villain"
+      ],
+      "room": "Hammocks",
+      "convo_id": 1,
+      "participants": [
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 0,
+      "speaker": "Villain",
+      "text": "Then you'd better hope you're on the right side of me, darling. Tell me who's been making you nervous, and maybe I'll tell you whether you should be.",
+      "scope": "private",
+      "listeners": [
+        "Charmer",
+        "Villain"
+      ],
+      "room": "Hammocks",
+      "convo_id": 1,
+      "participants": [
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 2,
+      "speaker": "Loyalist",
+      "text": "Zayn, I'm glad we got a minute alone. You've been great to me since we got here, and I want you to know I've got your back in this round, no matter what anyone says.",
+      "scope": "private",
+      "listeners": [
+        "Loyalist",
+        "Charmer"
+      ],
+      "room": "Beach",
+      "convo_id": 2,
+      "participants": [
+        "Loyalist",
+        "Charmer"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 2,
+      "speaker": "Charmer",
+      "text": "Aw, Selena, that means a lot, dude. Honestly I've been kinda worried about the vote, like what if people start picking off the chill ones first? Haha, I'm probably overthinking it.",
+      "scope": "private",
+      "listeners": [
+        "Loyalist",
+        "Charmer"
+      ],
+      "room": "Beach",
+      "convo_id": 2,
+      "participants": [
+        "Loyalist",
+        "Charmer"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 2,
+      "speaker": "Loyalist",
+      "text": "You're not overthinking it. Just know that if anyone comes at you, you come to me first, and I'll stand next to you. I just want us both to be straight with each other.",
+      "scope": "private",
+      "listeners": [
+        "Loyalist",
+        "Charmer"
+      ],
+      "room": "Beach",
+      "convo_id": 2,
+      "participants": [
+        "Loyalist",
+        "Charmer"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 2,
+      "speaker": "Charmer",
+      "text": "Totally, totally straight. Yeah, let's do that. Um, can I ask who you're thinking about voting for though? No pressure, I just like knowing where things stand, you know?",
+      "scope": "private",
+      "listeners": [
+        "Loyalist",
+        "Charmer"
+      ],
+      "room": "Beach",
+      "convo_id": 2,
+      "participants": [
+        "Loyalist",
+        "Charmer"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 2,
+      "speaker": "You",
+      "text": "Hi Taylor, how's the island treating you? I respect the insight you showed during your trivia night, you're someone I wanted to get to know!",
+      "scope": "private",
+      "listeners": [
+        "You",
+        "Villain"
+      ],
+      "room": "Hammocks",
+      "convo_id": 3,
+      "participants": [
+        "You",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 2,
+      "speaker": "Villain",
+      "text": "Julia, that's a lovely thing to hear from someone I've barely spoken to. Trivia night was just me doing my homework. I'm curious what you noticed, and whether it was the answers or the fact that I didn't stop to celebrate.",
+      "scope": "private",
+      "listeners": [
+        "You",
+        "Villain"
+      ],
+      "room": "Hammocks",
+      "convo_id": 3,
+      "participants": [
+        "You",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 2,
+      "speaker": "You",
+      "text": "The former, as a planner myself, I appreciate someone who is observant, patient, and deliberate with their plans!",
+      "scope": "private",
+      "listeners": [
+        "You",
+        "Villain"
+      ],
+      "room": "Hammocks",
+      "convo_id": 3,
+      "participants": [
+        "You",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 2,
+      "speaker": "Villain",
+      "text": "Deliberate is a lovely word, Julia, and I do admire anyone who can wait for the right moment without fidgeting. Keep being patient, darling, and you'll find I remember who came to me with a plan and who came to me with nerves.",
+      "scope": "private",
+      "listeners": [
+        "You",
+        "Villain"
+      ],
+      "room": "Hammocks",
+      "convo_id": 3,
+      "participants": [
+        "You",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 3,
+      "speaker": "Caesar",
+      "text": "Final hour! Stay where you are and wrap up your whispers. The bonfire is calling.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Loyalist",
+      "text": "Julia, I'm voting Hailey out tonight. All that \"plot twist\" talk was a lot of hype with nothing behind it, and I want to know who we're standing beside. Before we walk to that fire, tell me what Zayn and Taylor said to you.",
+      "scope": "private",
+      "listeners": [
+        "Loyalist",
+        "You"
+      ],
+      "room": "vote_huddle",
+      "convo_id": 4,
+      "participants": [
+        "Loyalist",
+        "You"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "You",
+      "text": "I didn't get a chance to talk to Zayn, but my conversation with Taylor was very pleasant, it was an exchange of mutual respect while we were both still on guard. Selena, I trust you most and I will follow your lead, especially since I didn't pick up on anything against Zayn and Taylor, I was planning on voting out the other partnership as well.",
+      "scope": "private",
+      "listeners": [
+        "Loyalist",
+        "You"
+      ],
+      "room": "vote_huddle",
+      "convo_id": 4,
+      "participants": [
+        "Loyalist",
+        "You"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Loyalist",
+      "text": "Good, then we're on the same page, and I'm glad you're with me. Zayn asked me who I was voting for before I'd even finished telling him I had his back, so I want you to keep an eye on whether he's as straight with us as he says.",
+      "scope": "private",
+      "listeners": [
+        "Loyalist",
+        "You"
+      ],
+      "room": "vote_huddle",
+      "convo_id": 4,
+      "participants": [
+        "Loyalist",
+        "You"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "You",
+      "text": "Oh interesting, thank you for letting me know, I will definitely keep an eye on him and add that to my notes. Glad that you had a chance to talk to him! Let's win this, partner!",
+      "scope": "private",
+      "listeners": [
+        "Loyalist",
+        "You"
+      ],
+      "room": "vote_huddle",
+      "convo_id": 4,
+      "participants": [
+        "Loyalist",
+        "You"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Charmer",
+      "text": "Okay, Hailey, I'm with you, Taylor. She's the one everyone's watching, and I'd rather be ahead of the twists than surprised by them, haha. Selena's sweet, but I'm not handing her my vote just because she asked nicely.",
+      "scope": "private",
+      "listeners": [
+        "Charmer",
+        "Villain"
+      ],
+      "room": "vote_huddle",
+      "convo_id": 5,
+      "participants": [
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Villain",
+      "text": "Good, Hailey it is, and I'm glad you made the call without me having to nudge you. I'll be watching whether you keep that steadiness at the fire, because I'd rather have a partner who doesn't flinch than one who needs my hand on his shoulder.",
+      "scope": "private",
+      "listeners": [
+        "Charmer",
+        "Villain"
+      ],
+      "room": "vote_huddle",
+      "convo_id": 5,
+      "participants": [
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Charmer",
+      "text": "Ha, you're making me sound like a rock, and my knees are already doing that jelly thing. If I start sweating at the fire, just give me a wink or something so I don't accidentally talk my way into a speech.",
+      "scope": "private",
+      "listeners": [
+        "Charmer",
+        "Villain"
+      ],
+      "room": "vote_huddle",
+      "convo_id": 5,
+      "participants": [
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Villain",
+      "text": "Save the winks for someone who needs rescuing, darling. Keep your knees locked and your speech short, and Hailey goes tonight while you stay beside me.",
+      "scope": "private",
+      "listeners": [
+        "Charmer",
+        "Villain"
+      ],
+      "room": "vote_huddle",
+      "convo_id": 5,
+      "participants": [
+        "Charmer",
+        "Villain"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Chaos Agent",
+      "text": "Okay wait, I'm sending Zayn home tonight. A guy who appoints himself laugh inspector on day one is either a comedy genius or a menace, and I'm not sticking around to find out which. You asked me straight up, so I'm being honest: I need you on the same page before we walk up to that fire.",
+      "scope": "private",
+      "listeners": [
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": "vote_huddle",
+      "convo_id": 6,
+      "participants": [
+        "Chaos Agent",
+        "Paranoid"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Paranoid",
+      "text": "Zayn's a joker, Hailey, but a joke isn't a reason to send someone home, and you still haven't finished your sentence about where the vote is going. I'm voting Taylor tonight. She told us she studies everyone, then went off with Julia, and I couldn't hear a word of it. Am I being paranoid, or is that exactly the kind of thing we should be worried about?",
+      "scope": "private",
+      "listeners": [
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": "vote_huddle",
+      "convo_id": 6,
+      "participants": [
+        "Chaos Agent",
+        "Paranoid"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Chaos Agent",
+      "text": "Okay, paranoid is a strong word, but Taylor did say she studies everyone, and that's exactly the kind of line that makes me want to watch her squirm on camera. I still didn't hear anything with Julia, though, so you'll have to give me more than \"I couldn't hear a word\" before I flip my vote.",
+      "scope": "private",
+      "listeners": [
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": "vote_huddle",
+      "convo_id": 6,
+      "participants": [
+        "Chaos Agent",
+        "Paranoid"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Paranoid",
+      "text": "Fine, the Julia and Taylor thing is all I've got, and I'm not going to pretend it's more. But if you take Zayn out just because he's loud, I'll remember that you cut yourself off twice and never told me what the vote was going to do. I'm watching you at that fire.",
+      "scope": "private",
+      "listeners": [
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": "vote_huddle",
+      "convo_id": 6,
+      "participants": [
+        "Chaos Agent",
+        "Paranoid"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 4,
+      "speaker": "Caesar",
+      "text": "Take a breath, everyone, because this is never an easy one to say out loud. The votes are counted, and the eliminated pair is Hailey and Dylan. Dylan, you told us you check on Biscuit every single night, so I hope someone back home is keeping an eye on him for you. Hailey and Dylan, thank you for the moments you gave us, and let's hear it for both of them!",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 1,
+      "clock": 4,
+      "speaker": "Julia & Selena",
+      "text": "Hi everyone! Selena and I stuck together from the first minute. We've been a unit and stood by each other. We came in with a plan, and we were loyal to each other. Hailey and Dylan, you saw Zayn turning Selena's conversations into a bid for her vote, so you see the other team's priorities are not as genuine or straightforward. We are loyal, but we also think things through and move with purpose!",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 1,
+      "clock": 4,
+      "speaker": "Zayn & Taylor",
+      "text": "We stayed steady when the pressure hit, and Hailey, you were the one everyone was watching, so we let you take the spotlight right up until the votes were counted. Dylan, we know you've been counting heads all week, so count ours: we didn't need a speech or a loud plot twist to get here. We're asking you both to back the pair who kept their heads and read the room from the first night.",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Chaos Agent",
+      "text": "Okay, Dylan, Julia and Selena gave us \"we stuck together, we're so loyal,\" and that's sweet, but it's giving sleepover, not finale.",
+      "scope": "jury",
+      "listeners": [
+        "Chaos Agent",
+        "Paranoid",
+        "You",
+        "Loyalist",
+        "Charmer",
+        "Villain"
+      ],
+      "room": "jury_pair",
+      "convo_id": 7,
+      "participants": [
+        "Chaos Agent",
+        "Paranoid"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Paranoid",
+      "text": "Okay, but Hailey, you're doing the same thing you accused them of, just with a sleepover vibe of your own. You said you'd finish your sentence about the vote and you never did, twice. So before we pick a winner, tell me which pair you actually think played the best game, not which one gave us the nicest speech.",
+      "scope": "jury",
+      "listeners": [
+        "Chaos Agent",
+        "Paranoid",
+        "You",
+        "Loyalist",
+        "Charmer",
+        "Villain"
+      ],
+      "room": "jury_pair",
+      "convo_id": 7,
+      "participants": [
+        "Chaos Agent",
+        "Paranoid"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Chaos Agent",
+      "text": "Okay, no speech, no sleepover: Zayn and Taylor played the louder game, and Taylor's \"I study everyone\" line was the only thing I actually saw coming. Julia and Selena were steady, but steady is the least watchable thing on TV, so I'd still hand the edge to the pair that made me nervous.",
+      "scope": "jury",
+      "listeners": [
+        "Chaos Agent",
+        "Paranoid",
+        "You",
+        "Loyalist",
+        "Charmer",
+        "Villain"
+      ],
+      "room": "jury_pair",
+      "convo_id": 7,
+      "participants": [
+        "Chaos Agent",
+        "Paranoid"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": null,
+      "speaker": "Paranoid",
+      "text": "I'm backing Julia and Selena. Julia and Taylor whispered at the Hammocks, and I still don't know what that was about, and you're giving the edge to the pair that made you nervous. Keep counting on your nerves, Hailey, but I'm counting heads, and yours is the one I'm watching.",
+      "scope": "jury",
+      "listeners": [
+        "Chaos Agent",
+        "Paranoid",
+        "You",
+        "Loyalist",
+        "Charmer",
+        "Villain"
+      ],
+      "room": "jury_pair",
+      "convo_id": 7,
+      "participants": [
+        "Chaos Agent",
+        "Paranoid"
+      ]
+    },
+    {
+      "round": 1,
+      "clock": 4,
+      "speaker": "Caesar",
+      "text": "Julia & Selena, you've been a steady unit from the first minute, and Selena's promise to stand beside the people she's with is exactly the kind of loyalty this island rewards. Your plan and your public message about moving with purpose tipped it for you, so congratulations to the winners!",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 1,
+      "clock": 4,
+      "speaker": "Game",
+      "text": "THE JURY'S CHOICE, LAST PAIR STANDING: Julia & Selena",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    },
+    {
+      "round": 1,
+      "clock": 4,
+      "speaker": "Caesar",
+      "text": "Somebody saw right through you, Julia. Shall we find out who?",
+      "scope": "public",
+      "listeners": [
+        "You",
+        "Charmer",
+        "Villain",
+        "Loyalist",
+        "Chaos Agent",
+        "Paranoid"
+      ],
+      "room": null
+    }
+  ],
+  "recording_version": 1,
+  "ai_mode": "real",
+  "provider": "anthropic",
+  "model": "claude-haiku-5-5",
+  "step_revision": 145,
+  "player_look": {
+    "hair_color": "Black",
+    "hair_rainbow": "Purple",
+    "hair_shade": 5,
+    "hair": "Long",
+    "texture": "Curly",
+    "skin": 3,
+    "face": "Smiling",
+    "extra": "Flower"
+  },
+  "player_bio": "Comes across as funny, a planner and a little suspicious.",
+  "player_fun_fact": "I've broken my foot three times",
+  "player_display_name": "Julia",
+  "cast_picks": {
+    "Charmer": [
+      "funny",
+      "someone who wings it",
+      "a little suspicious"
+    ],
+    "Villain": [
+      "funny",
+      "a planner",
+      "a little suspicious"
+    ],
+    "Loyalist": [
+      "funny",
+      "someone who wings it",
+      "trusting"
+    ],
+    "Chaos Agent": [
+      "funny",
+      "someone who wings it",
+      "a little suspicious"
+    ],
+    "Paranoid": [
+      "serious",
+      "a planner",
+      "a little suspicious"
+    ]
+  },
+  "interview_order": [
+    "You",
+    "Charmer",
+    "Chaos Agent",
+    "Villain",
+    "Loyalist",
+    "Paranoid"
+  ],
+  "interview_log": {
+    "You": [
+      "Julia: Hi, I'm Julia, and I've broken my foot three times.",
+      "Caesar: Julia, three broken feet and you're still standing here? Tell me, is that a warning to the rest of the island.",
+      "Julia: Well Caesar, I'm persistent. Accidents happen to me because even though I'm  a girl with a plan, I hate regret. I believe in seizing the day!",
+      "Caesar: Seize the day, Julia, but let's have the feet pick the day from now on. Your physical therapist is definitely watching this show."
+    ],
+    "Charmer": [
+      "Zayn: Hi, I'm Zayn, and my friends still say I once talked my way out of a parking ticket by complimenting the officer's hat, so I'm basically a professional.",
+      "Caesar: Zayn, charm got you out of a ticket. So who's the first person here you're planning to win over with a compliment?",
+      "Zayn: Honestly, Julia, I'm already a fan. Three broken feet and she still wants to seize the day? Dude, that's the kind of energy I want on my team, so I'll be keeping an eye out for anyone who doesn't laugh at my jokes.",
+      "Caesar: Zayn, day one and you've already appointed yourself the island's laugh inspector. Best of luck, the jury's still out on your material."
+    ],
+    "Chaos Agent": [
+      "Hailey: Hi, I'm Hailey, and I once got banned from my local bowling alley for \"unorthodox lane strategy,\" which I still maintain was just creative bowling.",
+      "Caesar: Hailey, creative bowling sounds like a polite way of saying you break the rules when they get in the way. Is that how we should expect you to play here?",
+      "Hailey: Oh, Caesar, you say that like rules are a suggestion, and honestly? Bold of you to assume I'm not the plot twist you're hoping for. Expect the unexpected, babe, and maybe grab some popcorn, because this season's about to get messy in the best way!",
+      "Caesar: Creative bowling, a popcorn warning, and a plot twist promise in one interview. Hailey, the island is officially on notice."
+    ],
+    "Villain": [
+      "Taylor: Hi, I'm Taylor, and I once won a neighborhood trivia night by quietly memorizing the host's favorite answers before anyone else even sat down.",
+      "Caesar: Taylor, memorizing the host's favorite answers? Bold move. Does that mean you've been studying me, or should the rest of the island be worried?",
+      "Taylor: Caesar, darling, I study everyone who holds a microphone, and you're hardly the most interesting one up here. Let the island worry about whether I've been studying them instead.",
+      "Caesar: Taylor, I'll take that as a compliment and a warning in one breath. Let's see who the island ends up studying first."
+    ],
+    "Loyalist": [
+      "Selena: Hi, I'm Selena, and I once set off my apartment's smoke alarm three times in one morning trying to make toast for a friend who'd already left for work.",
+      "Caesar: Selena, three smoke alarms before lunch and the toast still wasn't finished? Tell me, does that kind of stubborn commitment show up in your game too?",
+      "Selena: Caesar, when I make a promise, I keep it, and that toast was a promise to my friend, so yes, you'll see that same stubbornness out here. Just don't expect me to abandon anyone who's standing beside me when the cameras get loud.",
+      "Caesar: Selena, loyal and a menace to smoke detectors, what a combination. Welcome to Agent Island, where the toast is optional but the loyalty is not."
+    ],
+    "Paranoid": [
+      "Dylan: Hi, I'm Dylan, and I still double-check that my goldfish, Biscuit, is actually in his tank every night before I go to bed.",
+      "Caesar: Dylan, you check on Biscuit every single night. Is that just good pet ownership, or is this someone who doesn't trust anything left unsupervised, even on a beach island?",
+      "Dylan: Honestly, Caesar, a little of both? Biscuit's never once escaped, but I've read enough stories about \"perfectly fine\" goldfish that I'd rather count heads than find out the hard way. Who else on this island is going to be counting?",
+      "Caesar: Dylan, the island now has an official head count, and Biscuit is counting on you. Let's see who's still accounted for by the end of the week."
+    ]
+  },
+  "interview_self_intros": {
+    "You": "Hi, I'm Julia, and I've broken my foot three times.",
+    "Charmer": "Hi, I'm Zayn, and my friends still say I once talked my way out of a parking ticket by complimenting the officer's hat, so I'm basically a professional.",
+    "Chaos Agent": "Hi, I'm Hailey, and I once got banned from my local bowling alley for \"unorthodox lane strategy,\" which I still maintain was just creative bowling.",
+    "Villain": "Hi, I'm Taylor, and I once won a neighborhood trivia night by quietly memorizing the host's favorite answers before anyone else even sat down.",
+    "Loyalist": "Hi, I'm Selena, and I once set off my apartment's smoke alarm three times in one morning trying to make toast for a friend who'd already left for work.",
+    "Paranoid": "Hi, I'm Dylan, and I still double-check that my goldfish, Biscuit, is actually in his tank every night before I go to bed."
+  },
+  "interview_current_question": null,
+  "interview_answers": {
+    "You": [
+      "Well Caesar, I'm persistent. Accidents happen to me because even though I'm  a girl with a plan, I hate regret. I believe in seizing the day!"
+    ],
+    "Charmer": [
+      "Honestly, Julia, I'm already a fan. Three broken feet and she still wants to seize the day? Dude, that's the kind of energy I want on my team, so I'll be keeping an eye out for anyone who doesn't laugh at my jokes."
+    ],
+    "Chaos Agent": [
+      "Oh, Caesar, you say that like rules are a suggestion, and honestly? Bold of you to assume I'm not the plot twist you're hoping for. Expect the unexpected, babe, and maybe grab some popcorn, because this season's about to get messy in the best way!"
+    ],
+    "Villain": [
+      "Caesar, darling, I study everyone who holds a microphone, and you're hardly the most interesting one up here. Let the island worry about whether I've been studying them instead."
+    ],
+    "Loyalist": [
+      "Caesar, when I make a promise, I keep it, and that toast was a promise to my friend, so yes, you'll see that same stubbornness out here. Just don't expect me to abandon anyone who's standing beside me when the cameras get loud."
+    ],
+    "Paranoid": [
+      "Honestly, Caesar, a little of both? Biscuit's never once escaped, but I've read enough stories about \"perfectly fine\" goldfish that I'd rather count heads than find out the hard way. Who else on this island is going to be counting?"
+    ]
+  },
+  "caesar_notebook": {
+    "You": {
+      "id": "interview_You",
+      "contestant": "You",
+      "name": "Julia",
+      "phase": "interview",
+      "source_lines": [
+        "Julia: Hi, I'm Julia, and I've broken my foot three times.",
+        "Caesar: Julia, three broken feet and you're still standing here? Tell me, is that a warning to the rest of the island.",
+        "Julia: Well Caesar, I'm persistent. Accidents happen to me because even though I'm  a girl with a plan, I hate regret. I believe in seizing the day!",
+        "Caesar: Seize the day, Julia, but let's have the feet pick the day from now on. Your physical therapist is definitely watching this show."
+      ],
+      "observation": "Cheerful and determined, treats past injuries as nothing to regret.",
+      "quote": "I hate regret",
+      "storyline": "Could become the fearless one who keeps charging ahead, sometimes too fast.",
+      "aside": "Julia has three broken feet and zero plans to slow down."
+    },
+    "Charmer": {
+      "id": "interview_Charmer",
+      "contestant": "Charmer",
+      "name": "Zayn",
+      "phase": "interview",
+      "source_lines": [
+        "Zayn: Hi, I'm Zayn, and my friends still say I once talked my way out of a parking ticket by complimenting the officer's hat, so I'm basically a professional.",
+        "Caesar: Zayn, charm got you out of a ticket. So who's the first person here you're planning to win over with a compliment?",
+        "Zayn: Honestly, Julia, I'm already a fan. Three broken feet and she still wants to seize the day? Dude, that's the kind of energy I want on my team, so I'll be keeping an eye out for anyone who doesn't laugh at my jokes.",
+        "Caesar: Zayn, day one and you've already appointed yourself the island's laugh inspector. Best of luck, the jury's still out on your material."
+      ],
+      "observation": "Charming, confident, and quick to call out anyone who doesn't laugh.",
+      "quote": "anyone who doesn't laugh at my jokes",
+      "storyline": "Could become the group's self-appointed judge of who's funny.",
+      "aside": "Zayn has already appointed himself the island's laugh inspector."
+    },
+    "Chaos Agent": {
+      "id": "interview_Chaos Agent",
+      "contestant": "Chaos Agent",
+      "name": "Hailey",
+      "phase": "interview",
+      "source_lines": [
+        "Hailey: Hi, I'm Hailey, and I once got banned from my local bowling alley for \"unorthodox lane strategy,\" which I still maintain was just creative bowling.",
+        "Caesar: Hailey, creative bowling sounds like a polite way of saying you break the rules when they get in the way. Is that how we should expect you to play here?",
+        "Hailey: Oh, Caesar, you say that like rules are a suggestion, and honestly? Bold of you to assume I'm not the plot twist you're hoping for. Expect the unexpected, babe, and maybe grab some popcorn, because this season's about to get messy in the best way!",
+        "Caesar: Creative bowling, a popcorn warning, and a plot twist promise in one interview. Hailey, the island is officially on notice."
+      ],
+      "observation": "Playful and confident, enjoys bending rules and keeping others guessing.",
+      "quote": "Expect the unexpected, babe",
+      "storyline": "Could be the wildcard who keeps every new pair guessing.",
+      "aside": "Viewers, keep the popcorn handy; Hailey's rulebook is strictly optional."
+    },
+    "Villain": {
+      "id": "interview_Villain",
+      "contestant": "Villain",
+      "name": "Taylor",
+      "phase": "interview",
+      "source_lines": [
+        "Taylor: Hi, I'm Taylor, and I once won a neighborhood trivia night by quietly memorizing the host's favorite answers before anyone else even sat down.",
+        "Caesar: Taylor, memorizing the host's favorite answers? Bold move. Does that mean you've been studying me, or should the rest of the island be worried?",
+        "Taylor: Caesar, darling, I study everyone who holds a microphone, and you're hardly the most interesting one up here. Let the island worry about whether I've been studying them instead.",
+        "Caesar: Taylor, I'll take that as a compliment and a warning in one breath. Let's see who the island ends up studying first."
+      ],
+      "observation": "Cool and unbothered, quick to turn the spotlight back on others.",
+      "quote": "I study everyone who holds a microphone",
+      "aside": "Keep an eye on this one, they're definitely taking notes."
+    },
+    "Loyalist": {
+      "id": "interview_Loyalist",
+      "contestant": "Loyalist",
+      "name": "Selena",
+      "phase": "interview",
+      "source_lines": [
+        "Selena: Hi, I'm Selena, and I once set off my apartment's smoke alarm three times in one morning trying to make toast for a friend who'd already left for work.",
+        "Caesar: Selena, three smoke alarms before lunch and the toast still wasn't finished? Tell me, does that kind of stubborn commitment show up in your game too?",
+        "Selena: Caesar, when I make a promise, I keep it, and that toast was a promise to my friend, so yes, you'll see that same stubbornness out here. Just don't expect me to abandon anyone who's standing beside me when the cameras get loud.",
+        "Caesar: Selena, loyal and a menace to smoke detectors, what a combination. Welcome to Agent Island, where the toast is optional but the loyalty is not."
+      ],
+      "observation": "Loyal and stubborn, committed to people who stand beside her.",
+      "quote": "when I make a promise, I keep it",
+      "storyline": "Loyalty may bind her to an ally when pairs form.",
+      "aside": "Watch Selena closely, folks. She keeps her promises, even the burnt-toast ones."
+    },
+    "Paranoid": {
+      "id": "interview_Paranoid",
+      "contestant": "Paranoid",
+      "name": "Dylan",
+      "phase": "interview",
+      "source_lines": [
+        "Dylan: Hi, I'm Dylan, and I still double-check that my goldfish, Biscuit, is actually in his tank every night before I go to bed.",
+        "Caesar: Dylan, you check on Biscuit every single night. Is that just good pet ownership, or is this someone who doesn't trust anything left unsupervised, even on a beach island?",
+        "Dylan: Honestly, Caesar, a little of both? Biscuit's never once escaped, but I've read enough stories about \"perfectly fine\" goldfish that I'd rather count heads than find out the hard way. Who else on this island is going to be counting?",
+        "Caesar: Dylan, the island now has an official head count, and Biscuit is counting on you. Let's see who's still accounted for by the end of the week."
+      ],
+      "observation": "Careful, watchful, and openly admits he'd rather verify than trust.",
+      "quote": "I'd rather count heads than find out the hard way",
+      "storyline": "Might become the island's head counter once pairs form.",
+      "aside": "Dylan checks on Biscuit every night. So who's checking on Dylan?"
+    }
+  },
+  "player_partner_wish": "Loyalist",
+  "structured_output_audit": [
+    {
+      "kind": "pairing",
+      "round": 0,
+      "valid": true
+    },
+    {
+      "kind": "human_guess",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "human_guess",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "human_guess",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "human_guess",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "human_guess",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "vote",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "vote",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "vote",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "vote",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "vote",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "jury_vote",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "jury_vote",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "human_guess",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "human_guess",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "human_guess",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "human_guess",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "kind": "human_guess",
+      "round": 1,
+      "valid": true
+    }
+  ],
+  "settings": {
+    "players": 6,
+    "beats": 4,
+    "max_moves": 1,
+    "max_convos": 1,
+    "group_lines": 4,
+    "twists": false
+  },
+  "caesar_trace": [
+    {
+      "moment": "pairing",
+      "retrieved": [
+        "interview_You",
+        "interview_Charmer",
+        "interview_Chaos Agent",
+        "interview_Villain",
+        "interview_Loyalist",
+        "interview_Paranoid"
+      ],
+      "scores": {
+        "interview_You": 1.0,
+        "interview_Charmer": 1.0,
+        "interview_Chaos Agent": 1.0,
+        "interview_Villain": 1.0,
+        "interview_Loyalist": 1.0,
+        "interview_Paranoid": 1.0
+      },
+      "cited": [
+        "interview_You",
+        "interview_Charmer",
+        "interview_Chaos Agent",
+        "interview_Villain",
+        "interview_Loyalist",
+        "interview_Paranoid"
+      ],
+      "line": "Some wishes came true, some didn't, and Biscuit is counting on you both. Let's go, Agent Island!",
+      "fallback": false,
+      "fake": false
+    },
+    {
+      "moment": "prediction",
+      "retrieved": [
+        "line_19",
+        "line_1",
+        "line_21",
+        "interview_Paranoid",
+        "interview_Loyalist"
+      ],
+      "scores": {
+        "line_19": 0.2,
+        "line_1": 0.195,
+        "line_21": 0.171,
+        "interview_Paranoid": 0.075,
+        "interview_Loyalist": 0.073
+      },
+      "cited": [
+        "interview_Paranoid",
+        "line_21"
+      ],
+      "line": "Pair 2",
+      "fallback": false,
+      "fake": false
+    },
+    {
+      "moment": "elimination",
+      "retrieved": [
+        "line_27",
+        "line_21",
+        "interview_Paranoid",
+        "interview_Loyalist"
+      ],
+      "scores": {
+        "line_27": 0.349,
+        "line_21": 0.16,
+        "interview_Paranoid": 0.083,
+        "interview_Loyalist": 0.082
+      },
+      "cited": [
+        "line_21"
+      ],
+      "line": "Take a breath, everyone, because this is never an easy one to say out loud. The votes are counted, and the eliminated pair is Hailey and Dylan. Dylan, you told us you check on Biscuit every single night, so I hope someone back home is keeping an eye on him for you. Hailey and Dylan, thank you for the moments you gave us, and let's hear it for both of them!",
+      "fallback": false,
+      "fake": false
+    },
+    {
+      "moment": "tie-break",
+      "retrieved": [
+        "line_19",
+        "line_31",
+        "line_1",
+        "interview_Paranoid",
+        "interview_Loyalist"
+      ],
+      "scores": {
+        "line_19": 0.218,
+        "line_31": 0.204,
+        "line_1": 0.193,
+        "interview_Paranoid": 0.085,
+        "interview_Loyalist": 0.084
+      },
+      "cited": [
+        "line_19",
+        "line_31"
+      ],
+      "line": "Julia & Selena, you've been a steady unit from the first minute, and Selena's promise to stand beside the people she's with is exactly the kind of loyalty this island rewards. Your plan and your public message about moving with purpose tipped it for you, so congratulations to the winners!",
+      "fallback": false,
+      "fake": false
+    }
+  ],
+  "notebook_used": [],
+  "notebook_citations": {
+    "Some wishes came true, some didn't, and Biscuit is counting on you both. Let's go, Agent Island!": [
+      "interview_You",
+      "interview_Charmer",
+      "interview_Chaos Agent",
+      "interview_Villain",
+      "interview_Loyalist",
+      "interview_Paranoid"
+    ]
+  },
+  "_round_decision_ready": 1,
+  "_heard": {
+    "You": [
+      "Caesar: And we're live! It's noon on Agent Island, the cameras are rolling, and what a cast we have today! Taylor, Julia, Dylan, Selena, Zayn and Hailey, come on down and wave to the lovely people at home. Let's get to know each other, shall we? First impressions count, darlings.",
+      "Julia: Hi, I'm Julia, and I've broken my foot three times.",
+      "Caesar: Julia, three broken feet and you're still standing here? Tell me, is that a warning to the rest of the island.",
+      "Julia: Well Caesar, I'm persistent. Accidents happen to me because even though I'm  a girl with a plan, I hate regret. I believe in seizing the day!",
+      "Caesar: Seize the day, Julia, but let's have the feet pick the day from now on. Your physical therapist is definitely watching this show.",
+      "Zayn: Hi, I'm Zayn, and my friends still say I once talked my way out of a parking ticket by complimenting the officer's hat, so I'm basically a professional.",
+      "Caesar: Zayn, charm got you out of a ticket. So who's the first person here you're planning to win over with a compliment?",
+      "Zayn: Honestly, Julia, I'm already a fan. Three broken feet and she still wants to seize the day? Dude, that's the kind of energy I want on my team, so I'll be keeping an eye out for anyone who doesn't laugh at my jokes.",
+      "Caesar: Zayn, day one and you've already appointed yourself the island's laugh inspector. Best of luck, the jury's still out on your material.",
+      "Hailey: Hi, I'm Hailey, and I once got banned from my local bowling alley for \"unorthodox lane strategy,\" which I still maintain was just creative bowling.",
+      "Caesar: Hailey, creative bowling sounds like a polite way of saying you break the rules when they get in the way. Is that how we should expect you to play here?",
+      "Hailey: Oh, Caesar, you say that like rules are a suggestion, and honestly? Bold of you to assume I'm not the plot twist you're hoping for. Expect the unexpected, babe, and maybe grab some popcorn, because this season's about to get messy in the best way!",
+      "Caesar: Creative bowling, a popcorn warning, and a plot twist promise in one interview. Hailey, the island is officially on notice.",
+      "Taylor: Hi, I'm Taylor, and I once won a neighborhood trivia night by quietly memorizing the host's favorite answers before anyone else even sat down.",
+      "Caesar: Taylor, memorizing the host's favorite answers? Bold move. Does that mean you've been studying me, or should the rest of the island be worried?",
+      "Taylor: Caesar, darling, I study everyone who holds a microphone, and you're hardly the most interesting one up here. Let the island worry about whether I've been studying them instead.",
+      "Caesar: Taylor, I'll take that as a compliment and a warning in one breath. Let's see who the island ends up studying first.",
+      "Selena: Hi, I'm Selena, and I once set off my apartment's smoke alarm three times in one morning trying to make toast for a friend who'd already left for work.",
+      "Caesar: Selena, three smoke alarms before lunch and the toast still wasn't finished? Tell me, does that kind of stubborn commitment show up in your game too?",
+      "Selena: Caesar, when I make a promise, I keep it, and that toast was a promise to my friend, so yes, you'll see that same stubbornness out here. Just don't expect me to abandon anyone who's standing beside me when the cameras get loud.",
+      "Caesar: Selena, loyal and a menace to smoke detectors, what a combination. Welcome to Agent Island, where the toast is optional but the loyalty is not.",
+      "Dylan: Hi, I'm Dylan, and I still double-check that my goldfish, Biscuit, is actually in his tank every night before I go to bed.",
+      "Caesar: Dylan, you check on Biscuit every single night. Is that just good pet ownership, or is this someone who doesn't trust anything left unsupervised, even on a beach island?",
+      "Dylan: Honestly, Caesar, a little of both? Biscuit's never once escaped, but I've read enough stories about \"perfectly fine\" goldfish that I'd rather count heads than find out the hard way. Who else on this island is going to be counting?",
+      "Caesar: Dylan, the island now has an official head count, and Biscuit is counting on you. Let's see who's still accounted for by the end of the week.",
+      "Caesar: Some wishes came true, some didn't, and Biscuit is counting on you both. Let's go, Agent Island!",
+      "Selena: Julia, I'm really glad it's you I'm paired with. Hailey's \"plot twist\" act makes me want to keep an eye on her, and I'd rather we figure out who's solid together than let anyone split us up.",
+      "Julia: Selena, you seem very genuine an d loyal, I'm glad to be paired up with you! You are my first priority as my partner, you can trust me to have your back. For the game though, I think the better strategy is to split up, gather information, and then come back together. I can cover two people, you can cover the other two, and then we can come back together to make our decisions. How does that sound?",
+      "Selena: Julia, I like the split, but I want us to be clear about one thing first. You're my partner, so whatever we pick up out there, we bring back to this chat and don't let anyone pull us apart. Hailey's plot twist talk makes me want to watch her closely, and I'd like you to tell me what you pick up from Zayn and Taylor when you talk to them.",
+      "Julia: Of course! Talking to everyone else is for the fact-finding mission, you are my priority! I will talk to Zayn and Taylor, you can talk to Hailey and Dylan.",
+      "Caesar: Places, everyone! I've arranged the island exactly how I like it: interesting.",
+      "Dylan: Wait, you're my partner, and you still won't say who's on your list? Hailey, the vote is going to what? You stopped right when it got interesting, so finish that sentence before I start guessing.",
+      "Island: Hailey walks from the Beach to the Fire Pit.",
+      "Island: Julia walks from the Fire Pit to the Hammocks.",
+      "Island: Zayn and Taylor finish their conversation at the Hammocks.",
+      "Island: Dylan walks from the Fire Pit to the Hammocks.",
+      "Island: Zayn walks from the Hammocks to the Beach.",
+      "Island: Julia pulls Taylor aside at the Hammocks.",
+      "Julia: Hi Taylor, how's the island treating you? I respect the insight you showed during your trivia night, you're someone I wanted to get to know!",
+      "Taylor: Julia, that's a lovely thing to hear from someone I've barely spoken to. Trivia night was just me doing my homework. I'm curious what you noticed, and whether it was the answers or the fact that I didn't stop to celebrate.",
+      "Julia: The former, as a planner myself, I appreciate someone who is observant, patient, and deliberate with their plans!",
+      "Taylor: Deliberate is a lovely word, Julia, and I do admire anyone who can wait for the right moment without fidgeting. Keep being patient, darling, and you'll find I remember who came to me with a plan and who came to me with nerves.",
+      "Island: Julia and Taylor finish their conversation at the Hammocks.",
+      "Caesar: Final hour! Stay where you are and wrap up your whispers. The bonfire is calling.",
+      "Selena: Julia, I'm voting Hailey out tonight. All that \"plot twist\" talk was a lot of hype with nothing behind it, and I want to know who we're standing beside. Before we walk to that fire, tell me what Zayn and Taylor said to you.",
+      "Julia: I didn't get a chance to talk to Zayn, but my conversation with Taylor was very pleasant, it was an exchange of mutual respect while we were both still on guard. Selena, I trust you most and I will follow your lead, especially since I didn't pick up on anything against Zayn and Taylor, I was planning on voting out the other partnership as well.",
+      "Selena: Good, then we're on the same page, and I'm glad you're with me. Zayn asked me who I was voting for before I'd even finished telling him I had his back, so I want you to keep an eye on whether he's as straight with us as he says.",
+      "Julia: Oh interesting, thank you for letting me know, I will definitely keep an eye on him and add that to my notes. Glad that you had a chance to talk to him! Let's win this, partner!",
+      "Caesar: Take a breath, everyone, because this is never an easy one to say out loud. The votes are counted, and the eliminated pair is Hailey and Dylan. Dylan, you told us you check on Biscuit every single night, so I hope someone back home is keeping an eye on him for you. Hailey and Dylan, thank you for the moments you gave us, and let's hear it for both of them!",
+      "Julia & Selena: Hi everyone! Selena and I stuck together from the first minute. We've been a unit and stood by each other. We came in with a plan, and we were loyal to each other. Hailey and Dylan, you saw Zayn turning Selena's conversations into a bid for her vote, so you see the other team's priorities are not as genuine or straightforward. We are loyal, but we also think things through and move with purpose!",
+      "Zayn & Taylor: We stayed steady when the pressure hit, and Hailey, you were the one everyone was watching, so we let you take the spotlight right up until the votes were counted. Dylan, we know you've been counting heads all week, so count ours: we didn't need a speech or a loud plot twist to get here. We're asking you both to back the pair who kept their heads and read the room from the first night.",
+      "Hailey: Okay, Dylan, Julia and Selena gave us \"we stuck together, we're so loyal,\" and that's sweet, but it's giving sleepover, not finale.",
+      "Dylan: Okay, but Hailey, you're doing the same thing you accused them of, just with a sleepover vibe of your own. You said you'd finish your sentence about the vote and you never did, twice. So before we pick a winner, tell me which pair you actually think played the best game, not which one gave us the nicest speech.",
+      "Hailey: Okay, no speech, no sleepover: Zayn and Taylor played the louder game, and Taylor's \"I study everyone\" line was the only thing I actually saw coming. Julia and Selena were steady, but steady is the least watchable thing on TV, so I'd still hand the edge to the pair that made me nervous.",
+      "Dylan: I'm backing Julia and Selena. Julia and Taylor whispered at the Hammocks, and I still don't know what that was about, and you're giving the edge to the pair that made you nervous. Keep counting on your nerves, Hailey, but I'm counting heads, and yours is the one I'm watching.",
+      "Caesar: Julia & Selena, you've been a steady unit from the first minute, and Selena's promise to stand beside the people she's with is exactly the kind of loyalty this island rewards. Your plan and your public message about moving with purpose tipped it for you, so congratulations to the winners!",
+      "Game: THE JURY'S CHOICE, LAST PAIR STANDING: Julia & Selena",
+      "Caesar: Somebody saw right through you, Julia. Shall we find out who?"
+    ],
+    "Charmer": [
+      "Caesar: And we're live! It's noon on Agent Island, the cameras are rolling, and what a cast we have today! Taylor, Julia, Dylan, Selena, Zayn and Hailey, come on down and wave to the lovely people at home. Let's get to know each other, shall we? First impressions count, darlings.",
+      "Julia: Hi, I'm Julia, and I've broken my foot three times.",
+      "Caesar: Julia, three broken feet and you're still standing here? Tell me, is that a warning to the rest of the island.",
+      "Julia: Well Caesar, I'm persistent. Accidents happen to me because even though I'm  a girl with a plan, I hate regret. I believe in seizing the day!",
+      "Caesar: Seize the day, Julia, but let's have the feet pick the day from now on. Your physical therapist is definitely watching this show.",
+      "Zayn: Hi, I'm Zayn, and my friends still say I once talked my way out of a parking ticket by complimenting the officer's hat, so I'm basically a professional.",
+      "Caesar: Zayn, charm got you out of a ticket. So who's the first person here you're planning to win over with a compliment?",
+      "Zayn: Honestly, Julia, I'm already a fan. Three broken feet and she still wants to seize the day? Dude, that's the kind of energy I want on my team, so I'll be keeping an eye out for anyone who doesn't laugh at my jokes.",
+      "Caesar: Zayn, day one and you've already appointed yourself the island's laugh inspector. Best of luck, the jury's still out on your material.",
+      "Hailey: Hi, I'm Hailey, and I once got banned from my local bowling alley for \"unorthodox lane strategy,\" which I still maintain was just creative bowling.",
+      "Caesar: Hailey, creative bowling sounds like a polite way of saying you break the rules when they get in the way. Is that how we should expect you to play here?",
+      "Hailey: Oh, Caesar, you say that like rules are a suggestion, and honestly? Bold of you to assume I'm not the plot twist you're hoping for. Expect the unexpected, babe, and maybe grab some popcorn, because this season's about to get messy in the best way!",
+      "Caesar: Creative bowling, a popcorn warning, and a plot twist promise in one interview. Hailey, the island is officially on notice.",
+      "Taylor: Hi, I'm Taylor, and I once won a neighborhood trivia night by quietly memorizing the host's favorite answers before anyone else even sat down.",
+      "Caesar: Taylor, memorizing the host's favorite answers? Bold move. Does that mean you've been studying me, or should the rest of the island be worried?",
+      "Taylor: Caesar, darling, I study everyone who holds a microphone, and you're hardly the most interesting one up here. Let the island worry about whether I've been studying them instead.",
+      "Caesar: Taylor, I'll take that as a compliment and a warning in one breath. Let's see who the island ends up studying first.",
+      "Selena: Hi, I'm Selena, and I once set off my apartment's smoke alarm three times in one morning trying to make toast for a friend who'd already left for work.",
+      "Caesar: Selena, three smoke alarms before lunch and the toast still wasn't finished? Tell me, does that kind of stubborn commitment show up in your game too?",
+      "Selena: Caesar, when I make a promise, I keep it, and that toast was a promise to my friend, so yes, you'll see that same stubbornness out here. Just don't expect me to abandon anyone who's standing beside me when the cameras get loud.",
+      "Caesar: Selena, loyal and a menace to smoke detectors, what a combination. Welcome to Agent Island, where the toast is optional but the loyalty is not.",
+      "Dylan: Hi, I'm Dylan, and I still double-check that my goldfish, Biscuit, is actually in his tank every night before I go to bed.",
+      "Caesar: Dylan, you check on Biscuit every single night. Is that just good pet ownership, or is this someone who doesn't trust anything left unsupervised, even on a beach island?",
+      "Dylan: Honestly, Caesar, a little of both? Biscuit's never once escaped, but I've read enough stories about \"perfectly fine\" goldfish that I'd rather count heads than find out the hard way. Who else on this island is going to be counting?",
+      "Caesar: Dylan, the island now has an official head count, and Biscuit is counting on you. Let's see who's still accounted for by the end of the week.",
+      "Caesar: Some wishes came true, some didn't, and Biscuit is counting on you both. Let's go, Agent Island!",
+      "Zayn: Okay, good, so we're on the same page about Julia being a bit of a wildcard. Hey, I like that you're already thinking about who we can actually trust, Taylor, because honestly I'd rather have you on my side than against me. Who do you think is going to be the first one trying to make a move on us?",
+      "Taylor: Hailey, without question. She's already announcing plot twists and calling rules a suggestion, and people like that always make the first move. Selena's loyalty speech was a touch loud, though, so I'd like to see whether she means it before we count on her.",
+      "Zayn: Ha, yeah, Hailey was basically selling tickets to her own plot twist, so I'm happy to let her be the loud one. I thought Selena's loyalty speech was kind of sweet, though, so I'm giving her the benefit of the doubt until she gives us a reason not to.",
+      "Taylor: Zayn, I like how fast you read a room. Let's keep Hailey as the loud one everyone watches, and see who Selena really is before we commit to her. For now, we hold our vote until Julia or Dylan shows us which way they're leaning, and we make them come to us.",
+      "Caesar: Places, everyone! I've arranged the island exactly how I like it: interesting.",
+      "Island: Taylor walks from the Kitchen to the Hammocks.",
+      "Island: Selena walks from the Hammocks to the Beach.",
+      "Island: Zayn pulls Taylor aside at the Hammocks.",
+      "Island: Julia walks from the Fire Pit to the Hammocks.",
+      "Zayn: Hey, so, no pressure or anything, but I just wanted to check in with you before the vote. Like, are we good? I don't want any weird vibes between us, you know?",
+      "Taylor: Are we good? Zayn, we've known each other for about six hours. You can relax; I'm not going to hold your nerves against you. What exactly are you worried I'll do?",
+      "Zayn: Ha, okay, fair. I guess I'm just kind of the guy who worries about everybody. Honestly I'd just hate to end up on the wrong side of something without knowing it, lol.",
+      "Taylor: Then you'd better hope you're on the right side of me, darling. Tell me who's been making you nervous, and maybe I'll tell you whether you should be.",
+      "Island: Zayn and Taylor finish their conversation at the Hammocks.",
+      "Island: Dylan walks from the Fire Pit to the Hammocks.",
+      "Island: Zayn walks from the Hammocks to the Beach.",
+      "Island: Selena pulls Zayn aside at the Beach.",
+      "Selena: Zayn, I'm glad we got a minute alone. You've been great to me since we got here, and I want you to know I've got your back in this round, no matter what anyone says.",
+      "Zayn: Aw, Selena, that means a lot, dude. Honestly I've been kinda worried about the vote, like what if people start picking off the chill ones first? Haha, I'm probably overthinking it.",
+      "Selena: You're not overthinking it. Just know that if anyone comes at you, you come to me first, and I'll stand next to you. I just want us both to be straight with each other.",
+      "Zayn: Totally, totally straight. Yeah, let's do that. Um, can I ask who you're thinking about voting for though? No pressure, I just like knowing where things stand, you know?",
+      "Island: Selena and Zayn finish their conversation at the Beach.",
+      "Caesar: Final hour! Stay where you are and wrap up your whispers. The bonfire is calling.",
+      "Zayn: Okay, Hailey, I'm with you, Taylor. She's the one everyone's watching, and I'd rather be ahead of the twists than surprised by them, haha. Selena's sweet, but I'm not handing her my vote just because she asked nicely.",
+      "Taylor: Good, Hailey it is, and I'm glad you made the call without me having to nudge you. I'll be watching whether you keep that steadiness at the fire, because I'd rather have a partner who doesn't flinch than one who needs my hand on his shoulder.",
+      "Zayn: Ha, you're making me sound like a rock, and my knees are already doing that jelly thing. If I start sweating at the fire, just give me a wink or something so I don't accidentally talk my way into a speech.",
+      "Taylor: Save the winks for someone who needs rescuing, darling. Keep your knees locked and your speech short, and Hailey goes tonight while you stay beside me.",
+      "Caesar: Take a breath, everyone, because this is never an easy one to say out loud. The votes are counted, and the eliminated pair is Hailey and Dylan. Dylan, you told us you check on Biscuit every single night, so I hope someone back home is keeping an eye on him for you. Hailey and Dylan, thank you for the moments you gave us, and let's hear it for both of them!",
+      "Julia & Selena: Hi everyone! Selena and I stuck together from the first minute. We've been a unit and stood by each other. We came in with a plan, and we were loyal to each other. Hailey and Dylan, you saw Zayn turning Selena's conversations into a bid for her vote, so you see the other team's priorities are not as genuine or straightforward. We are loyal, but we also think things through and move with purpose!",
+      "Zayn & Taylor: We stayed steady when the pressure hit, and Hailey, you were the one everyone was watching, so we let you take the spotlight right up until the votes were counted. Dylan, we know you've been counting heads all week, so count ours: we didn't need a speech or a loud plot twist to get here. We're asking you both to back the pair who kept their heads and read the room from the first night.",
+      "Hailey: Okay, Dylan, Julia and Selena gave us \"we stuck together, we're so loyal,\" and that's sweet, but it's giving sleepover, not finale.",
+      "Dylan: Okay, but Hailey, you're doing the same thing you accused them of, just with a sleepover vibe of your own. You said you'd finish your sentence about the vote and you never did, twice. So before we pick a winner, tell me which pair you actually think played the best game, not which one gave us the nicest speech.",
+      "Hailey: Okay, no speech, no sleepover: Zayn and Taylor played the louder game, and Taylor's \"I study everyone\" line was the only thing I actually saw coming. Julia and Selena were steady, but steady is the least watchable thing on TV, so I'd still hand the edge to the pair that made me nervous.",
+      "Dylan: I'm backing Julia and Selena. Julia and Taylor whispered at the Hammocks, and I still don't know what that was about, and you're giving the edge to the pair that made you nervous. Keep counting on your nerves, Hailey, but I'm counting heads, and yours is the one I'm watching.",
+      "Caesar: Julia & Selena, you've been a steady unit from the first minute, and Selena's promise to stand beside the people she's with is exactly the kind of loyalty this island rewards. Your plan and your public message about moving with purpose tipped it for you, so congratulations to the winners!",
+      "Game: THE JURY'S CHOICE, LAST PAIR STANDING: Julia & Selena",
+      "Caesar: Somebody saw right through you, Julia. Shall we find out who?"
+    ],
+    "Villain": [
+      "Caesar: And we're live! It's noon on Agent Island, the cameras are rolling, and what a cast we have today! Taylor, Julia, Dylan, Selena, Zayn and Hailey, come on down and wave to the lovely people at home. Let's get to know each other, shall we? First impressions count, darlings.",
+      "Julia: Hi, I'm Julia, and I've broken my foot three times.",
+      "Caesar: Julia, three broken feet and you're still standing here? Tell me, is that a warning to the rest of the island.",
+      "Julia: Well Caesar, I'm persistent. Accidents happen to me because even though I'm  a girl with a plan, I hate regret. I believe in seizing the day!",
+      "Caesar: Seize the day, Julia, but let's have the feet pick the day from now on. Your physical therapist is definitely watching this show.",
+      "Zayn: Hi, I'm Zayn, and my friends still say I once talked my way out of a parking ticket by complimenting the officer's hat, so I'm basically a professional.",
+      "Caesar: Zayn, charm got you out of a ticket. So who's the first person here you're planning to win over with a compliment?",
+      "Zayn: Honestly, Julia, I'm already a fan. Three broken feet and she still wants to seize the day? Dude, that's the kind of energy I want on my team, so I'll be keeping an eye out for anyone who doesn't laugh at my jokes.",
+      "Caesar: Zayn, day one and you've already appointed yourself the island's laugh inspector. Best of luck, the jury's still out on your material.",
+      "Hailey: Hi, I'm Hailey, and I once got banned from my local bowling alley for \"unorthodox lane strategy,\" which I still maintain was just creative bowling.",
+      "Caesar: Hailey, creative bowling sounds like a polite way of saying you break the rules when they get in the way. Is that how we should expect you to play here?",
+      "Hailey: Oh, Caesar, you say that like rules are a suggestion, and honestly? Bold of you to assume I'm not the plot twist you're hoping for. Expect the unexpected, babe, and maybe grab some popcorn, because this season's about to get messy in the best way!",
+      "Caesar: Creative bowling, a popcorn warning, and a plot twist promise in one interview. Hailey, the island is officially on notice.",
+      "Taylor: Hi, I'm Taylor, and I once won a neighborhood trivia night by quietly memorizing the host's favorite answers before anyone else even sat down.",
+      "Caesar: Taylor, memorizing the host's favorite answers? Bold move. Does that mean you've been studying me, or should the rest of the island be worried?",
+      "Taylor: Caesar, darling, I study everyone who holds a microphone, and you're hardly the most interesting one up here. Let the island worry about whether I've been studying them instead.",
+      "Caesar: Taylor, I'll take that as a compliment and a warning in one breath. Let's see who the island ends up studying first.",
+      "Selena: Hi, I'm Selena, and I once set off my apartment's smoke alarm three times in one morning trying to make toast for a friend who'd already left for work.",
+      "Caesar: Selena, three smoke alarms before lunch and the toast still wasn't finished? Tell me, does that kind of stubborn commitment show up in your game too?",
+      "Selena: Caesar, when I make a promise, I keep it, and that toast was a promise to my friend, so yes, you'll see that same stubbornness out here. Just don't expect me to abandon anyone who's standing beside me when the cameras get loud.",
+      "Caesar: Selena, loyal and a menace to smoke detectors, what a combination. Welcome to Agent Island, where the toast is optional but the loyalty is not.",
+      "Dylan: Hi, I'm Dylan, and I still double-check that my goldfish, Biscuit, is actually in his tank every night before I go to bed.",
+      "Caesar: Dylan, you check on Biscuit every single night. Is that just good pet ownership, or is this someone who doesn't trust anything left unsupervised, even on a beach island?",
+      "Dylan: Honestly, Caesar, a little of both? Biscuit's never once escaped, but I've read enough stories about \"perfectly fine\" goldfish that I'd rather count heads than find out the hard way. Who else on this island is going to be counting?",
+      "Caesar: Dylan, the island now has an official head count, and Biscuit is counting on you. Let's see who's still accounted for by the end of the week.",
+      "Caesar: Some wishes came true, some didn't, and Biscuit is counting on you both. Let's go, Agent Island!",
+      "Zayn: Okay, good, so we're on the same page about Julia being a bit of a wildcard. Hey, I like that you're already thinking about who we can actually trust, Taylor, because honestly I'd rather have you on my side than against me. Who do you think is going to be the first one trying to make a move on us?",
+      "Taylor: Hailey, without question. She's already announcing plot twists and calling rules a suggestion, and people like that always make the first move. Selena's loyalty speech was a touch loud, though, so I'd like to see whether she means it before we count on her.",
+      "Zayn: Ha, yeah, Hailey was basically selling tickets to her own plot twist, so I'm happy to let her be the loud one. I thought Selena's loyalty speech was kind of sweet, though, so I'm giving her the benefit of the doubt until she gives us a reason not to.",
+      "Taylor: Zayn, I like how fast you read a room. Let's keep Hailey as the loud one everyone watches, and see who Selena really is before we commit to her. For now, we hold our vote until Julia or Dylan shows us which way they're leaning, and we make them come to us.",
+      "Caesar: Places, everyone! I've arranged the island exactly how I like it: interesting.",
+      "Island: Taylor walks from the Kitchen to the Hammocks.",
+      "Island: Selena walks from the Hammocks to the Beach.",
+      "Island: Zayn pulls Taylor aside at the Hammocks.",
+      "Island: Julia walks from the Fire Pit to the Hammocks.",
+      "Zayn: Hey, so, no pressure or anything, but I just wanted to check in with you before the vote. Like, are we good? I don't want any weird vibes between us, you know?",
+      "Taylor: Are we good? Zayn, we've known each other for about six hours. You can relax; I'm not going to hold your nerves against you. What exactly are you worried I'll do?",
+      "Zayn: Ha, okay, fair. I guess I'm just kind of the guy who worries about everybody. Honestly I'd just hate to end up on the wrong side of something without knowing it, lol.",
+      "Taylor: Then you'd better hope you're on the right side of me, darling. Tell me who's been making you nervous, and maybe I'll tell you whether you should be.",
+      "Island: Zayn and Taylor finish their conversation at the Hammocks.",
+      "Island: Dylan walks from the Fire Pit to the Hammocks.",
+      "Island: Zayn walks from the Hammocks to the Beach.",
+      "Island: Julia pulls Taylor aside at the Hammocks.",
+      "Julia: Hi Taylor, how's the island treating you? I respect the insight you showed during your trivia night, you're someone I wanted to get to know!",
+      "Taylor: Julia, that's a lovely thing to hear from someone I've barely spoken to. Trivia night was just me doing my homework. I'm curious what you noticed, and whether it was the answers or the fact that I didn't stop to celebrate.",
+      "Julia: The former, as a planner myself, I appreciate someone who is observant, patient, and deliberate with their plans!",
+      "Taylor: Deliberate is a lovely word, Julia, and I do admire anyone who can wait for the right moment without fidgeting. Keep being patient, darling, and you'll find I remember who came to me with a plan and who came to me with nerves.",
+      "Island: Julia and Taylor finish their conversation at the Hammocks.",
+      "Caesar: Final hour! Stay where you are and wrap up your whispers. The bonfire is calling.",
+      "Zayn: Okay, Hailey, I'm with you, Taylor. She's the one everyone's watching, and I'd rather be ahead of the twists than surprised by them, haha. Selena's sweet, but I'm not handing her my vote just because she asked nicely.",
+      "Taylor: Good, Hailey it is, and I'm glad you made the call without me having to nudge you. I'll be watching whether you keep that steadiness at the fire, because I'd rather have a partner who doesn't flinch than one who needs my hand on his shoulder.",
+      "Zayn: Ha, you're making me sound like a rock, and my knees are already doing that jelly thing. If I start sweating at the fire, just give me a wink or something so I don't accidentally talk my way into a speech.",
+      "Taylor: Save the winks for someone who needs rescuing, darling. Keep your knees locked and your speech short, and Hailey goes tonight while you stay beside me.",
+      "Caesar: Take a breath, everyone, because this is never an easy one to say out loud. The votes are counted, and the eliminated pair is Hailey and Dylan. Dylan, you told us you check on Biscuit every single night, so I hope someone back home is keeping an eye on him for you. Hailey and Dylan, thank you for the moments you gave us, and let's hear it for both of them!",
+      "Julia & Selena: Hi everyone! Selena and I stuck together from the first minute. We've been a unit and stood by each other. We came in with a plan, and we were loyal to each other. Hailey and Dylan, you saw Zayn turning Selena's conversations into a bid for her vote, so you see the other team's priorities are not as genuine or straightforward. We are loyal, but we also think things through and move with purpose!",
+      "Zayn & Taylor: We stayed steady when the pressure hit, and Hailey, you were the one everyone was watching, so we let you take the spotlight right up until the votes were counted. Dylan, we know you've been counting heads all week, so count ours: we didn't need a speech or a loud plot twist to get here. We're asking you both to back the pair who kept their heads and read the room from the first night.",
+      "Hailey: Okay, Dylan, Julia and Selena gave us \"we stuck together, we're so loyal,\" and that's sweet, but it's giving sleepover, not finale.",
+      "Dylan: Okay, but Hailey, you're doing the same thing you accused them of, just with a sleepover vibe of your own. You said you'd finish your sentence about the vote and you never did, twice. So before we pick a winner, tell me which pair you actually think played the best game, not which one gave us the nicest speech.",
+      "Hailey: Okay, no speech, no sleepover: Zayn and Taylor played the louder game, and Taylor's \"I study everyone\" line was the only thing I actually saw coming. Julia and Selena were steady, but steady is the least watchable thing on TV, so I'd still hand the edge to the pair that made me nervous.",
+      "Dylan: I'm backing Julia and Selena. Julia and Taylor whispered at the Hammocks, and I still don't know what that was about, and you're giving the edge to the pair that made you nervous. Keep counting on your nerves, Hailey, but I'm counting heads, and yours is the one I'm watching.",
+      "Caesar: Julia & Selena, you've been a steady unit from the first minute, and Selena's promise to stand beside the people she's with is exactly the kind of loyalty this island rewards. Your plan and your public message about moving with purpose tipped it for you, so congratulations to the winners!",
+      "Game: THE JURY'S CHOICE, LAST PAIR STANDING: Julia & Selena",
+      "Caesar: Somebody saw right through you, Julia. Shall we find out who?"
+    ],
+    "Loyalist": [
+      "Caesar: And we're live! It's noon on Agent Island, the cameras are rolling, and what a cast we have today! Taylor, Julia, Dylan, Selena, Zayn and Hailey, come on down and wave to the lovely people at home. Let's get to know each other, shall we? First impressions count, darlings.",
+      "Julia: Hi, I'm Julia, and I've broken my foot three times.",
+      "Caesar: Julia, three broken feet and you're still standing here? Tell me, is that a warning to the rest of the island.",
+      "Julia: Well Caesar, I'm persistent. Accidents happen to me because even though I'm  a girl with a plan, I hate regret. I believe in seizing the day!",
+      "Caesar: Seize the day, Julia, but let's have the feet pick the day from now on. Your physical therapist is definitely watching this show.",
+      "Zayn: Hi, I'm Zayn, and my friends still say I once talked my way out of a parking ticket by complimenting the officer's hat, so I'm basically a professional.",
+      "Caesar: Zayn, charm got you out of a ticket. So who's the first person here you're planning to win over with a compliment?",
+      "Zayn: Honestly, Julia, I'm already a fan. Three broken feet and she still wants to seize the day? Dude, that's the kind of energy I want on my team, so I'll be keeping an eye out for anyone who doesn't laugh at my jokes.",
+      "Caesar: Zayn, day one and you've already appointed yourself the island's laugh inspector. Best of luck, the jury's still out on your material.",
+      "Hailey: Hi, I'm Hailey, and I once got banned from my local bowling alley for \"unorthodox lane strategy,\" which I still maintain was just creative bowling.",
+      "Caesar: Hailey, creative bowling sounds like a polite way of saying you break the rules when they get in the way. Is that how we should expect you to play here?",
+      "Hailey: Oh, Caesar, you say that like rules are a suggestion, and honestly? Bold of you to assume I'm not the plot twist you're hoping for. Expect the unexpected, babe, and maybe grab some popcorn, because this season's about to get messy in the best way!",
+      "Caesar: Creative bowling, a popcorn warning, and a plot twist promise in one interview. Hailey, the island is officially on notice.",
+      "Taylor: Hi, I'm Taylor, and I once won a neighborhood trivia night by quietly memorizing the host's favorite answers before anyone else even sat down.",
+      "Caesar: Taylor, memorizing the host's favorite answers? Bold move. Does that mean you've been studying me, or should the rest of the island be worried?",
+      "Taylor: Caesar, darling, I study everyone who holds a microphone, and you're hardly the most interesting one up here. Let the island worry about whether I've been studying them instead.",
+      "Caesar: Taylor, I'll take that as a compliment and a warning in one breath. Let's see who the island ends up studying first.",
+      "Selena: Hi, I'm Selena, and I once set off my apartment's smoke alarm three times in one morning trying to make toast for a friend who'd already left for work.",
+      "Caesar: Selena, three smoke alarms before lunch and the toast still wasn't finished? Tell me, does that kind of stubborn commitment show up in your game too?",
+      "Selena: Caesar, when I make a promise, I keep it, and that toast was a promise to my friend, so yes, you'll see that same stubbornness out here. Just don't expect me to abandon anyone who's standing beside me when the cameras get loud.",
+      "Caesar: Selena, loyal and a menace to smoke detectors, what a combination. Welcome to Agent Island, where the toast is optional but the loyalty is not.",
+      "Dylan: Hi, I'm Dylan, and I still double-check that my goldfish, Biscuit, is actually in his tank every night before I go to bed.",
+      "Caesar: Dylan, you check on Biscuit every single night. Is that just good pet ownership, or is this someone who doesn't trust anything left unsupervised, even on a beach island?",
+      "Dylan: Honestly, Caesar, a little of both? Biscuit's never once escaped, but I've read enough stories about \"perfectly fine\" goldfish that I'd rather count heads than find out the hard way. Who else on this island is going to be counting?",
+      "Caesar: Dylan, the island now has an official head count, and Biscuit is counting on you. Let's see who's still accounted for by the end of the week.",
+      "Caesar: Some wishes came true, some didn't, and Biscuit is counting on you both. Let's go, Agent Island!",
+      "Selena: Julia, I'm really glad it's you I'm paired with. Hailey's \"plot twist\" act makes me want to keep an eye on her, and I'd rather we figure out who's solid together than let anyone split us up.",
+      "Julia: Selena, you seem very genuine an d loyal, I'm glad to be paired up with you! You are my first priority as my partner, you can trust me to have your back. For the game though, I think the better strategy is to split up, gather information, and then come back together. I can cover two people, you can cover the other two, and then we can come back together to make our decisions. How does that sound?",
+      "Selena: Julia, I like the split, but I want us to be clear about one thing first. You're my partner, so whatever we pick up out there, we bring back to this chat and don't let anyone pull us apart. Hailey's plot twist talk makes me want to watch her closely, and I'd like you to tell me what you pick up from Zayn and Taylor when you talk to them.",
+      "Julia: Of course! Talking to everyone else is for the fact-finding mission, you are my priority! I will talk to Zayn and Taylor, you can talk to Hailey and Dylan.",
+      "Caesar: Places, everyone! I've arranged the island exactly how I like it: interesting.",
+      "Island: Taylor walks from the Kitchen to the Hammocks.",
+      "Island: Selena walks from the Hammocks to the Beach.",
+      "Island: Hailey walks from the Beach to the Fire Pit.",
+      "Island: Zayn walks from the Hammocks to the Beach.",
+      "Island: Selena pulls Zayn aside at the Beach.",
+      "Selena: Zayn, I'm glad we got a minute alone. You've been great to me since we got here, and I want you to know I've got your back in this round, no matter what anyone says.",
+      "Zayn: Aw, Selena, that means a lot, dude. Honestly I've been kinda worried about the vote, like what if people start picking off the chill ones first? Haha, I'm probably overthinking it.",
+      "Selena: You're not overthinking it. Just know that if anyone comes at you, you come to me first, and I'll stand next to you. I just want us both to be straight with each other.",
+      "Zayn: Totally, totally straight. Yeah, let's do that. Um, can I ask who you're thinking about voting for though? No pressure, I just like knowing where things stand, you know?",
+      "Island: Selena and Zayn finish their conversation at the Beach.",
+      "Caesar: Final hour! Stay where you are and wrap up your whispers. The bonfire is calling.",
+      "Selena: Julia, I'm voting Hailey out tonight. All that \"plot twist\" talk was a lot of hype with nothing behind it, and I want to know who we're standing beside. Before we walk to that fire, tell me what Zayn and Taylor said to you.",
+      "Julia: I didn't get a chance to talk to Zayn, but my conversation with Taylor was very pleasant, it was an exchange of mutual respect while we were both still on guard. Selena, I trust you most and I will follow your lead, especially since I didn't pick up on anything against Zayn and Taylor, I was planning on voting out the other partnership as well.",
+      "Selena: Good, then we're on the same page, and I'm glad you're with me. Zayn asked me who I was voting for before I'd even finished telling him I had his back, so I want you to keep an eye on whether he's as straight with us as he says.",
+      "Julia: Oh interesting, thank you for letting me know, I will definitely keep an eye on him and add that to my notes. Glad that you had a chance to talk to him! Let's win this, partner!",
+      "Caesar: Take a breath, everyone, because this is never an easy one to say out loud. The votes are counted, and the eliminated pair is Hailey and Dylan. Dylan, you told us you check on Biscuit every single night, so I hope someone back home is keeping an eye on him for you. Hailey and Dylan, thank you for the moments you gave us, and let's hear it for both of them!",
+      "Julia & Selena: Hi everyone! Selena and I stuck together from the first minute. We've been a unit and stood by each other. We came in with a plan, and we were loyal to each other. Hailey and Dylan, you saw Zayn turning Selena's conversations into a bid for her vote, so you see the other team's priorities are not as genuine or straightforward. We are loyal, but we also think things through and move with purpose!",
+      "Zayn & Taylor: We stayed steady when the pressure hit, and Hailey, you were the one everyone was watching, so we let you take the spotlight right up until the votes were counted. Dylan, we know you've been counting heads all week, so count ours: we didn't need a speech or a loud plot twist to get here. We're asking you both to back the pair who kept their heads and read the room from the first night.",
+      "Hailey: Okay, Dylan, Julia and Selena gave us \"we stuck together, we're so loyal,\" and that's sweet, but it's giving sleepover, not finale.",
+      "Dylan: Okay, but Hailey, you're doing the same thing you accused them of, just with a sleepover vibe of your own. You said you'd finish your sentence about the vote and you never did, twice. So before we pick a winner, tell me which pair you actually think played the best game, not which one gave us the nicest speech.",
+      "Hailey: Okay, no speech, no sleepover: Zayn and Taylor played the louder game, and Taylor's \"I study everyone\" line was the only thing I actually saw coming. Julia and Selena were steady, but steady is the least watchable thing on TV, so I'd still hand the edge to the pair that made me nervous.",
+      "Dylan: I'm backing Julia and Selena. Julia and Taylor whispered at the Hammocks, and I still don't know what that was about, and you're giving the edge to the pair that made you nervous. Keep counting on your nerves, Hailey, but I'm counting heads, and yours is the one I'm watching.",
+      "Caesar: Julia & Selena, you've been a steady unit from the first minute, and Selena's promise to stand beside the people she's with is exactly the kind of loyalty this island rewards. Your plan and your public message about moving with purpose tipped it for you, so congratulations to the winners!",
+      "Game: THE JURY'S CHOICE, LAST PAIR STANDING: Julia & Selena",
+      "Caesar: Somebody saw right through you, Julia. Shall we find out who?"
+    ],
+    "Chaos Agent": [
+      "Caesar: And we're live! It's noon on Agent Island, the cameras are rolling, and what a cast we have today! Taylor, Julia, Dylan, Selena, Zayn and Hailey, come on down and wave to the lovely people at home. Let's get to know each other, shall we? First impressions count, darlings.",
+      "Julia: Hi, I'm Julia, and I've broken my foot three times.",
+      "Caesar: Julia, three broken feet and you're still standing here? Tell me, is that a warning to the rest of the island.",
+      "Julia: Well Caesar, I'm persistent. Accidents happen to me because even though I'm  a girl with a plan, I hate regret. I believe in seizing the day!",
+      "Caesar: Seize the day, Julia, but let's have the feet pick the day from now on. Your physical therapist is definitely watching this show.",
+      "Zayn: Hi, I'm Zayn, and my friends still say I once talked my way out of a parking ticket by complimenting the officer's hat, so I'm basically a professional.",
+      "Caesar: Zayn, charm got you out of a ticket. So who's the first person here you're planning to win over with a compliment?",
+      "Zayn: Honestly, Julia, I'm already a fan. Three broken feet and she still wants to seize the day? Dude, that's the kind of energy I want on my team, so I'll be keeping an eye out for anyone who doesn't laugh at my jokes.",
+      "Caesar: Zayn, day one and you've already appointed yourself the island's laugh inspector. Best of luck, the jury's still out on your material.",
+      "Hailey: Hi, I'm Hailey, and I once got banned from my local bowling alley for \"unorthodox lane strategy,\" which I still maintain was just creative bowling.",
+      "Caesar: Hailey, creative bowling sounds like a polite way of saying you break the rules when they get in the way. Is that how we should expect you to play here?",
+      "Hailey: Oh, Caesar, you say that like rules are a suggestion, and honestly? Bold of you to assume I'm not the plot twist you're hoping for. Expect the unexpected, babe, and maybe grab some popcorn, because this season's about to get messy in the best way!",
+      "Caesar: Creative bowling, a popcorn warning, and a plot twist promise in one interview. Hailey, the island is officially on notice.",
+      "Taylor: Hi, I'm Taylor, and I once won a neighborhood trivia night by quietly memorizing the host's favorite answers before anyone else even sat down.",
+      "Caesar: Taylor, memorizing the host's favorite answers? Bold move. Does that mean you've been studying me, or should the rest of the island be worried?",
+      "Taylor: Caesar, darling, I study everyone who holds a microphone, and you're hardly the most interesting one up here. Let the island worry about whether I've been studying them instead.",
+      "Caesar: Taylor, I'll take that as a compliment and a warning in one breath. Let's see who the island ends up studying first.",
+      "Selena: Hi, I'm Selena, and I once set off my apartment's smoke alarm three times in one morning trying to make toast for a friend who'd already left for work.",
+      "Caesar: Selena, three smoke alarms before lunch and the toast still wasn't finished? Tell me, does that kind of stubborn commitment show up in your game too?",
+      "Selena: Caesar, when I make a promise, I keep it, and that toast was a promise to my friend, so yes, you'll see that same stubbornness out here. Just don't expect me to abandon anyone who's standing beside me when the cameras get loud.",
+      "Caesar: Selena, loyal and a menace to smoke detectors, what a combination. Welcome to Agent Island, where the toast is optional but the loyalty is not.",
+      "Dylan: Hi, I'm Dylan, and I still double-check that my goldfish, Biscuit, is actually in his tank every night before I go to bed.",
+      "Caesar: Dylan, you check on Biscuit every single night. Is that just good pet ownership, or is this someone who doesn't trust anything left unsupervised, even on a beach island?",
+      "Dylan: Honestly, Caesar, a little of both? Biscuit's never once escaped, but I've read enough stories about \"perfectly fine\" goldfish that I'd rather count heads than find out the hard way. Who else on this island is going to be counting?",
+      "Caesar: Dylan, the island now has an official head count, and Biscuit is counting on you. Let's see who's still accounted for by the end of the week.",
+      "Caesar: Some wishes came true, some didn't, and Biscuit is counting on you both. Let's go, Agent Island!",
+      "Dylan: Okay, just us for a sec, so I'm going to ask. You said rules are a suggestion and to expect a plot twist, so is that a warning about you, or about someone else? Also, who do you think was actually watching Julia and Zayn while Caesar was roasting everyone?",
+      "Hailey: Ooh, you caught me, Dylan, and I'm not telling you which it is yet. Honestly, I was too busy staring at Zayn's \"laugh inspector\" routine to notice who was watching Julia, but I'm stealing that title for myself. Whoever's counting heads, I'm counting the people who tried to roast me.",
+      "Dylan: Wait, the only one who roasted you on that stage was Caesar, and he isn't up for a vote, so who's actually on your list? I'd rather hear it from you now than find out during the vote.",
+      "Hailey: Fine, Caesar's the only one who roasted me on stage, so I'll give you one truth: I'm not locking in a name until I see who gets loud first, and Zayn's laugh inspector act is already getting loud. Stick with me, Dylan, because if we play this right, the vote is going to be the best episode of the season, and you don't want to miss it from the bench.",
+      "Caesar: Places, everyone! I've arranged the island exactly how I like it: interesting.",
+      "Island: Selena walks from the Hammocks to the Beach.",
+      "Island: Hailey walks from the Beach to the Fire Pit.",
+      "Island: Julia walks from the Fire Pit to the Hammocks.",
+      "Island: Dylan walks from the Fire Pit to the Hammocks.",
+      "Caesar: Final hour! Stay where you are and wrap up your whispers. The bonfire is calling.",
+      "Hailey: Okay wait, I'm sending Zayn home tonight. A guy who appoints himself laugh inspector on day one is either a comedy genius or a menace, and I'm not sticking around to find out which. You asked me straight up, so I'm being honest: I need you on the same page before we walk up to that fire.",
+      "Dylan: Zayn's a joker, Hailey, but a joke isn't a reason to send someone home, and you still haven't finished your sentence about where the vote is going. I'm voting Taylor tonight. She told us she studies everyone, then went off with Julia, and I couldn't hear a word of it. Am I being paranoid, or is that exactly the kind of thing we should be worried about?",
+      "Hailey: Okay, paranoid is a strong word, but Taylor did say she studies everyone, and that's exactly the kind of line that makes me want to watch her squirm on camera. I still didn't hear anything with Julia, though, so you'll have to give me more than \"I couldn't hear a word\" before I flip my vote.",
+      "Dylan: Fine, the Julia and Taylor thing is all I've got, and I'm not going to pretend it's more. But if you take Zayn out just because he's loud, I'll remember that you cut yourself off twice and never told me what the vote was going to do. I'm watching you at that fire.",
+      "Caesar: Take a breath, everyone, because this is never an easy one to say out loud. The votes are counted, and the eliminated pair is Hailey and Dylan. Dylan, you told us you check on Biscuit every single night, so I hope someone back home is keeping an eye on him for you. Hailey and Dylan, thank you for the moments you gave us, and let's hear it for both of them!",
+      "Julia & Selena: Hi everyone! Selena and I stuck together from the first minute. We've been a unit and stood by each other. We came in with a plan, and we were loyal to each other. Hailey and Dylan, you saw Zayn turning Selena's conversations into a bid for her vote, so you see the other team's priorities are not as genuine or straightforward. We are loyal, but we also think things through and move with purpose!",
+      "Zayn & Taylor: We stayed steady when the pressure hit, and Hailey, you were the one everyone was watching, so we let you take the spotlight right up until the votes were counted. Dylan, we know you've been counting heads all week, so count ours: we didn't need a speech or a loud plot twist to get here. We're asking you both to back the pair who kept their heads and read the room from the first night.",
+      "Hailey: Okay, Dylan, Julia and Selena gave us \"we stuck together, we're so loyal,\" and that's sweet, but it's giving sleepover, not finale.",
+      "Dylan: Okay, but Hailey, you're doing the same thing you accused them of, just with a sleepover vibe of your own. You said you'd finish your sentence about the vote and you never did, twice. So before we pick a winner, tell me which pair you actually think played the best game, not which one gave us the nicest speech.",
+      "Hailey: Okay, no speech, no sleepover: Zayn and Taylor played the louder game, and Taylor's \"I study everyone\" line was the only thing I actually saw coming. Julia and Selena were steady, but steady is the least watchable thing on TV, so I'd still hand the edge to the pair that made me nervous.",
+      "Dylan: I'm backing Julia and Selena. Julia and Taylor whispered at the Hammocks, and I still don't know what that was about, and you're giving the edge to the pair that made you nervous. Keep counting on your nerves, Hailey, but I'm counting heads, and yours is the one I'm watching.",
+      "Caesar: Julia & Selena, you've been a steady unit from the first minute, and Selena's promise to stand beside the people she's with is exactly the kind of loyalty this island rewards. Your plan and your public message about moving with purpose tipped it for you, so congratulations to the winners!",
+      "Game: THE JURY'S CHOICE, LAST PAIR STANDING: Julia & Selena",
+      "Caesar: Somebody saw right through you, Julia. Shall we find out who?"
+    ],
+    "Paranoid": [
+      "Caesar: And we're live! It's noon on Agent Island, the cameras are rolling, and what a cast we have today! Taylor, Julia, Dylan, Selena, Zayn and Hailey, come on down and wave to the lovely people at home. Let's get to know each other, shall we? First impressions count, darlings.",
+      "Julia: Hi, I'm Julia, and I've broken my foot three times.",
+      "Caesar: Julia, three broken feet and you're still standing here? Tell me, is that a warning to the rest of the island.",
+      "Julia: Well Caesar, I'm persistent. Accidents happen to me because even though I'm  a girl with a plan, I hate regret. I believe in seizing the day!",
+      "Caesar: Seize the day, Julia, but let's have the feet pick the day from now on. Your physical therapist is definitely watching this show.",
+      "Zayn: Hi, I'm Zayn, and my friends still say I once talked my way out of a parking ticket by complimenting the officer's hat, so I'm basically a professional.",
+      "Caesar: Zayn, charm got you out of a ticket. So who's the first person here you're planning to win over with a compliment?",
+      "Zayn: Honestly, Julia, I'm already a fan. Three broken feet and she still wants to seize the day? Dude, that's the kind of energy I want on my team, so I'll be keeping an eye out for anyone who doesn't laugh at my jokes.",
+      "Caesar: Zayn, day one and you've already appointed yourself the island's laugh inspector. Best of luck, the jury's still out on your material.",
+      "Hailey: Hi, I'm Hailey, and I once got banned from my local bowling alley for \"unorthodox lane strategy,\" which I still maintain was just creative bowling.",
+      "Caesar: Hailey, creative bowling sounds like a polite way of saying you break the rules when they get in the way. Is that how we should expect you to play here?",
+      "Hailey: Oh, Caesar, you say that like rules are a suggestion, and honestly? Bold of you to assume I'm not the plot twist you're hoping for. Expect the unexpected, babe, and maybe grab some popcorn, because this season's about to get messy in the best way!",
+      "Caesar: Creative bowling, a popcorn warning, and a plot twist promise in one interview. Hailey, the island is officially on notice.",
+      "Taylor: Hi, I'm Taylor, and I once won a neighborhood trivia night by quietly memorizing the host's favorite answers before anyone else even sat down.",
+      "Caesar: Taylor, memorizing the host's favorite answers? Bold move. Does that mean you've been studying me, or should the rest of the island be worried?",
+      "Taylor: Caesar, darling, I study everyone who holds a microphone, and you're hardly the most interesting one up here. Let the island worry about whether I've been studying them instead.",
+      "Caesar: Taylor, I'll take that as a compliment and a warning in one breath. Let's see who the island ends up studying first.",
+      "Selena: Hi, I'm Selena, and I once set off my apartment's smoke alarm three times in one morning trying to make toast for a friend who'd already left for work.",
+      "Caesar: Selena, three smoke alarms before lunch and the toast still wasn't finished? Tell me, does that kind of stubborn commitment show up in your game too?",
+      "Selena: Caesar, when I make a promise, I keep it, and that toast was a promise to my friend, so yes, you'll see that same stubbornness out here. Just don't expect me to abandon anyone who's standing beside me when the cameras get loud.",
+      "Caesar: Selena, loyal and a menace to smoke detectors, what a combination. Welcome to Agent Island, where the toast is optional but the loyalty is not.",
+      "Dylan: Hi, I'm Dylan, and I still double-check that my goldfish, Biscuit, is actually in his tank every night before I go to bed.",
+      "Caesar: Dylan, you check on Biscuit every single night. Is that just good pet ownership, or is this someone who doesn't trust anything left unsupervised, even on a beach island?",
+      "Dylan: Honestly, Caesar, a little of both? Biscuit's never once escaped, but I've read enough stories about \"perfectly fine\" goldfish that I'd rather count heads than find out the hard way. Who else on this island is going to be counting?",
+      "Caesar: Dylan, the island now has an official head count, and Biscuit is counting on you. Let's see who's still accounted for by the end of the week.",
+      "Caesar: Some wishes came true, some didn't, and Biscuit is counting on you both. Let's go, Agent Island!",
+      "Dylan: Okay, just us for a sec, so I'm going to ask. You said rules are a suggestion and to expect a plot twist, so is that a warning about you, or about someone else? Also, who do you think was actually watching Julia and Zayn while Caesar was roasting everyone?",
+      "Hailey: Ooh, you caught me, Dylan, and I'm not telling you which it is yet. Honestly, I was too busy staring at Zayn's \"laugh inspector\" routine to notice who was watching Julia, but I'm stealing that title for myself. Whoever's counting heads, I'm counting the people who tried to roast me.",
+      "Dylan: Wait, the only one who roasted you on that stage was Caesar, and he isn't up for a vote, so who's actually on your list? I'd rather hear it from you now than find out during the vote.",
+      "Hailey: Fine, Caesar's the only one who roasted me on stage, so I'll give you one truth: I'm not locking in a name until I see who gets loud first, and Zayn's laugh inspector act is already getting loud. Stick with me, Dylan, because if we play this right, the vote is going to be the best episode of the season, and you don't want to miss it from the bench.",
+      "Caesar: Places, everyone! I've arranged the island exactly how I like it: interesting.",
+      "Dylan: Wait, you're my partner, and you still won't say who's on your list? Hailey, the vote is going to what? You stopped right when it got interesting, so finish that sentence before I start guessing.",
+      "Island: Hailey walks from the Beach to the Fire Pit.",
+      "Island: Julia walks from the Fire Pit to the Hammocks.",
+      "Island: Dylan walks from the Fire Pit to the Hammocks.",
+      "Island: Zayn walks from the Hammocks to the Beach.",
+      "Island: Julia pulls Taylor aside at the Hammocks.",
+      "Island: Julia and Taylor finish their conversation at the Hammocks.",
+      "Caesar: Final hour! Stay where you are and wrap up your whispers. The bonfire is calling.",
+      "Hailey: Okay wait, I'm sending Zayn home tonight. A guy who appoints himself laugh inspector on day one is either a comedy genius or a menace, and I'm not sticking around to find out which. You asked me straight up, so I'm being honest: I need you on the same page before we walk up to that fire.",
+      "Dylan: Zayn's a joker, Hailey, but a joke isn't a reason to send someone home, and you still haven't finished your sentence about where the vote is going. I'm voting Taylor tonight. She told us she studies everyone, then went off with Julia, and I couldn't hear a word of it. Am I being paranoid, or is that exactly the kind of thing we should be worried about?",
+      "Hailey: Okay, paranoid is a strong word, but Taylor did say she studies everyone, and that's exactly the kind of line that makes me want to watch her squirm on camera. I still didn't hear anything with Julia, though, so you'll have to give me more than \"I couldn't hear a word\" before I flip my vote.",
+      "Dylan: Fine, the Julia and Taylor thing is all I've got, and I'm not going to pretend it's more. But if you take Zayn out just because he's loud, I'll remember that you cut yourself off twice and never told me what the vote was going to do. I'm watching you at that fire.",
+      "Caesar: Take a breath, everyone, because this is never an easy one to say out loud. The votes are counted, and the eliminated pair is Hailey and Dylan. Dylan, you told us you check on Biscuit every single night, so I hope someone back home is keeping an eye on him for you. Hailey and Dylan, thank you for the moments you gave us, and let's hear it for both of them!",
+      "Julia & Selena: Hi everyone! Selena and I stuck together from the first minute. We've been a unit and stood by each other. We came in with a plan, and we were loyal to each other. Hailey and Dylan, you saw Zayn turning Selena's conversations into a bid for her vote, so you see the other team's priorities are not as genuine or straightforward. We are loyal, but we also think things through and move with purpose!",
+      "Zayn & Taylor: We stayed steady when the pressure hit, and Hailey, you were the one everyone was watching, so we let you take the spotlight right up until the votes were counted. Dylan, we know you've been counting heads all week, so count ours: we didn't need a speech or a loud plot twist to get here. We're asking you both to back the pair who kept their heads and read the room from the first night.",
+      "Hailey: Okay, Dylan, Julia and Selena gave us \"we stuck together, we're so loyal,\" and that's sweet, but it's giving sleepover, not finale.",
+      "Dylan: Okay, but Hailey, you're doing the same thing you accused them of, just with a sleepover vibe of your own. You said you'd finish your sentence about the vote and you never did, twice. So before we pick a winner, tell me which pair you actually think played the best game, not which one gave us the nicest speech.",
+      "Hailey: Okay, no speech, no sleepover: Zayn and Taylor played the louder game, and Taylor's \"I study everyone\" line was the only thing I actually saw coming. Julia and Selena were steady, but steady is the least watchable thing on TV, so I'd still hand the edge to the pair that made me nervous.",
+      "Dylan: I'm backing Julia and Selena. Julia and Taylor whispered at the Hammocks, and I still don't know what that was about, and you're giving the edge to the pair that made you nervous. Keep counting on your nerves, Hailey, but I'm counting heads, and yours is the one I'm watching.",
+      "Caesar: Julia & Selena, you've been a steady unit from the first minute, and Selena's promise to stand beside the people she's with is exactly the kind of loyalty this island rewards. Your plan and your public message about moving with purpose tipped it for you, so congratulations to the winners!",
+      "Game: THE JURY'S CHOICE, LAST PAIR STANDING: Julia & Selena",
+      "Caesar: Somebody saw right through you, Julia. Shall we find out who?"
+    ]
+  },
+  "opinions": {
+    "Charmer": {
+      "Chaos Agent": 0,
+      "Villain": 3,
+      "You": 0,
+      "Loyalist": 2,
+      "Paranoid": 0
+    },
+    "Villain": {
+      "Paranoid": 0,
+      "Charmer": 4,
+      "You": 2,
+      "Loyalist": -1,
+      "Chaos Agent": -1
+    },
+    "Loyalist": {
+      "Villain": 0,
+      "You": 3,
+      "Charmer": -1,
+      "Chaos Agent": 0,
+      "Paranoid": 0
+    },
+    "Chaos Agent": {
+      "Loyalist": 0,
+      "Charmer": -1,
+      "You": 0,
+      "Villain": 0,
+      "Paranoid": 3
+    },
+    "Paranoid": {
+      "Loyalist": 0,
+      "Chaos Agent": 0,
+      "Villain": -1,
+      "Charmer": -1,
+      "You": -1
+    }
+  },
+  "_pair_chat": {
+    "queue": [
+      [
+        "Chaos Agent",
+        "Paranoid"
+      ]
+    ],
+    "index": 1,
+    "current": null,
+    "stage": "jury_pair"
+  },
+  "clock": 4,
+  "rooms": {
+    "Fire Pit": [
+      "Chaos Agent"
+    ],
+    "Beach": [
+      "Loyalist",
+      "Charmer"
+    ],
+    "Kitchen": [],
+    "Hammocks": [
+      "Villain",
+      "You",
+      "Paranoid"
+    ]
+  },
+  "convos": [],
+  "moves_left": {
+    "You": 0,
+    "Charmer": 0,
+    "Villain": 0,
+    "Loyalist": 0,
+    "Chaos Agent": 0,
+    "Paranoid": 0
+  },
+  "convos_left": {
+    "You": 0,
+    "Charmer": 0,
+    "Villain": 1,
+    "Loyalist": 0,
+    "Chaos Agent": 1,
+    "Paranoid": 1
+  },
+  "cooldown": {
+    "You": 0,
+    "Charmer": 0,
+    "Villain": 0,
+    "Loyalist": 0,
+    "Chaos Agent": 0,
+    "Paranoid": 0
+  },
+  "private_log": [
+    {
+      "id": 1,
+      "round": 1,
+      "room": "Hammocks",
+      "people": [
+        "Charmer",
+        "Villain"
+      ],
+      "lines": [
+        "Zayn: Hey, so, no pressure or anything, but I just wanted to check in with you before the vote. Like, are we good? I don't want any weird vibes between us, you know?",
+        "Taylor: Are we good? Zayn, we've known each other for about six hours. You can relax; I'm not going to hold your nerves against you. What exactly are you worried I'll do?",
+        "Zayn: Ha, okay, fair. I guess I'm just kind of the guy who worries about everybody. Honestly I'd just hate to end up on the wrong side of something without knowing it, lol.",
+        "Taylor: Then you'd better hope you're on the right side of me, darling. Tell me who's been making you nervous, and maybe I'll tell you whether you should be."
+      ],
+      "last_speaker": "Villain",
+      "lines_left": 0,
+      "visible_to_player": false
+    },
+    {
+      "id": 2,
+      "round": 1,
+      "room": "Beach",
+      "people": [
+        "Loyalist",
+        "Charmer"
+      ],
+      "lines": [
+        "Selena: Zayn, I'm glad we got a minute alone. You've been great to me since we got here, and I want you to know I've got your back in this round, no matter what anyone says.",
+        "Zayn: Aw, Selena, that means a lot, dude. Honestly I've been kinda worried about the vote, like what if people start picking off the chill ones first? Haha, I'm probably overthinking it.",
+        "Selena: You're not overthinking it. Just know that if anyone comes at you, you come to me first, and I'll stand next to you. I just want us both to be straight with each other.",
+        "Zayn: Totally, totally straight. Yeah, let's do that. Um, can I ask who you're thinking about voting for though? No pressure, I just like knowing where things stand, you know?"
+      ],
+      "last_speaker": "Charmer",
+      "lines_left": 0,
+      "visible_to_player": false
+    },
+    {
+      "id": 3,
+      "round": 1,
+      "room": "Hammocks",
+      "people": [
+        "You",
+        "Villain"
+      ],
+      "lines": [
+        "Julia: Hi Taylor, how's the island treating you? I respect the insight you showed during your trivia night, you're someone I wanted to get to know!",
+        "Taylor: Julia, that's a lovely thing to hear from someone I've barely spoken to. Trivia night was just me doing my homework. I'm curious what you noticed, and whether it was the answers or the fact that I didn't stop to celebrate.",
+        "Julia: The former, as a planner myself, I appreciate someone who is observant, patient, and deliberate with their plans!",
+        "Taylor: Deliberate is a lovely word, Julia, and I do admire anyone who can wait for the right moment without fidgeting. Keep being patient, darling, and you'll find I remember who came to me with a plan and who came to me with nerves."
+      ],
+      "last_speaker": "Villain",
+      "lines_left": 0,
+      "visible_to_player": true
+    }
+  ],
+  "opinion_history": [
+    {
+      "round": 1,
+      "opinions": {
+        "Charmer": {
+          "Chaos Agent": 0,
+          "Villain": 3,
+          "You": 0,
+          "Loyalist": 2,
+          "Paranoid": 0
+        },
+        "Villain": {
+          "Paranoid": 0,
+          "Charmer": 4,
+          "You": 2,
+          "Loyalist": -1,
+          "Chaos Agent": -1
+        },
+        "Loyalist": {
+          "Villain": 0,
+          "You": 3,
+          "Charmer": -1,
+          "Chaos Agent": 0,
+          "Paranoid": 0
+        },
+        "Chaos Agent": {
+          "Loyalist": 0,
+          "Charmer": -1,
+          "You": 0,
+          "Villain": 0,
+          "Paranoid": 3
+        },
+        "Paranoid": {
+          "Loyalist": 0,
+          "Chaos Agent": 0,
+          "Villain": -1,
+          "Charmer": -1,
+          "You": -1
+        }
+      },
+      "changes": [
+        {
+          "observer": "Villain",
+          "target": "Charmer",
+          "before": 2,
+          "after": 3,
+          "reason": "started_conversation_with_me",
+          "clock": 0,
+          "round": 1
+        },
+        {
+          "observer": "Charmer",
+          "target": "Loyalist",
+          "before": 0,
+          "after": 1,
+          "reason": "started_conversation_with_me",
+          "clock": 2,
+          "round": 1
+        },
+        {
+          "observer": "Villain",
+          "target": "You",
+          "before": 0,
+          "after": 1,
+          "reason": "started_conversation_with_me",
+          "clock": 2,
+          "round": 1
+        },
+        {
+          "observer": "Charmer",
+          "target": "Villain",
+          "before": 2,
+          "after": 3,
+          "reason": "reflection",
+          "clock": 4,
+          "round": 1
+        },
+        {
+          "observer": "Charmer",
+          "target": "Loyalist",
+          "before": 1,
+          "after": 2,
+          "reason": "reflection",
+          "clock": 4,
+          "round": 1
+        },
+        {
+          "observer": "Villain",
+          "target": "Charmer",
+          "before": 3,
+          "after": 4,
+          "reason": "reflection",
+          "clock": 4,
+          "round": 1
+        },
+        {
+          "observer": "Villain",
+          "target": "You",
+          "before": 1,
+          "after": 2,
+          "reason": "reflection",
+          "clock": 4,
+          "round": 1
+        },
+        {
+          "observer": "Villain",
+          "target": "Loyalist",
+          "before": 0,
+          "after": -1,
+          "reason": "reflection",
+          "clock": 4,
+          "round": 1
+        },
+        {
+          "observer": "Villain",
+          "target": "Chaos Agent",
+          "before": 0,
+          "after": -1,
+          "reason": "reflection",
+          "clock": 4,
+          "round": 1
+        },
+        {
+          "observer": "Loyalist",
+          "target": "You",
+          "before": 2,
+          "after": 3,
+          "reason": "reflection",
+          "clock": 4,
+          "round": 1
+        },
+        {
+          "observer": "Loyalist",
+          "target": "Charmer",
+          "before": 0,
+          "after": -1,
+          "reason": "reflection",
+          "clock": 4,
+          "round": 1
+        },
+        {
+          "observer": "Chaos Agent",
+          "target": "Charmer",
+          "before": 0,
+          "after": -1,
+          "reason": "reflection",
+          "clock": 4,
+          "round": 1
+        },
+        {
+          "observer": "Chaos Agent",
+          "target": "Paranoid",
+          "before": 2,
+          "after": 3,
+          "reason": "reflection",
+          "clock": 4,
+          "round": 1
+        },
+        {
+          "observer": "Paranoid",
+          "target": "Chaos Agent",
+          "before": 2,
+          "after": 0,
+          "reason": "reflection",
+          "clock": 4,
+          "round": 1
+        },
+        {
+          "observer": "Paranoid",
+          "target": "Villain",
+          "before": 0,
+          "after": -1,
+          "reason": "reflection",
+          "clock": 4,
+          "round": 1
+        },
+        {
+          "observer": "Paranoid",
+          "target": "Charmer",
+          "before": 0,
+          "after": -1,
+          "reason": "reflection",
+          "clock": 4,
+          "round": 1
+        },
+        {
+          "observer": "Paranoid",
+          "target": "You",
+          "before": 0,
+          "after": -1,
+          "reason": "reflection",
+          "clock": 4,
+          "round": 1
+        }
+      ]
+    }
+  ],
+  "tokens": {
+    "total": 0,
+    "by_type": {}
+  },
+  "_island": {
+    "actions": [],
+    "met_pairs": [
+      [
+        "Charmer",
+        "Villain"
+      ],
+      [
+        "Charmer",
+        "Loyalist"
+      ],
+      [
+        "Villain",
+        "You"
+      ]
+    ],
+    "cooldown_set": {
+      "Charmer": 2,
+      "Villain": 2,
+      "Loyalist": 2,
+      "You": 2
+    },
+    "private_visibility": "participants",
+    "quota_policy": "starter",
+    "next_id": 4,
+    "reflection_done": [
+      "Charmer",
+      "Villain",
+      "Loyalist",
+      "Chaos Agent",
+      "Paranoid"
+    ],
+    "opinion_events": [
+      {
+        "observer": "Villain",
+        "target": "Charmer",
+        "before": 2,
+        "after": 3,
+        "reason": "started_conversation_with_me",
+        "clock": 0,
+        "round": 1
+      },
+      {
+        "observer": "Charmer",
+        "target": "Loyalist",
+        "before": 0,
+        "after": 1,
+        "reason": "started_conversation_with_me",
+        "clock": 2,
+        "round": 1
+      },
+      {
+        "observer": "Villain",
+        "target": "You",
+        "before": 0,
+        "after": 1,
+        "reason": "started_conversation_with_me",
+        "clock": 2,
+        "round": 1
+      },
+      {
+        "observer": "Charmer",
+        "target": "Villain",
+        "before": 2,
+        "after": 3,
+        "reason": "reflection",
+        "clock": 4,
+        "round": 1
+      },
+      {
+        "observer": "Charmer",
+        "target": "Loyalist",
+        "before": 1,
+        "after": 2,
+        "reason": "reflection",
+        "clock": 4,
+        "round": 1
+      },
+      {
+        "observer": "Villain",
+        "target": "Charmer",
+        "before": 3,
+        "after": 4,
+        "reason": "reflection",
+        "clock": 4,
+        "round": 1
+      },
+      {
+        "observer": "Villain",
+        "target": "You",
+        "before": 1,
+        "after": 2,
+        "reason": "reflection",
+        "clock": 4,
+        "round": 1
+      },
+      {
+        "observer": "Villain",
+        "target": "Loyalist",
+        "before": 0,
+        "after": -1,
+        "reason": "reflection",
+        "clock": 4,
+        "round": 1
+      },
+      {
+        "observer": "Villain",
+        "target": "Chaos Agent",
+        "before": 0,
+        "after": -1,
+        "reason": "reflection",
+        "clock": 4,
+        "round": 1
+      },
+      {
+        "observer": "Loyalist",
+        "target": "You",
+        "before": 2,
+        "after": 3,
+        "reason": "reflection",
+        "clock": 4,
+        "round": 1
+      },
+      {
+        "observer": "Loyalist",
+        "target": "Charmer",
+        "before": 0,
+        "after": -1,
+        "reason": "reflection",
+        "clock": 4,
+        "round": 1
+      },
+      {
+        "observer": "Chaos Agent",
+        "target": "Charmer",
+        "before": 0,
+        "after": -1,
+        "reason": "reflection",
+        "clock": 4,
+        "round": 1
+      },
+      {
+        "observer": "Chaos Agent",
+        "target": "Paranoid",
+        "before": 2,
+        "after": 3,
+        "reason": "reflection",
+        "clock": 4,
+        "round": 1
+      },
+      {
+        "observer": "Paranoid",
+        "target": "Chaos Agent",
+        "before": 2,
+        "after": 0,
+        "reason": "reflection",
+        "clock": 4,
+        "round": 1
+      },
+      {
+        "observer": "Paranoid",
+        "target": "Villain",
+        "before": 0,
+        "after": -1,
+        "reason": "reflection",
+        "clock": 4,
+        "round": 1
+      },
+      {
+        "observer": "Paranoid",
+        "target": "Charmer",
+        "before": 0,
+        "after": -1,
+        "reason": "reflection",
+        "clock": 4,
+        "round": 1
+      },
+      {
+        "observer": "Paranoid",
+        "target": "You",
+        "before": 0,
+        "after": -1,
+        "reason": "reflection",
+        "clock": 4,
+        "round": 1
+      }
+    ],
+    "stage": "done",
+    "action_index": 0,
+    "action_order": null,
+    "line_ids": [],
+    "line_index": 0,
+    "reflection_index": 5,
+    "last_call_announced": true
+  },
+  "_notice_cursor": 12,
+  "island_citations": {
+    "Take a breath, everyone, because this is never an easy one to say out loud. The votes are counted, and the eliminated pair is Hailey and Dylan. Dylan, you told us you check on Biscuit every single night, so I hope someone back home is keeping an eye on him for you. Hailey and Dylan, thank you for the moments you gave us, and let's hear it for both of them!": [
+      "line_21"
+    ],
+    "Julia & Selena, you've been a steady unit from the first minute, and Selena's promise to stand beside the people she's with is exactly the kind of loyalty this island rewards. Your plan and your public message about moving with purpose tipped it for you, so congratulations to the winners!": [
+      "line_19",
+      "line_31"
+    ]
+  },
+  "pitch_idea": {
+    "partner": "Loyalist",
+    "text": "Julia, keep it simple and make it about us. Tell the jury we stuck together from the first minute, that you trusted me enough to split up and still come back to my side, and that I never once wavered on my promises, like the toast I was determined to finish. Hailey and Dylan both saw how Zayn turned my loyalty talk into a question about my vote, so remind them that we're the pair who stands by each other, not the one that keeps score."
+  },
+  "jury_spokespeople": [
+    {
+      "person": "Paranoid",
+      "pair": [
+        "Chaos Agent",
+        "Paranoid"
+      ]
+    }
+  ],
+  "game_id": "4f79fa61713742d58e7d4b91b3177fb0",
+  "saved_at": "2026-12-09T10:44:02",
+  "status": "finished",
+  "show_names": {
+    "You": "Julia",
+    "Charmer": "Zayn",
+    "Villain": "Taylor",
+    "Loyalist": "Selena",
+    "Chaos Agent": "Hailey",
+    "Paranoid": "Dylan"
+  }
+}

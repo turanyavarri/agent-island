@@ -391,7 +391,7 @@ Agent Island was built collaboratively by three Rutgers IEEE ML/AI Fellows. Work
 - Built Caesar (`host.py`, `caesar_memory.py`): episodic RAG with plain-Python TF-IDF and cosine-similarity retrieval and code-checked evidence citations; personalized interviews; preference-weighted pairing; risk-ranked immunity; secret predictions and tie-break decisions.
 - Designed and ran the personality evaluation: a blind seven-way classification test (chance 14.3%, n = 126 lines per version) whose results drove iterative character rewrites (67% → 83% single-line accuracy), plus a traditional ML baseline (TF-IDF classifiers with leave-one-scenario-out splits). Designed and ran LLM-judged in-character and invented-event checks and a matched, judge-blinded ablation of Caesar's retrieval on identical game history.
 - Ran an information-leak audit and closed shortcuts that let agents identify the human without reasoning about behavior (positional ordering, bio writing style, giveaway names).
-- Ran playtests and implemented the redesigns that came out of both her own and Turanya's playtesting: one-hour private chats, the partner's private pitch suggestion, the pre-vote check-in, phase guidance, the word-only reveal and player avatars.
+- Ran playtests, before Demo Day and after it, and implemented the redesigns and fixes that came out of both her own and Turanya's playtesting: one-hour private chats, the partner's private pitch suggestion, the pre-vote check-in, phase guidance, the word-only reveal and player avatars.
 - Wrote the original AI-to-engine adapters, player-facing wording, demo and presenter modes, the public preview with replays of real games, and the project documentation.
 
 **Bella: game engine and system engineering**
