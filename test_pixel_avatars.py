@@ -18,11 +18,13 @@ class PixelAvatarTests(unittest.TestCase):
     def test_every_look_combination_draws(self):
         for color in pa.HAIR_COLORS:
             for hair in pa.HAIR_STYLES:
-                for face in pa.FACES:
-                    for extra in pa.EXTRAS:
-                        for skin in range(1, len(pa.SKIN_TONES) + 1):
-                            look = {"hair_color": color, "hair": hair, "skin": skin, "face": face, "extra": extra}
-                            self.assertIn("<rect", pa.player_svg(look))
+                for texture in pa.HAIR_TEXTURES:
+                    for face in pa.FACES:
+                        for extra in pa.EXTRAS:
+                            for skin in range(1, len(pa.SKIN_TONES) + 1):
+                                look = {"hair_color": color, "hair": hair, "texture": texture, "skin": skin,
+                                        "face": face, "extra": extra}
+                                self.assertIn("<rect", pa.player_svg(look))
 
     def test_bad_or_missing_looks_fall_back_to_the_default(self):
         for bad in (None, {}, {"hair": "Mohawk", "skin": 99, "face": None}, {"skin": "3"}):
@@ -41,6 +43,17 @@ class PixelAvatarTests(unittest.TestCase):
         self.assertNotEqual(plain, pa.player_svg({**pa.DEFAULT_LOOK, "face": "Silly"}))
         self.assertNotEqual(plain, pa.player_svg({**pa.DEFAULT_LOOK, "skin": 6}))
         self.assertNotEqual(plain, pa.player_svg({**pa.DEFAULT_LOOK, "hair": "Long"}))
+
+    def test_texture_is_a_scale_separate_from_length(self):
+        for length in pa.HAIR_STYLES:
+            drawn = [pa.player_svg({**pa.DEFAULT_LOOK, "hair": length, "texture": t}) for t in pa.HAIR_TEXTURES]
+            self.assertEqual(len(set(drawn)), len(pa.HAIR_TEXTURES), length)
+        self.assertEqual(pa.clean_look({"texture": "Frizzy"})["texture"], "Straight")
+
+    def test_saves_from_before_texture_keep_their_curls(self):
+        old = pa.clean_look({"hair": "Curly", "hair_color": "Black"})
+        self.assertEqual((old["hair"], old["texture"]), ("Medium", "Curly"))
+        self.assertEqual(pa.clean_look({"hair": "Curly", "texture": "Wavy"})["texture"], "Wavy")
 
 
 if __name__ == "__main__":

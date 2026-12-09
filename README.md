@@ -6,6 +6,8 @@ Agent Island is a multi-agent social strategy game inspired by reality televisio
 
 Built by three AI Fellows in Rutgers University's IEEE ML/AI Club.
 
+**Try it without installing: [Interactive preview](https://agent-island.streamlit.app).** Watch replays of real AI games scene by scene, then explore their reveal, or play a game yourself with simulated replies. No account or API key needed.
+
 ### At a glance
 
 | | |
@@ -14,8 +16,8 @@ Built by three AI Fellows in Rutgers University's IEEE ML/AI Club.
 | **Agent design** | Motivation-based profiles, personality-weighted actions, relationship-dependent decisions |
 | **Memory** | Per-agent scoped memory for contestants; episodic RAG (TF-IDF + cosine similarity) with code-checked citations for the host |
 | **Engine** | Deterministic rules, resumable step loop, all-or-nothing AI steps, engine-enforced information boundaries |
-| **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 365 automated tests, human playtesting |
-| **Stack** | Python, Streamlit, Claude (with Groq and Mistral support), Python `unittest` |
+| **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 377 automated tests, human playtesting |
+| **Stack** | Python, Streamlit, Anthropic's Claude (Groq and Mistral also supported), Python `unittest` |
 
 **Headline results:** rewriting the profiles raised blind single-line identification from **67% to 83%** (chance 14.3%, n = 126 lines per version), and a second-model judge (Sonnet) also reached 83% on the game's profiles (from 75%); a word-pattern ML baseline rose from 53% to 72%. Across two real games, Caesar's announcements were grounded in a real earlier moment **8/8** times with retrieval and **0/8** without. Details and caveats are under [Testing and research evaluation](#testing-and-research-evaluation).
 
@@ -113,6 +115,7 @@ flowchart TD
 | Social dynamics | `popularity.py` | Relationship-based turn order |
 | Player interface | `app.py`, `human.py`, `show_words.py`, `casting_board.py`, `screen_extras.py`, `pixel_avatars.py` | Streamlit app, terminal play, casting board, player guidance and avatars |
 | Records and reveal | `notebook.py`, `reveal.py`, `reveal_screen.py`, `save.py` | Player notes, post-game analysis and saved games |
+| Replays | `replay.py`, `make_replay.py`, `replays/` | Watch recorded real AI games, scene by scene |
 | Model connection | `llm.py` | Provider calls, response handling and simulated replies |
 | Evaluation | `evaluate.py`, `blind_role_test.py`, `ml_baseline.py`, `judge_check.py`, `compare_memory.py` | Gameplay metrics, personality tests, ML baseline and grounding experiments |
 
@@ -145,7 +148,7 @@ On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1
 cp .env.example .env
 ```
 
-Set your own provider credentials in `.env`. The project supports Anthropic, Groq and Mistral; see `.env.example` for provider and model configuration. Never commit API keys or local environment files.
+Set your own provider credentials in `.env`. The live game and every result reported here use Anthropic's Claude (Haiku 5.5 by default). The model layer also supports Groq and Mistral; see `.env.example` for provider and model configuration. Never commit API keys or local environment files.
 
 ### 3. Launch the Streamlit application
 
@@ -185,6 +188,25 @@ AGENT_ISLAND_DEMO=1 python -m streamlit run app.py
 
 Use separate application processes when simultaneously demonstrating different model or interview configurations, because these settings affect process-wide configuration.
 
+## Interactive preview and replays
+
+When no API key is configured, the app runs as an **interactive preview**: simulated replies are switched on and locked, so anyone can try the game at no cost, and a note explains that the dialogue is placeholder text. To show what the real AI actually said, the welcome screen also offers **Watch a Quick replay** and **Watch a Standard replay**.
+
+A replay is a finished real-AI game, shown scene by scene from the human player's point of view: casting, the pairing, each hour of Island Time, the partner check-ins, the votes and the jury. A toggle adds the private conversations the human never heard, marked as such. Each replay ends in the same eight-tab reveal as a live game. Replays come from the saved game's dialogue log, so nothing is regenerated and no model is called.
+
+To turn a finished real game into the replay for its mode:
+
+```bash
+python make_replay.py games/game_2026-12-08_19-30-00.json
+git add replays/
+```
+
+The script refuses unfinished games and simulated games. A replay contains everything the human typed (name, bio, fun fact and chats), so only use a game you are happy to share.
+
+### Deploying the preview
+
+The public preview runs on [Streamlit Community Cloud](https://share.streamlit.io) from this repository: main file `app.py`, no secrets. Leaving the API key out is what keeps the deployed app in preview mode, so visitors never spend tokens. Deploying requires admin access to the repository.
+
 ## Post-game reveal
 
 The final reveal separates the player-facing experience from technical inspection. Explore its eight tabs to discover:
@@ -210,7 +232,7 @@ We distinguish deterministic system correctness, AI behavior and human usability
 FAKE_AI=1 python -m unittest
 ```
 
-The suite (365 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
+The suite (377 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
 
 ### What each kind of validation shows
 
@@ -260,7 +282,7 @@ Random chance is 1 in 7 (~14.3%).
 
 A second model also scored the game's version at 83%. Sonnet is a stronger reader of the original profiles, so the improvement it measures is smaller (+8 points, 75% → 83%; p ≈ 0.09 on its own). Both judges found improvements in distinguishing the same characters: with Sonnet, Taylor rose from 22% to 72% and Selena from 56% to 94%.
 
-**ML baseline.** `ml_baseline.py` trains two classic classifiers (TF-IDF word and character n-grams with nearest-centroid and multinomial Naive Bayes, in plain Python) on the same lines, using leave-one-scenario-out splits so a test scenario is never seen in training. Both classifiers are reported:
+**ML baseline.** `ml_baseline.py` trains two classic classifiers on word and character n-grams, in plain Python: nearest centroid on TF-IDF vectors, and multinomial Naive Bayes on raw counts. Both use leave-one-scenario-out splits so a test scenario is never seen in training. Both classifiers are reported:
 
 | Profiles | Nearest centroid | Naive Bayes |
 |---|---:|---:|
@@ -355,7 +377,7 @@ Agent Island was built collaboratively by three Rutgers IEEE ML/AI Fellows. Work
 **Turanya: original idea, Streamlit interface and model integration**
 - Came up with the original idea for Agent Island and the initial Island Time idea, and contributed to the game design.
 - Built the Streamlit application on top of the engine's step-by-step game loop: session-state-driven screens for the island map, player and producer views, the welcome flow, How to Play, one-at-a-time interviews, result cards and jury rooms, with Click Next pacing that reveals the feed one line at a time.
-- Built the model layer (`llm.py`): one interface over Claude, Groq and Mistral; call timeouts and rate-limit backoff that honors provider retry hints; per-call-type output caps; recovery for empty or cut-off replies (retry with more room, then keep only whole sentences); per-function token logging; and an offline simulated-reply mode that runs the whole game with no API key.
+- Built the model layer (`llm.py`): one interface over Claude, Groq and Mistral (the live game runs on Claude); call timeouts and rate-limit backoff that honors provider retry hints; per-call-type output caps; recovery for empty or cut-off replies (retry with more room, then keep only whole sentences); per-function token logging; and an offline simulated-reply mode that runs the whole game with no API key.
 - Built the reveal screen's core views: winners, secret roles, relationship bars, missed chats, popularity and the player-versus-Caesar comparison.
 - Built the human player's actions and inputs (`human.py`) and saved game records (`save.py`).
 - Ran playtests, including the recorded demo game used for the final evaluation.
@@ -367,7 +389,7 @@ Agent Island was built collaboratively by three Rutgers IEEE ML/AI Fellows. Work
 - Designed and ran the personality evaluation: a blind seven-way classification test (chance 14.3%, n = 126 lines per version) whose results drove iterative character rewrites (67% → 83% single-line accuracy), plus a traditional ML baseline (TF-IDF classifiers with leave-one-scenario-out splits). Designed and ran LLM-judged in-character and invented-event checks and a matched, judge-blinded ablation of Caesar's retrieval on identical game history.
 - Ran an information-leak audit and closed shortcuts that let agents identify the human without reasoning about behavior (positional ordering, bio writing style, giveaway names).
 - Ran playtests and implemented the redesigns that came out of both her own and Turanya's playtesting: one-hour private chats, the partner's private pitch suggestion, the pre-vote check-in, phase guidance, the word-only reveal and player avatars.
-- Wrote the original AI-to-engine adapters, player-facing wording, demo and presenter modes, and the project documentation.
+- Wrote the original AI-to-engine adapters, player-facing wording, demo and presenter modes, the public preview with replays of real games, and the project documentation.
 
 **Bella: game engine and system engineering**
 - Built the deterministic game engine (`game.py`, `island.py`, `round_flow.py`, `island_engine.py`): game state, turn scheduling and phase progression as a resumable step loop that pauses for player input.
@@ -381,4 +403,4 @@ All three of us shared integration, debugging, playtesting, testing and preparin
 
 ## Project status
 
-The integrated project includes playable Quick and Standard modes, a Streamlit interface, terminal gameplay, presenter tools, post-game analysis and evaluation scripts. The team is preparing its final demonstration. The reported research findings are preliminary, and further live-model evaluation and human usability studies remain future work.
+The integrated project includes playable Quick and Standard modes, a Streamlit interface, terminal gameplay, presenter tools, post-game analysis, evaluation scripts and a public preview with replays of real AI games. The team presented Agent Island at the IEEE ML/AI Demo Day in December 2026. The reported research findings are preliminary, and further live-model evaluation and human usability studies remain future work.

@@ -25,13 +25,15 @@ HAIR_COLORS = {
     "Blue": "#4F7FB0",
     "Silver": "#B8B2A6",
 }
-HAIR_STYLES = ["Short", "Medium", "Long", "Curly", "Bun"]
+HAIR_STYLES = ["Short", "Medium", "Long", "Bun"]  # length
+HAIR_TEXTURES = ["Straight", "Wavy", "Curly"]  # a scale, picked separately from length
 SKIN_TONES = ["#F6D7B8", "#F2C9A0", "#E0A878", "#C68B5E", "#8D5A3B", "#5E3A24"]
 FACES = ["Smiling", "Silly", "Cool", "Surprised"]
 EXTRAS = ["None", "Glasses", "Flower", "Headband"]
 PLAYER_SHIRT = "#447BAA"
 
-DEFAULT_LOOK = {"hair_color": "Brown", "hair": "Medium", "skin": 3, "face": "Smiling", "extra": "None"}
+DEFAULT_LOOK = {"hair_color": "Brown", "hair": "Medium", "texture": "Straight", "skin": 3, "face": "Smiling",
+                "extra": "None"}
 
 
 def clean_look(look):
@@ -40,8 +42,12 @@ def clean_look(look):
     tidy = dict(DEFAULT_LOOK)
     if look.get("hair_color") in HAIR_COLORS:
         tidy["hair_color"] = look["hair_color"]
+    if look.get("hair") == "Curly":  # saves from before texture was its own choice
+        tidy["hair"], tidy["texture"] = "Medium", "Curly"
     if look.get("hair") in HAIR_STYLES:
         tidy["hair"] = look["hair"]
+    if look.get("texture") in HAIR_TEXTURES:
+        tidy["texture"] = look["texture"]
     if isinstance(look.get("skin"), int) and 1 <= look["skin"] <= len(SKIN_TONES):
         tidy["skin"] = look["skin"]
     if look.get("face") in FACES:
@@ -55,6 +61,7 @@ def random_look(rng=random):
     return {
         "hair_color": rng.choice(list(HAIR_COLORS)),
         "hair": rng.choice(HAIR_STYLES),
+        "texture": rng.choice(HAIR_TEXTURES),
         "skin": rng.randint(1, len(SKIN_TONES)),
         "face": rng.choice(FACES),
         "extra": rng.choice(EXTRAS),
@@ -204,22 +211,42 @@ def caesar_svg():
 
 # ---------- the human's own avatar ----------
 
+SIDE_ROWS = {"Short": range(4, 5), "Medium": range(4, 10), "Long": range(4, 14), "Bun": range(4, 6)}
+
+
+def _player_hair(g, length, texture):
+    """Length sets how far the hair falls; texture (Straight, Wavy, Curly) sets how it falls."""
+    rows = SIDE_ROWS[length]
+    if length == "Bun":
+        _put(g, "H", _span(0, 5, 8) + _span(1, 5, 8) + _span(2, 3, 10) + _span(3, 2, 11)
+             + [(4, 2), (4, 11), (5, 2), (5, 11)])
+        if texture == "Curly":
+            _put(g, "H", [(0, 4), (0, 9), (1, 4), (1, 9)])
+        elif texture == "Wavy":
+            _put(g, "H", [(1, 4), (1, 9)])
+        return
+    if texture == "Straight":
+        _short_hair(g)
+        if length != "Short":
+            _put(g, "H", [(r, c) for r in rows for c in (1, 2, 11, 12)])
+        return
+    # wavy and curly hair is fuller on top and frames the face from the outer edge
+    _put(g, "H", _span(1, 3, 10) + _span(2, 2, 11) + _span(3, 1, 12) + [(4, 2), (4, 11)])
+    if length != "Short":
+        _put(g, "H", [(r, c) for r in rows for c in (1, 12)])
+    if texture == "Wavy":
+        _put(g, "H", [(0, 5), (0, 8)] + [(r, c) for r in rows if r % 3 == 2 for c in (0, 13)])
+    else:  # Curly: a bumpy crown and curls all down the sides
+        _put(g, "H", [(0, 3), (0, 5), (0, 8), (0, 10), (1, 2), (1, 11), (2, 1), (2, 12)]
+             + [(r, c) for r in rows if r % 3 != 1 for c in (0, 13)])
+        if length == "Short":
+            _put(g, "H", [(5, 1), (5, 12)])
+
+
 def player_svg(look=None, label="Your avatar"):
     look = clean_look(look)
     g = _base()
-    style = look["hair"]
-    if style == "Short":
-        _short_hair(g)
-    elif style == "Medium":
-        _short_hair(g); _put(g, "H", [(r, c) for r in range(4, 10) for c in (1, 2, 11, 12)])
-    elif style == "Long":
-        _short_hair(g); _put(g, "H", [(r, c) for r in range(4, 14) for c in (1, 2, 11, 12)])
-    elif style == "Curly":
-        _put(g, "H", [(0, 3), (0, 5), (0, 8), (0, 10)] + _span(1, 2, 11) + _span(2, 1, 12) + _span(3, 1, 12)
-             + [(r, c) for r in range(4, 8) for c in (1, 12)] + [(4, 2), (4, 11)])
-    else:  # Bun
-        _put(g, "H", _span(0, 5, 8) + _span(1, 5, 8) + _span(2, 3, 10) + _span(3, 2, 11)
-             + [(4, 2), (4, 11), (5, 2), (5, 11)])
+    _player_hair(g, look["hair"], look["texture"])
 
     face = look["face"]
     if face == "Smiling":

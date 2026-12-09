@@ -31,6 +31,7 @@ import llm
 import screen_extras
 import casting_board
 import pixel_avatars
+import replay
 import show_words
 from game import HUMAN_NAME, NO_INPUT
 
@@ -545,7 +546,7 @@ def avatar_color(person):
 def avatar(person):
     name = name_of(person)
     me = " me" if person == HUMAN_NAME else ""
-    shown = "You" if person == HUMAN_NAME else name
+    shown = "You" if person == HUMAN_NAME and not st.session_state.get("replay_mode") else name
     drawn = None
     try:  # the pixel face: your own look, or the contestant's drawing; a face must never break a screen
         import pixel_avatars  # here too: some tests lift this function out of app.py on its own
@@ -738,6 +739,12 @@ MODE_CHOICES = {
 }
 
 
+def preview_mode():
+    """The public preview: no API key on the server (or AGENT_ISLAND_PREVIEW=1).
+    New games use simulated replies, and the replays show real AI games."""
+    return os.environ.get("AGENT_ISLAND_PREVIEW") == "1" or not llm.has_key()
+
+
 def mode_picker():
     """Step 1 of the welcome: Quick or Standard. Step 2 is How to Play for that game."""
     st.markdown("<div class='ai-kicker' style='color:#f1c26a'>Welcome to Agent Island</div>"  # light: on the teal
@@ -754,17 +761,44 @@ def mode_picker():
                 st.session_state.chosen_mode = mode
                 st.session_state.welcome_page = 0
                 st.rerun()
+    if preview_mode():
+        st.markdown("<div class='ai-tip' style='color:#e8dcbc;margin-top:10px'>Interactive preview: games here use "
+                    "simulated replies, not live AI, so the dialogue is placeholder text. "
+                    "To see what the real AI said, watch a replay below.</div>", unsafe_allow_html=True)
+    replay_picker()
     presenter_settings()
+
+
+def replay_picker():
+    """Below the game picker: watch a recorded real AI game, no key needed."""
+    modes = replay.available()
+    if not modes:
+        return
+    st.markdown("<div class='ai-h' style='font-size:1.2rem;color:#f8ebcb;margin-top:18px'>Or watch a real game</div>"
+                "<div class='ai-tip' style='color:#e8dcbc'>A full game recorded with real AI, scene by scene, "
+                "ending with the reveal.</div>", unsafe_allow_html=True)
+    columns = st.columns(len(MODE_CHOICES), gap="medium")
+    for column, mode in zip(columns, MODE_CHOICES):
+        if mode in modes:
+            with column:
+                if st.button(f"Watch a {MODE_CHOICES[mode][0]} replay", key=f"replay_{mode}", width="stretch"):
+                    start_replay(mode)
 
 
 def presenter_settings():
     """For us, not players: collapsed under the game picker. Read when the game starts.
     Copied into plain keys because Streamlit forgets a widget's value once it's off screen."""
-    st.session_state.setdefault("opt_fake", llm.FAKE_AI)
+    st.session_state.setdefault("opt_fake", llm.FAKE_AI or preview_mode())
     st.session_state.setdefault("opt_demo", os.environ.get("AGENT_ISLAND_DEMO") == "1")
     with st.container(key="panel_presenter"), st.expander("Presenter settings"):  # panel_: cream card, readable
-        st.session_state.opt_fake = st.toggle(
-            "Simulated replies (no AI, no tokens)", value=st.session_state.opt_fake, key="w_fake")
+        if preview_mode():  # no key here, so live AI can't run: keep simulated replies on
+            st.session_state.opt_fake = True
+            st.toggle("Simulated replies (no AI, no tokens)", value=True, key="w_fake", disabled=True)
+            st.caption("Live AI is off in this preview because no API key is set. "
+                       "Run the game locally with your own key to play with real AI.")
+        else:
+            st.session_state.opt_fake = st.toggle(
+                "Simulated replies (no AI, no tokens)", value=st.session_state.opt_fake, key="w_fake")
         st.session_state.opt_demo = st.toggle(
             "Class demo: interview me first", value=st.session_state.opt_demo, key="w_demo")
         st.caption("The producer view toggle is in the sidebar once a game starts.")
@@ -1583,7 +1617,7 @@ def name_turn():
                     st.warning(problem)
 
 
-LOOK_KEYS = {"hair_color": "look_hair_color", "hair": "look_hair", "skin": "look_skin",
+LOOK_KEYS = {"hair_color": "look_hair_color", "hair": "look_hair", "texture": "look_texture", "skin": "look_skin",
              "face": "look_face", "extra": "look_extra"}
 
 
@@ -1610,7 +1644,8 @@ def look_picker():
     with shuffle_col:
         st.button("Surprise me", key="look_shuffle", on_click=surprise_look, width="stretch")
     st.pills("Hair colour", list(pixel_avatars.HAIR_COLORS), key="look_hair_color")
-    st.pills("Hair", pixel_avatars.HAIR_STYLES, key="look_hair")
+    st.pills("Hair length", pixel_avatars.HAIR_STYLES, key="look_hair")
+    st.select_slider("Hair texture", options=pixel_avatars.HAIR_TEXTURES, key="look_texture")
     strip = "".join(f"<span style='background:{tone}'></span>" for tone in pixel_avatars.SKIN_TONES)
     st.markdown(f"<div class='ai-skin-strip'>{strip}</div>", unsafe_allow_html=True)
     st.select_slider("Skin tone", options=list(range(1, len(pixel_avatars.SKIN_TONES) + 1)), key="look_skin")
@@ -1809,7 +1844,8 @@ def everyone(state):
     return list(state["players"]) + [p for p in state.get("eliminated", []) if p not in state["players"]]
 
 
-def render_reveal():
+def render_reveal(back_label="Back to the game summary", on_back=None, player_name=None):
+    """player_name: set when replaying someone else's game, so the screen names them instead of "you"."""
     state = st.session_state.state
     words = show_words.REVEAL_HEADINGS
     winner = tuple(state.get("winner") or ())
@@ -1817,7 +1853,10 @@ def render_reveal():
     first_pairs = (state.get("round_history") or [{}])[0].get("pairs") or state["pairs"]
     partner = next((p for pair in first_pairs if HUMAN_NAME in pair for p in pair if p != HUMAN_NAME), None)
 
-    title = "You won!" if HUMAN_NAME in winner else "The winners"
+    if player_name:
+        title = f"{player_name} won!" if HUMAN_NAME in winner else "The winners"
+    else:
+        title = "You won!" if HUMAN_NAME in winner else "The winners"
     names = " & ".join(name_of(p) for p in winner) or "Nobody"
     with st.container(key="panel_reveal_head"):
         st.markdown(
@@ -1828,8 +1867,13 @@ def render_reveal():
             unsafe_allow_html=True)
         if state.get("jury_winner") and tuple(state["jury_winner"]) != winner:
             st.caption("Jury's choice: " + " & ".join(name_of(p) for p in state["jury_winner"]))
-        if st.button("Back to the game summary", key="end_reveal"):
-            st.session_state.show_reveal = False
+        if player_name:
+            st.caption(f"This is a replay. Wherever the reveal says \"you\", it means {player_name}, the human player.")
+        if st.button(back_label, key="end_reveal"):
+            if on_back:
+                on_back()
+            else:
+                st.session_state.show_reveal = False
             st.rerun()
 
     st.write("")
@@ -2338,9 +2382,122 @@ def show_producer_view():
         show_evaluation()
 
 
+# ---------- replays: a recorded real game, no API key needed ----------
+
+REPLAY_CSS = """<style>
+.ai-replay-scene { font-family: var(--pixel, monospace); color: #a5512c; letter-spacing: 1px;
+  margin: 18px 0 8px; font-size: .95rem; text-transform: uppercase; }
+.ai-replay-label { font-size: .85rem; font-weight: 800; color: #397a78; margin: 10px 0 4px; }
+.ai-replay-banner { background: #25463f; color: #f1c26a; font-weight: 800; padding: 8px 12px;
+  border-radius: 6px; margin: 8px 0; letter-spacing: .5px; }
+.ai-replay-notice { font-size: .85rem; font-style: italic; color: #7d6446; margin: 2px 0; }
+.ai-replay-unheard { opacity: .72; border-left: 3px dashed #a5512c; padding-left: 8px; }
+.ai-replay-label.ai-replay-unheard { color: #a5512c; }
+</style>"""
+
+
+def start_replay(mode):
+    for key in ("state", "services"):
+        st.session_state.pop(key, None)
+    st.session_state.update(replay_mode=mode, replay_shown=1, replay_view="scenes", replay_all_open=False)
+    st.rerun()
+
+
+def leave_replay():
+    for key in ("replay_mode", "replay_shown", "replay_view", "replay_all_open", "state", "services"):
+        st.session_state.pop(key, None)
+    st.session_state.chosen_mode = None
+
+
+def replay_item_html(item):
+    unheard = " ai-replay-unheard" if item.get("unheard") else ""
+    if item["kind"] == "banner":
+        return f"<div class='ai-replay-banner'>{esc(item['text'])}</div>"
+    if item["kind"] == "label":
+        return f"<div class='ai-replay-label{unheard}'>{esc(item['text'])}</div>"
+    if item["kind"] == "notice":
+        return f"<div class='ai-replay-notice'>{esc(item['text'])}</div>"
+    host = " host" if item.get("host") else ""
+    return (f"<div class='ai-iv-line{host}{unheard}'><b>{esc(item['speaker'])}</b>"
+            f"<span>{esc(item['text'])}</span></div>")
+
+
+def show_replay():
+    mode = st.session_state.replay_mode
+    try:
+        record = replay.load(mode)
+    except (OSError, ValueError):
+        st.error("This replay file is missing or damaged.")
+        if st.button("Back to the start"):
+            leave_replay()
+            st.rerun()
+        return
+    if st.session_state.get("replay_view") == "reveal":
+        st.session_state.state = replay.as_state(record)
+        st.session_state.services = {"names": replay.names(record)}
+        render_reveal(back_label="Back to the replay",
+                      on_back=lambda: st.session_state.update(replay_view="scenes"),
+                      player_name=replay.names(record)[HUMAN_NAME])
+        return
+
+    st.markdown(REPLAY_CSS, unsafe_allow_html=True)
+    _, middle, _ = st.columns([1, 4, 1])
+    with middle:
+        with st.container(key="panel_replay_head"):
+            st.markdown(f"<div class='ai-kicker'>Replay · a real AI game</div>"
+                        f"<div class='ai-h' style='margin:2px 0'>{esc(MODE_CHOICES[mode][0])} game</div>"
+                        f"<div class='ai-note'>{esc(replay.summary(record))}</div>"
+                        "<div class='ai-tip' style='margin-top:6px'>Every line below was written by the AI during a "
+                        "real game. You see what the human player saw; switch on the hidden conversations "
+                        "to see what happened behind their back.</div>", unsafe_allow_html=True)
+            unheard = st.toggle("Show the conversations the human never heard", key="replay_unheard")
+        scenes = replay.build_scenes(record, show_unheard=unheard)
+        shown = max(1, min(st.session_state.get("replay_shown", 1), len(scenes)))
+        done = shown >= len(scenes)
+        next_col, all_col, reveal_col, back_col = st.columns(4)
+        if next_col.button("Next scene", type="primary", disabled=done, width="stretch", key="replay_next"):
+            st.session_state.replay_shown = shown + 1
+            st.session_state.replay_all_open = False
+            st.rerun()
+        if all_col.button("Show all", disabled=done, width="stretch", key="replay_all"):
+            st.session_state.replay_shown = len(scenes)
+            st.session_state.replay_all_open = True
+            st.rerun()
+        if reveal_col.button("See the reveal", type="primary" if done else "secondary", width="stretch",
+                             key="replay_reveal"):
+            st.session_state.replay_view = "reveal"
+            st.rerun()
+        if back_col.button("Back to the start", width="stretch", key="replay_leave"):
+            leave_replay()
+            st.rerun()
+        st.markdown(f"<div class='ai-tip' style='color:#e8dcbc;margin:2px 0 6px'>Scene {shown} of {len(scenes)}"
+                    + (" · the end. See the reveal next." if done else "") + "</div>", unsafe_allow_html=True)
+        current = scenes[shown - 1]
+        earlier = scenes[:shown - 1]
+        if st.session_state.get("replay_all_open"):  # "Show all": everything, in order
+            earlier, current = [], None
+            visible = scenes[:shown]
+        else:
+            visible = [current]
+        if earlier:
+            with st.container(key="panel_replay_earlier"), st.expander(f"Earlier scenes ({len(earlier)})"):
+                st.markdown(scene_html(earlier), unsafe_allow_html=True)
+        with st.container(key="panel_replay_feed"):
+            st.markdown(scene_html(visible), unsafe_allow_html=True)
+
+
+def scene_html(scenes):
+    return "".join(f"<div class='ai-replay-scene'>{esc(scene['title'])}</div>"
+                   + "".join(replay_item_html(item) for item in scene["items"]) for scene in scenes)
+
+
 # ---------- page ----------
 
 inject_css()
+
+if st.session_state.get("replay_mode"):  # watching a recorded game: no engine, no sidebar
+    show_replay()
+    st.stop()
 
 fake = llm.FAKE_AI
 if "state" in st.session_state:  # the sidebar only matters once a game is running
@@ -2373,7 +2530,7 @@ def begin_from_welcome():
         os.environ["AGENT_ISLAND_DEMO"] = "1"
     else:
         os.environ.pop("AGENT_ISLAND_DEMO", None)
-    st.session_state.game_fake = bool(st.session_state.get("opt_fake", fake))
+    st.session_state.game_fake = bool(st.session_state.get("opt_fake", fake)) or preview_mode()
     start_game(chosen_mode(), st.session_state.game_fake)
     st.rerun()
 

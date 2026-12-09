@@ -75,6 +75,11 @@ PACKAGES = {"anthropic": "anthropic", "groq": "groq", "mistral": "mistralai"}
 KEY_NAMES = {"anthropic": "ANTHROPIC_API_KEY", "groq": "GROQ_API_KEY", "mistral": "MISTRAL_API_KEY"}
 
 
+def has_key():
+    """True when the chosen provider's API key is set (the public preview has none)."""
+    return bool(os.getenv(KEY_NAMES[AI_PROVIDER], "").strip())
+
+
 def _setup_hint():
     if AI_PROVIDER == "anthropic":
         return ""

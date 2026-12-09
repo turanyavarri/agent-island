@@ -107,7 +107,35 @@ class WebIntegrationTests(unittest.TestCase):
             assert wish["wish"] == state["player_partner_wish"]
         records = [json.loads(p.read_text(encoding="utf-8")) for p in Path("games").glob("*/*.json")]
         assert len(records) == 2 and all(row["status"] == "finished" for row in records)
-        ''', timeout=120)
+
+        # The same two games as replays: watch each one through to its reveal.
+        import replay
+        replay.REPLAY_FOLDER = str(Path("replays").resolve())
+        Path("replays").mkdir()
+        for record in records:  # simulated here; real games are checked in make_replay.py
+            Path(replay.replay_path(record["island_mode"])).write_text(json.dumps(record), encoding="utf-8")
+        assert replay.available() == ["standard", "quick"]
+        for mode in ("quick", "standard"):
+            at = AppTest.from_file(str(root / "app.py"), default_timeout=20).run()
+            assert not at.exception, str(at.exception)
+            at.button(key=f"replay_{mode}").click().run()
+            assert not at.exception, str(at.exception)
+            scenes = replay.build_scenes(replay.load(mode))
+            assert len(scenes) > 3, len(scenes)
+            at.button(key="replay_next").click().run()
+            at.toggle(key="replay_unheard").set_value(True).run()
+            at.button(key="replay_all").click().run()
+            assert at.button(key="replay_next").disabled
+            at.button(key="replay_reveal").click().run()
+            assert not at.exception, str(at.exception)
+            assert len(at.tabs) == 8
+            assert "Bella won!" in " ".join(m.value for m in at.markdown) or not any(
+                "You" in pair for pair in [replay.load(mode)["winner"]])
+            at.button(key="end_reveal").click().run()
+            at.button(key="replay_leave").click().run()
+            assert not at.exception, str(at.exception)
+            assert "replay_mode" not in at.session_state
+        ''', timeout=240)
 
 
 if __name__ == "__main__":
