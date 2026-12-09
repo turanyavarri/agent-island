@@ -394,5 +394,32 @@ class PrivateChatRuleTests(unittest.TestCase):
                       agents.GAME_RULES)
         self.assertIn("pulling someone aside", agents.BASE_GAME_RULES)  # it survives the depth settings
 
+
+class MemoryTrimTests(unittest.TestCase):
+    def test_a_long_line_is_shortened_at_a_sentence_and_marked(self):
+        line = ("Hailey: Fine, Caesar's the only one who roasted me on stage, so I'll give you one truth: I'm not "
+                "locking in a name until I see who gets loud first, and Zayn's laugh inspector act is already getting "
+                "loud. Stick with me, Dylan, because if we play this right, the vote is going to be the best episode "
+                "of the season, and you don't want to miss it from the bench.")
+        short = agents.trim_memory_line(line)
+        self.assertTrue(short.endswith("already getting loud. [...]"), short)  # never "the vote is going to..."
+        self.assertNotIn("the vote is going to", short)
+        memory = agents.memory_text([line], [])
+        self.assertIn("did not stop or cut themselves off", memory)
+
+    def test_one_banned_pair_line_no_longer_wipes_out_the_announcement(self):
+        from unittest.mock import patch
+        import host
+        reply = {"pairs": [{"names": ["Abel", "Selena"], "line": "Abel and Selena, the villain duo."},
+                           {"names": ["Dylan", "Hailey"], "line": "Dylan and Hailey, chaos incoming."}],
+                 "send_off": "Go find your partners!"}
+        with patch.object(host, "ask_ai_json", return_value=reply), \
+                patch.dict(agents.SHOW_NAMES, agents.DEFAULT_CAST):
+            result = host.host_pick_pairs(["Charmer", "Villain", "Loyalist", "Chaos Agent"])
+        self.assertIsNotNone(result)
+        self.assertEqual(len(result["pair_lines"]), 2)
+        self.assertIn("Abel and Selena, you're a pair.", result["announcement"])  # the filtered line, replaced
+        self.assertIn("Dylan and Hailey, chaos incoming.", result["announcement"])
+
 if __name__ == "__main__":
     unittest.main()

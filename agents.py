@@ -932,6 +932,25 @@ MEMORY_LINES = 30   # how much of their notepad a contestant rereads before spea
 MEMORY_LINE_CHARS = 280
 
 
+# An opener once began "Okay, good, so we're on the same page about Julia", agreeing to a chat that never happened.
+OPENING_LINE = ("(Nothing yet. You're starting it: this is the first thing either of you says here, "
+                "so don't talk as if you've already agreed on something in this chat.)")
+
+
+def trim_memory_line(line, limit=None):
+    """Shorten a long remembered line to whole sentences, marked [...]. A plain word cut
+    ("the vote is going to...") read like the speaker stopping mid-sentence, and contestants
+    built whole storylines on it ("you cut yourself off twice")."""
+    limit = limit or MEMORY_LINE_CHARS
+    if len(line) <= limit:
+        return line
+    head = line[:limit]
+    end = max(head.rfind(". "), head.rfind("! "), head.rfind("? "))
+    if end > limit // 2:
+        return head[:end + 1] + " [...]"
+    return head.rsplit(" ", 1)[0] + " [...]"
+
+
 def memory_text(heard, notes, exclude=()):
     """The contestant's running notepad: everything THEY personally heard or saw this game,
     oldest first, plus every private note they've written. It grows all game. Only their
@@ -943,10 +962,12 @@ def memory_text(heard, notes, exclude=()):
     rest = [line for line in heard if line not in intros]
     cut = len(rest) > MEMORY_LINES
     rest = rest[-MEMORY_LINES:]
-    trim = lambda line: line if len(line) <= MEMORY_LINE_CHARS else line[:MEMORY_LINE_CHARS].rsplit(" ", 1)[0] + "…"
+    trim = trim_memory_line
     if not (intros or rest or notes):
         return ""
-    out = "\n\nYOUR MEMORY OF THE GAME (only what you personally heard or saw; nobody else can see this):"
+    out = ("\n\nYOUR MEMORY OF THE GAME (only what you personally heard or saw; nobody else can see this). "
+           "Long lines are shortened here and marked [...]: the speaker said more, they did not stop or cut "
+           "themselves off, so never treat a [...] as something they said or didn't say:")
     if intros:
         out += "\nHow everyone introduced themselves:\n" + "\n".join(trim(line) for line in intros)
     if rest:
@@ -1171,7 +1192,7 @@ def agent_say(agent, convo, game):
         where = (f"You're in a private group conversation at the {room} with {names_text(others)}. "
                  "Only the people in this conversation can hear you.")
 
-    so_far = "\n".join(convo.get("lines", [])[-8:]) or "(Nothing yet. You're starting it.)"
+    so_far = "\n".join(convo.get("lines", [])[-8:]) or OPENING_LINE
     question = (
         where
         + "\n\nThe conversation so far:\n" + so_far
@@ -1730,7 +1751,7 @@ def agent_partner_wish(name, heard, candidates):
 def agent_partner_line(agent, convo, game):
     partner = next(p for p in convo["people"] if p != agent)
     instructions = f"Your name on the show is {SHOW_NAMES[agent]}. " + GAME_RULES + " " + PERSONALITIES[agent]
-    so_far = "\n".join(convo.get("lines", [])[-8:]) or "(Nothing yet. You're starting it.)"
+    so_far = "\n".join(convo.get("lines", [])[-8:]) or OPENING_LINE
     partner_name = SHOW_NAMES.get(partner, partner)
     already = any(str(line).startswith(SHOW_NAMES[agent] + ": ") for line in convo.get("lines", []))
     if convo.get("kind") == "vote_huddle":
@@ -1793,7 +1814,7 @@ def agent_deliberation_line(agent, convo, game, finalists, pitches, stage="pair"
                  "Argue for what your pair landed on; if you and your partner disagreed, you can say so.")
         if pair_talk:
             setup += "\n\nWhat you and your partner said privately:\n" + "\n".join(pair_talk[-4:])
-    so_far = "\n".join(convo.get("lines", [])[-8:]) or "(Nothing yet. You're starting it.)"
+    so_far = "\n".join(convo.get("lines", [])[-8:]) or OPENING_LINE
     question = (
         setup
         + "\n\nThe finalists:\n" + format_pairs(finalists)

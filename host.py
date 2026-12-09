@@ -350,7 +350,13 @@ def host_pick_pairs(players, transcript=None, player_picks=None, rng=random, not
     if used != set(players):
         return None
     send_off = _fit(result.get("send_off"), 25) if isinstance(result.get("send_off"), str) else ""
-    if not all(lines):  # one missing line: no per-pair cards, but the pairs still stand
+    # A line that came back empty or was filtered (a banned word) gets a plain one naming the pair.
+    # Dropping every line instead left an announcement with no pairs in it ("Some wishes came true,
+    # and Biscuit is counting on you both"), with a send-off that pointed at lines nobody heard.
+    # (Plain [a, b] pairs with one "announcement" have no lines at all; that shape is left as it is.)
+    if any(lines):
+        lines = [line or f"{host_name(a)} and {host_name(b)}, you're a pair." for line, (a, b) in zip(lines, pairs)]
+    else:
         lines = []
     announcement = " ".join(lines + [send_off]).strip() or str(result.get("announcement") or "").strip()
     if not announcement:
