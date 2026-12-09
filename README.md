@@ -1,12 +1,65 @@
-# Agent Island
+<p align="center">
+  <img src="docs/images/banner.png" alt="Agent Island welcome screen: a pixel-art sunset with a palm tree over a teal sea, the title AGENT ISLAND, and Caesar, the seven contestants and a question-mark tile for the human lined up on the shore" width="660">
+</p>
 
-**Seven AI contestants. One human. Can you fool them all?**
+<h1 align="center">Agent Island 🌴</h1>
 
-Agent Island is a multi-agent social strategy game inspired by reality television. One human competes alongside AI contestants who each have their own personality, motivations, memories and strategy. Hosted by Caesar, an AI host, the game combines alliances, deception, shifting relationships and jury voting, and doubles as a testbed for AI character design and contextual memory.
+<p align="center"><b>Seven AI contestants. One human. Can you fool them all?</b></p>
 
-Built by three AI Fellows in Rutgers University's IEEE ML/AI Club.
+<p align="center">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3-1f4a43?logo=python&logoColor=f7ead2">
+  <img alt="Streamlit" src="https://img.shields.io/badge/Streamlit-app-c15a3c?logo=streamlit&logoColor=f7ead2">
+  <img alt="Claude" src="https://img.shields.io/badge/Claude-Haiku_5.5-f4c777">
+  <img alt="433 automated tests" src="https://img.shields.io/badge/tests-433-3d7f78">
+</p>
 
-**Try it without installing: [Interactive preview](https://agent-island.streamlit.app).** Step through replays of real AI games on the game's own screens, then explore their reveal, or play a game yourself with simulated replies. No account or API key needed.
+Agent Island is a multi-agent social strategy game inspired by reality television. One human competes alongside AI contestants who each have their own personality, motivations, memories and strategy, hosted by Caesar, an AI host who remembers everything. It's a game of alliances, deception and jury votes, and a testbed for AI character design and contextual memory.
+
+Built by Turanya, Julia and Bella, three AI Fellows in Rutgers University's IEEE ML/AI Club · December 2026
+
+### 🏝️ **[Explore Agent Island](https://agent-island.streamlit.app)** · no installation, account or API key needed
+
+| Choose your experience | What it is |
+|---|---|
+| **Quick replay** | A real recorded AI game (Claude Haiku 5.5): 6 contestants, one elimination, a human finalist |
+| **Standard replay** | A real recorded AI game: 8 contestants, two eliminations, a human who goes on to the jury |
+| **Interactive preview** | Play it yourself with *simulated* replies: the real game, placeholder dialogue, no AI |
+| **Live play** | Run it locally with your own API key for real AI contestants ([Getting started](#getting-started)) |
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/casting-call.png" alt="Replay, casting call: Julia's pixel avatar, her casting picks (funny, a planner, a little suspicious) and her fun fact, beside a card explaining the two ways to win"></td>
+    <td width="50%"><img src="docs/images/island-time.png" alt="Replay, Island Time at 2 pm: Julia's private chat with Taylor at the Hammocks as chat bubbles, and the island map showing who was in each room at the end of that hour"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Casting call</b>: build your contestant</td>
+    <td align="center"><b>Island Time</b>: every hour, every room</td>
+  </tr>
+</table>
+
+<details>
+<summary><b>Behind the island (spoilers for the Quick replay)</b></summary>
+
+<img src="docs/images/finale.png" alt="The reveal for the Quick replay: WINNERS! with Julia and Selena's avatars, the jury-vote card reading WON, and the secret-mission card reading SPOTTED, named as the human by one contestant">
+
+<img src="docs/images/secret-reveal.png" alt="The secret reveal: one card per official guess, with each contestant's avatar, who they suspected and the reason they gave; the cards that named Julia are highlighted">
+
+</details>
+
+### 📊 Research at a glance
+
+| Evaluation | Result |
+|---|---|
+| Blind single-line personality identification (LLM judge, chance 14.3%, n = 126 lines per version) | **67% → 83%** after the profile rewrites |
+| Traditional ML baseline (nearest centroid on TF-IDF) | **53% → 72%** |
+| Caesar's announcements grounded in a real earlier moment (two real games) | **8/8** with retrieval vs **0/8** without |
+| Automated regression suite | **433** tests |
+
+These are preliminary, small-scale evaluations; methods and caveats are in [Testing and research evaluation](#testing-and-research-evaluation).
+
+### Contents
+
+🎮 [How the game works](#how-the-game-works) · 🧠 [AI design](#ai-design) · 🏗️ [Technical architecture](#technical-architecture) · 🚀 [Getting started](#getting-started) · 🎬 [Replays](#interactive-preview-and-replays) · 🔍 [The reveal](#post-game-reveal) · 🧪 [Evaluation](#testing-and-research-evaluation) · 🙋 [Playtesting](#human-playtesting) · 🧭 [Limitations](#limitations-and-future-directions) · 👋 [Contributors](#contributors)
 
 ### At a glance
 
@@ -16,10 +69,8 @@ Built by three AI Fellows in Rutgers University's IEEE ML/AI Club.
 | **Agent design** | Motivation-based profiles, personality-weighted actions, relationship-dependent decisions |
 | **Memory** | Per-agent scoped memory for contestants; episodic RAG (TF-IDF + cosine similarity) with code-checked citations for the host |
 | **Engine** | Deterministic rules, resumable step loop, all-or-nothing AI steps, engine-enforced information boundaries |
-| **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 430 automated tests, human playtesting |
+| **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 433 automated tests, human playtesting |
 | **Stack** | Python, Streamlit, Anthropic's Claude (Groq and Mistral also supported), Python `unittest` |
-
-**Headline results:** rewriting the profiles raised blind single-line identification from **67% to 83%** (chance 14.3%, n = 126 lines per version), and a second-model judge (Sonnet) also reached 83% on the game's profiles (from 75%); a word-pattern ML baseline rose from 53% to 72%. Across two real games, Caesar's announcements were grounded in a real earlier moment **8/8** times with retrieval and **0/8** without. Details and caveats are under [Testing and research evaluation](#testing-and-research-evaluation).
 
 ## Research question
 
@@ -124,7 +175,7 @@ flowchart TD
 ### Information boundaries and reliability
 
 - Contestants get restricted views, never the full game state.
-- Private Island Time and partner conversations are visible only to their participants; being in the same room does not give access to someone else's private chat.
+- Private Island Time and partner conversations are visible only to their participants; being in the same room does not give access to someone else's private chat. The one exception is an eliminated human in the jury box, who can invisibly watch a room or listen in on a pair's chat; no contestant's view or memory changes.
 - Fire Pit speech is heard by everyone present. Activity notices can show who is talking without exposing what was said.
 - Engine actions run on private state snapshots and are committed only when they complete. Session and engine checks prevent overlapping actions and duplicate events.
 - Votes exclude ineligible pairs, such as a contestant's own pair and immune pairs. Tied eliminations go to Caesar.
@@ -194,9 +245,9 @@ Use separate application processes when simultaneously demonstrating different m
 
 When no API key is configured, the app runs as an **interactive preview**: simulated replies are switched on and locked, so anyone can try the game at no cost, and a note explains that the dialogue is placeholder text. To show what the real AI actually said, the welcome screen also offers **Quick replay** and **Standard replay**.
 
-A replay is a finished real-AI game you step through checkpoint by checkpoint, on the same screens as a live game, from the human player's point of view: the human's casting card, the interviews, the pairing, the partner strategy chat, **every hour of Island Time** (quiet ones included) with the island map as it was at the end of that hour, the player's notebook, the check-in and the player's ballot, the vote totals and elimination, and the final (pitches, jury, verdict). Previous/Next, a jump menu and the phase strip show where you are; the action buttons are replaced by what the player actually did. A toggle adds the private conversations the human never heard, marked as such, without moving you to another moment. Each checkpoint is an interactive snapshot: the casting board, Caesar's notebook and the player's notebook open from the top bar just as they were at that moment (no partners before the pairing, nobody out before their elimination, no notebook page before it was written). "Full transcript" shows every line so far, in order, and "Reveal (spoilers)" skips ahead. Each replay ends in the same eight-tab reveal as a live game, plus three tabs: the casting board, Caesar's notebook and the player's own notebook, shown in full.
+A replay is a finished real-AI game you step through checkpoint by checkpoint, on the same screens as a live game, from the human player's point of view: the human's casting card, the interviews, the pairing, the partner strategy chat, **every hour of Island Time** (quiet ones included) with the island map as it was at the end of that hour, the player's notebook, the check-in and the player's ballot, the vote totals and elimination, and the final (pitches, jury, verdict). Previous/Next, a jump menu and the phase strip show where you are; the action buttons are replaced by what the player actually did. A toggle adds the private conversations the human never heard, marked as such, without moving you to another moment. Each checkpoint is an interactive snapshot: the casting board, Caesar's notebook and the player's notebook open from the top bar just as they were at that moment (no partners before the pairing, nobody out before their elimination, no notebook page before it was written). "Transcript" shows every line said so far, in order (moves are on each hour's own screen), and "Reveal (spoilers)" skips ahead. Each replay ends in the same eight-tab reveal as a live game, plus three tabs: the casting board, Caesar's notebook and the player's own notebook, shown in full.
 
-Everything comes from the saved record: lines from the dialogue log, votes, immunity and eliminations from the round history, the jury's vote from `jury_votes`, and the map from the action notices (every move is saved with where the person came from). Games played from now on also save the rooms at the end of each hour (`room_snapshots`), so their map needs no rebuilding; if a room was never recorded, the replay says so instead of guessing. Nothing is regenerated and no model is called, so watching costs nothing.
+Everything comes from the saved record: lines from the dialogue log, votes, immunity and eliminations from the round history, the jury's vote from `jury_votes`, and the map from the action notices (every move is saved with where the person came from). Games played from now on also save the rooms at the end of each hour (`room_snapshots`), so their map is the saved one rather than a reconstruction; if a room was never recorded, the replay says so instead of guessing. The Standard replay was recorded before the jury box existed, so in its round 2 Julia sees every move but no private words, and the replay says so; games recorded since show what the juror actually watched. Nothing is regenerated and no model is called, so watching costs nothing.
 
 To turn a finished real game into the replay for its mode:
 
@@ -209,7 +260,10 @@ The script refuses unfinished games and simulated games, and leaves out debug-on
 
 ### Deploying the preview
 
-The public preview runs on [Streamlit Community Cloud](https://share.streamlit.io) from this repository: main file `app.py`, no secrets. Leaving the API key out is what keeps the deployed app in preview mode, so visitors never spend tokens. Deploying requires admin access to the repository.
+The public preview runs on [Streamlit Community Cloud](https://share.streamlit.io) from this repository: main file `app.py`, no API keys in its secrets, and `AGENT_ISLAND_PREVIEW = "1"` in its secrets (Streamlit passes top-level secrets to the app as environment variables). Either one keeps it in preview mode; the flag is also checked at every model call, so the deployed app can't make a paid request even if a key were added by mistake. Deploying requires admin access to the repository.
+
+- **After pushing changes, reboot the app** (Manage app → ⋮ → Reboot). Streamlit reruns `app.py` after a push but can keep older copies of the other modules loaded, which shows up as a missing-function error until the reboot.
+- **Shared settings.** The simulated-replies switch (`llm.FAKE_AI`) is one setting per server process. The preview forces it on, so every visitor gets simulated replies; when running locally, don't mix live and simulated games on one server. The class-demo "interview me first" option is saved on each game, not on the server.
 
 ## Post-game reveal
 
@@ -236,7 +290,7 @@ We distinguish deterministic system correctness, AI behavior and human usability
 FAKE_AI=1 python -m unittest
 ```
 
-The suite (430 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
+The suite (433 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
 
 ### What each kind of validation shows
 
@@ -271,11 +325,11 @@ Each version of the profiles generated six lines per contestant (one per fixed s
 
 Random chance is 1 in 7 (~14.3%).
 
-- **The rewrites made the characters substantially easier to tell apart.** Single-line accuracy rose from 67% to 83% (two-proportion z ≈ 3.0, p ≈ 0.002; approximate, since lines from the same character are not fully independent). This replicates an earlier, unlogged run that reported 62% → 84%.
+- **The rewrites made the characters substantially easier to tell apart.** Single-line accuracy rose from 67% to 83% (two-proportion z ≈ 3.0, p ≈ 0.002; approximate, since lines from the same character are not fully independent).
 - **The rewrites fixed the characters that had blurred together.** With the original profiles, Taylor (Strategist) was identified only 28% of the time, usually mistaken for the Observer; with the game's profiles, 72%. Selena (Villain) rose from 44% to 83%.
 - **The final guidelines added no further distinguishability** (82% vs 83%), which supports the game's use of the +fields version.
 
-**Second-model judge.** Because Haiku both wrote and judged the lines, we re-judged the same 504 lines with Claude Sonnet 5.5 (a different model from the same family):
+**Second-model judge.** Because Haiku both wrote and judged the lines, we re-judged the same 504 lines with Claude Sonnet 5.5 (a different model, but from the same family, so it may share some of Haiku's biases):
 
 | Profiles | Haiku judge | Sonnet judge |
 |---|---:|---:|
@@ -297,7 +351,7 @@ A second model also scored the game's version at 83%. Sonnet is a stronger reade
 
 The best classifier reaches 53% → 72%, well above chance (p < 10⁻¹⁸), so part of the improvement is in surface language: the rewritten characters have recognizable verbal habits. The LLM judge stays 10–14 points ahead in every version, which suggests contextual cues may contribute to distinguishability beyond word choice. For example, Zayn (Observer) is identified 94% of the time by the judge but only 17% by the classifier, while Justin (Paranoid) is 18/18 for the classifier thanks to distinctive verbal habits. The classifier most often confuses Dylan with Taylor; the judge most often mistakes Dylan for the Charmer and Taylor for the Observer, so the two methods rely on different signals. The two methods use different information (the judge reads personality descriptions; the classifier learns from roughly 105 example lines), so the gap is suggestive rather than conclusive.
 
-These are LLM-judged results with fixed scenarios and a judge that may share a model family with the generator. Distinguishability does not establish grounding or gameplay quality. Every generated line and judgment is saved in `logs/`.
+These are LLM-judged results with fixed scenarios and a judge that may share a model family with the generator. Distinguishability does not establish grounding or gameplay quality. Every generated line and judgment is saved in `logs/` when you run the scripts; those raw logs stay on the machine that ran them and are not in this repository, so the commands below reproduce the procedure rather than our exact files.
 
 ```bash
 python blind_role_test.py --trials 3
@@ -373,11 +427,19 @@ Human playtesting finds experience problems; the automated suite keeps fixes fro
 | Live play depends on provider latency and cost | Caching, batching and model routing |
 | Qualitative playtesting | Structured usability studies |
 
-**Responsible use.** The seven archetypes are fictional behavioral models for a game, not clinical or psychological assessments. Deception and persuasion happen only between simulated characters inside the game, and saved games can contain players' own answers, so `games/` and `logs/` are kept out of the repository.
+**Responsible use.** The seven archetypes are fictional behavioral models for a game, not clinical or psychological assessments. Deception and persuasion happen inside the game, between the simulated characters and with the human player, who knows it's a game. Saved games can contain players' own answers, so `games/` and `logs/` are kept out of the repository; the two replays in `replays/` are curated games published on purpose, with the player's consent.
 
 ## Contributors
 
-Agent Island was built collaboratively by three Rutgers IEEE ML/AI Fellows. The three of us came up with Agent Island together, and work overlapped across design, implementation, integration and testing; below are each member's primary areas.
+Agent Island was built collaboratively by three Rutgers IEEE ML/AI Fellows. The three of us came up with Agent Island together, and work overlapped across design, implementation, integration and testing.
+
+| | Primary areas |
+|---|---|
+| **Turanya** | The Island Time concept, the Streamlit interface, the multi-provider model layer, the reveal's core views |
+| **Julia** | The full game design, the contestant AI and Caesar's RAG, the personality and memory evaluations, playtest redesigns, the public preview and replays |
+| **Bella** | The deterministic game engine, transactional AI steps, information boundaries, the gameplay evaluator and much of the test suite |
+
+In more detail:
 
 **Turanya: Island Time concept, Streamlit interface and model integration**
 - Came up with the initial Island Time concept and contributed to the game design.

@@ -446,4 +446,7 @@ def snapshot_record(record, checkpoints, position):
     """The record with only the dialogue heard up to checkpoint `position`: for the paced
     "Full transcript" (build_scenes on it shows the game as far as this moment)."""
     keep = {index for cp in checkpoints[:position + 1] for index, _ in cp["entries"]}
-    return dict(record, dialogue_log=[e for i, e in enumerate(record.get("dialogue_log") or []) if i in keep])
+    hours = {(cp["round"], cp["clock"]) for cp in checkpoints[:position + 1] if cp["kind"] == "hour"}
+    return dict(record, dialogue_log=[e for i, e in enumerate(record.get("dialogue_log") or []) if i in keep],
+                action_notices=[n for n in record.get("action_notices") or []  # never a move from later on
+                                if (n.get("round"), n.get("clock")) in hours])

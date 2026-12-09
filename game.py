@@ -825,8 +825,8 @@ def advance_interview(state, services, player_input):
         # Interview in a random order: state["players"] starts with the human, so
         # going in that order meant the human always answered first (a giveaway)
         state["interview_order"] = random.sample(roster, len(roster))
-        if os.environ.get("AGENT_ISLAND_DEMO") == "1" and HUMAN_NAME in roster:
-            # Class demo only (AGENT_ISLAND_DEMO=1): the human goes first, so the audience fills in
+        if (state.get("demo_interview_first") or os.environ.get("AGENT_ISLAND_DEMO") == "1") and HUMAN_NAME in roster:
+            # Class demo only (this game's demo_interview_first, or AGENT_ISLAND_DEMO=1): the human goes first, so the audience fills in
             # casting and answers Caesar straight away. Normal games stay random.
             state["interview_order"] = [HUMAN_NAME] + [r for r in state["interview_order"] if r != HUMAN_NAME]
     order = state["interview_order"]

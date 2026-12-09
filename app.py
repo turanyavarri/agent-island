@@ -374,6 +374,7 @@ def inject_css():
 .ai-guess {{ border: 2.5px solid var(--line); box-shadow: 3px 3px 0 var(--line); padding: 10px 12px; background: var(--paper); }}
 .ai-guess.hit {{ background: #f2c9b3; border-color: #8c2f1f; }}
 .ai-guess.miss {{ background: #dcebd6; }}
+.ai-guess.void {{ background: #ece3cf; border-style: dashed; }}
 .ai-guess-head {{ display: flex; gap: 10px; align-items: center; }}
 .ai-guess-head .ai-nm {{ display: none; }}
 .ai-guess-verdict {{ font-family: 'Pixelify Sans', sans-serif; font-size: .78rem; letter-spacing: 1px; text-transform: uppercase; }}
@@ -409,16 +410,22 @@ def inject_css():
 
 # ---------- game setup + engine loop ----------
 
-def start_game(mode, fake):
-    """Use the same confirmed configuration and adapter set as the terminal."""
+def start_game(mode, fake, demo_first=False):
+    """Use the same confirmed configuration and adapter set as the terminal.
+    demo_first: the class demo's "interview me first", saved on this game only (not process-wide)."""
     gate = st.session_state.get("engine_gate")
     if gate is not None and gate.locked():
         return
-    llm.FAKE_AI = fake
+    # llm.FAKE_AI is one setting for the whole server: the public preview always forces it on, so no
+    # visitor can switch a shared server to paid replies. Mixing live and simulated games on one local
+    # server is not isolated (see README, "Deploying the preview").
+    llm.FAKE_AI = bool(fake) or preview_mode()
     options = game.startup_config(mode)
     services = game.load_services()
     game.deal_cast(services)  # a new random cast each game: no knowing who's who from last time
     state = game.new_game(**options)
+    if demo_first:
+        state["demo_interview_first"] = True
     st.session_state.update(
         state=state, services=services, feed=[], last_phase=None,
         error=None, saved=False, mode=mode, moves=[], notice_cursor=0, shown=0, show_reveal=False, seen_tips=set(),
@@ -1552,16 +1559,22 @@ def room_card(state, room, mine, actions, in_convo):
     people = state["rooms"].get(room, [])
     with st.container(key=f"room_{key}{'_mine' if mine else ''}"):
         juror = HUMAN_NAME not in state.get("players", [])
-        here = f"<span class='ai-here'>{'YOU ARE WATCHING' if juror else 'YOU ARE HERE'}</span>" if mine else ""
+        past = bool(st.session_state.get("replay_mode"))  # a replay: a moment that already happened
+        if past:
+            label = f"{name_of(HUMAN_NAME).upper()} {'WATCHED HERE' if juror else 'WAS HERE'}"
+        else:
+            label = "YOU ARE WATCHING" if juror else "YOU ARE HERE"
+        here = f"<span class='ai-here'>{esc(label)}</span>" if mine else ""
         talks = ""
         for convo in state["convos"]:
             if convo["room"] == room:
                 a, b = convo["people"]
                 if HUMAN_NAME in (a, b):
                     other = b if a == HUMAN_NAME else a
-                    text = f"You &amp; {esc(name_of(other))} are talking"
+                    me = esc(name_of(HUMAN_NAME)) if past else "You"
+                    text = f"{me} &amp; {esc(name_of(other))} {'talked' if past else 'are talking'}"
                 else:
-                    text = f"{esc(name_of(a))} &amp; {esc(name_of(b))} are whispering"
+                    text = f"{esc(name_of(a))} &amp; {esc(name_of(b))} {'whispered' if past else 'are whispering'}"
                 talks += f"<div class='ai-whisper'><span class='ai-bubble'>• • •</span>{text}</div>"
         faces = "".join(avatar(p) for p in people) or "<span class='ai-empty'>Nobody here</span>"
         st.markdown(
@@ -2172,7 +2185,10 @@ def finale_html(state, winner, out_round, player_name=None):
     named = state.get("human_named")
     title, line = show_words.REVEAL_RESULTS[key]
     out = result["out_round"]
-    winners = " & ".join(name_of(p) for p in winner) or "Nobody"
+    jury_pair = result["jury_pair"]
+    winners = " & ".join(name_of(p) for p in jury_pair) or "nobody"
+    # who stands under the title: the jury's pair, or the human alone after a secret-only win
+    shown_winners = (HUMAN_NAME,) if key == "secret" else jury_pair
     if jury_won:
         island = ("won", "WON", f"The jury picked {winners}.")
     elif out:
@@ -2204,7 +2220,7 @@ def finale_html(state, winner, out_round, player_name=None):
             f"<div class='ai-finale-kicker'>The reveal · {'replay of ' + esc(player_name) + chr(39) + 's game' if player_name else 'game over'}</div>"
             f"<div class='ai-finale-title'>{esc(title)}</div>"
             f"<div class='ai-finale-line'>{esc(line)}</div>"
-            f"<div class='ai-people' style='margin:10px 0 0'>{''.join(avatar(p) for p in winner)}</div></div>"
+            f"<div class='ai-people' style='margin:10px 0 0'>{''.join(avatar(p) for p in shown_winners)}</div></div>"
             f"<div class='ai-results'>{card('Win #1 · the jury vote', island)}"
             f"{card('Win #2 · the secret mission', secret)}</div></div>")
 
@@ -2457,17 +2473,28 @@ def reveal_guesses(state):
                 f"<b>{len(named)}</b> · {esc(show_words.REVEAL_HEADINGS['secret_win'])}: "
                 f"<b>{esc(show_words.REVEAL_HEADINGS[verdict])}</b></div>", unsafe_allow_html=True)
     cards = []
-    for g in guesses:  # the saved guesses, as recorded: who, their guess, the reason they gave
+    names = st.session_state.services["names"]
+    slots = {(g.get("round"), g.get("guesser"), g.get("kind")) for g in guesses}
+    # a required guess that never came back usable still counts against a secret win: show it as its own state
+    missing = [dict(row, guess=None, why="") for row in state.get("required_guesses") or []
+               if (row.get("round"), row.get("guesser"), row.get("kind")) not in slots]
+    for g in list(guesses) + missing:  # the saved guesses, as recorded: who, their guess, the reason they gave
         guess = g.get("guess")
+        valid = guess in names
         hit = guess == HUMAN_NAME
         when = "Final guess" if g.get("kind") == "final" else f"Round {g.get('round')} confessional"
-        target = name_of(guess) if guess else "no usable guess"
-        verdict_text = "🎯 Named the human" if hit else f"Suspected {target}"
+        if hit:
+            style, verdict_text = "hit", "🎯 Named the human"
+        elif valid:
+            style, verdict_text = "miss", f"Suspected {name_of(guess)}"
+        else:
+            style, verdict_text = "void", "No valid guess recorded"
+        why = g.get("why") or ("Their answer didn't name a contestant, so it couldn't be counted." if style == "void" else "")
         cards.append(
-            f"<div class='ai-guess {'hit' if hit else 'miss'}'><div class='ai-guess-head'>{avatar(g.get('guesser'))}"
+            f"<div class='ai-guess {style}'><div class='ai-guess-head'>{avatar(g.get('guesser'))}"
             f"<div><div class='ai-h' style='font-size:1rem;margin:0'>{esc(name_of(g.get('guesser')))}</div>"
             f"<div class='ai-guess-verdict'>{esc(verdict_text)} · {esc(when)}</div></div></div>"
-            f"<div class='ai-guess-why'>{esc(g.get('why') or '')}</div></div>")
+            f"<div class='ai-guess-why'>{esc(why)}</div></div>")
     if cards:
         st.markdown(f"<div class='ai-guesses'>{''.join(cards)}</div>", unsafe_allow_html=True)
 
@@ -3001,7 +3028,14 @@ def replay_hour_side(record, checkpoint):
         st.markdown(f"<div class='ai-kicker'>Island Time · {esc(replay.hour_label(clock))}</div>"
                     f"<div class='ai-h'>{esc(player)} this hour</div>", unsafe_allow_html=True)
         if HUMAN_NAME not in roster:
-            did = f"{player} was on the jury: every move was visible, but no private words."
+            watched = [e for _, e in checkpoint["entries"] if e.get("watched")]
+            if watched:  # recorded with the jury box: the room they chose, every word in it
+                did = f"{player} watched the {watched[0].get('room')} from the jury box and heard everything said there."
+            elif any(e.get("watched") for e in record.get("dialogue_log") or []):
+                did = f"{player} watched from the jury box: every move, and nothing was said in the room {player} chose."
+            else:  # recorded before the jury box existed
+                did = (f"{player} was on the jury: every move was visible, but no private words. "
+                       "(This game was recorded before jurors could watch a room.)")
         elif mine:
             did = " ".join(replay_own_action(n) for n in mine)
         elif spoke:
@@ -3179,11 +3213,12 @@ def replay_go(cp_id):
     st.session_state.replay_jump = cp_id
 
 
-@st.dialog("Full transcript", width="large")
+@st.dialog("Dialogue transcript", width="large")
 def replay_transcript_dialog(record):
     unheard = bool(st.session_state.get("replay_unheard"))
-    st.caption("As it was at this moment of the game: every line so far, in order"
-               + (", including the hidden conversations." if unheard else ", as the human heard it."))
+    st.caption("As it was at this moment of the game: every line said so far, in order"
+               + (", including the hidden conversations." if unheard else ", as the human heard it.")
+               + " Who moved where each hour is on that hour's screen.")
     scenes = replay.build_scenes(record, show_unheard=unheard)
     st.markdown(scene_html(scenes) if scenes else "<div class='ai-empty'>Nothing has been said yet.</div>",
                 unsafe_allow_html=True)
@@ -3227,7 +3262,7 @@ def show_replay():
     # the top bar and phase strip, as in a live game
     bits = [checkpoint["title"]]
     partner = replay.partner_of(record)
-    if partner:
+    if partner and position >= ids.index("pairing"):  # nobody has a partner before the pairing
         bits.append(f"Partner: {name_of(partner)}")
     with st.container(key="topbar"):
         title, *buttons = st.columns([3.1, 1.3, 1.5, 1.4, 1.3], vertical_alignment="center")
@@ -3239,7 +3274,7 @@ def show_replay():
             replay_caesar_dialog(shown)
         if buttons[2].button(f"{names[HUMAN_NAME]}'s notebook", key="replay_mine", width="stretch"):
             replay_notebook_dialog(names[HUMAN_NAME])
-        if buttons[3].button("Full transcript", key="replay_transcript", width="stretch"):
+        if buttons[3].button("Transcript", key="replay_transcript", width="stretch"):
             replay_transcript_dialog(replay.snapshot_record(record, checkpoints, position))
     now = replay.TABS.index(checkpoint["tab"])
     tabs = "".join(f"<span class='ai-tab {'now' if i == now else 'done' if i < now else 'next'}'>"
@@ -3378,13 +3413,10 @@ if "state" in st.session_state:
 show_header()
 
 def begin_from_welcome():
-    # Presenter settings from the welcome screen (env vars still set the defaults)
-    if st.session_state.get("opt_demo"):
-        os.environ["AGENT_ISLAND_DEMO"] = "1"
-    else:
-        os.environ.pop("AGENT_ISLAND_DEMO", None)
+    # Presenter settings from the welcome screen (env vars still set the defaults). Kept on this
+    # session's game, never written to os.environ, so one visitor can't change another's game.
     st.session_state.game_fake = bool(st.session_state.get("opt_fake", fake)) or preview_mode()
-    start_game(chosen_mode(), st.session_state.game_fake)
+    start_game(chosen_mode(), st.session_state.game_fake, demo_first=bool(st.session_state.get("opt_demo")))
     st.rerun()
 
 

@@ -77,16 +77,20 @@ def build_reveal(state):
 
 
 def final_outcome(state, human="You"):
-    """The human's two results, from the saved records only (winner, round_history, human_named):
+    """The human's two results, from the saved records only:
     {"key": "both" | "jury" | "secret" | "none", "jury_won", "secret_won", "detection",
-     "out_round" (or None), "named_by" (how many contestants ever named the human)}."""
+     "jury_pair" (the pair the jury picked), "out_round" (or None), "named_by" (how many contestants ever named the human)}.
+    The jury's pick is jury_winner. "winner" is the overall result: round_flow replaces it with the human
+    alone after a secret win, so it can't say who won the jury vote. Older records without jury_winner
+    fall back to "winner" when that is still a pair."""
     winner = tuple(state.get("winner") or ())
+    jury_pair = tuple(state.get("jury_winner") or (winner if len(winner) == 2 else ()))
     detection = bool((state.get("features") or {}).get("detection"))
-    jury_won = human in winner
+    jury_won = human in jury_pair
     secret_won = detection and state.get("human_named") is False  # True = named, None = undecided
     out_round = next((row.get("round") for row in state.get("round_history") or []
                       if human in (row.get("eliminated") or [])), None)
     named_by = len({g.get("guesser") for g in state.get("human_guesses") or [] if g.get("guess") == human})
     key = "both" if jury_won and secret_won else "jury" if jury_won else "secret" if secret_won else "none"
     return {"key": key, "jury_won": jury_won, "secret_won": secret_won, "detection": detection,
-            "out_round": out_round, "named_by": named_by}
+            "jury_pair": jury_pair, "out_round": out_round, "named_by": named_by}

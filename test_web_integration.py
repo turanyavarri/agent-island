@@ -154,8 +154,11 @@ class WebIntegrationTests(unittest.TestCase):
             assert overheard and overheard[0].endswith("mentions you"), [e.label for e in at.expander]
             top = " ".join(m.value for m in at.markdown)
             assert "Win #1 · the jury vote" in top and "Win #2 · the secret mission" in top
-            assert ("The jury handed Bella the island" in top or "Bella won the island AND" in top) or not any(
-                "You" in pair for pair in [replay.load(mode)["winner"]])
+            import show_words
+            import reveal as reveal_rules  # the headline follows the recorded outcome, whichever of the four it is
+            expected = show_words.REVEAL_RESULTS[reveal_rules.final_outcome(replay.load(mode))["key"]][0]
+            import html
+            assert html.escape(expected) in top, expected
             at.button(key="end_reveal").click().run()
             at.button(key="replay_leave").click().run()
             assert not at.exception, str(at.exception)

@@ -60,7 +60,8 @@ DEFAULT_MODELS = {
 }
 MODEL = os.getenv(f"{AI_PROVIDER.upper()}_MODEL") or DEFAULT_MODELS[AI_PROVIDER]
 
-FAKE_AI = os.getenv("FAKE_AI", "").strip().lower() in ("1", "true", "yes", "on")
+FAKE_AI = os.getenv("FAKE_AI", "").strip().lower() in ("1", "true", "yes", "on") \
+    or os.getenv("AGENT_ISLAND_PREVIEW") == "1"  # the public preview never makes paid calls
 _fake_rng = random.Random(os.getenv("FAKE_SEED") or None)
 
 _client = None  # made on first real call, so FAKE_AI works without an API key
@@ -421,7 +422,7 @@ def ask_ai(instructions, question, max_tokens=1000, kind=None, _json=False):
     kind = kind or _caller_kind()
     max_tokens = cap_for(kind, max_tokens)
 
-    if FAKE_AI:
+    if FAKE_AI or os.getenv("AGENT_ISLAND_PREVIEW") == "1":  # checked at every call: a preview never pays
         reply = _fake_reply(instructions, question)
         log_tokens(kind, estimate_tokens(instructions + question), estimate_tokens(reply),
                    0, "ok", fake=True)

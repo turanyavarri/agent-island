@@ -284,6 +284,37 @@ class DemoSwitchTests(unittest.TestCase):
         normal = [first_up({"AGENT_ISLAND_DEMO": "0"})[:1] for _ in range(12)]
         self.assertNotEqual(set(map(tuple, normal)), {("You",)})  # not always the human
 
+    def test_the_demo_switch_belongs_to_one_game_not_the_whole_server(self):
+        import contextlib, io, os
+        from unittest import mock
+        import game
+        def first_up(flag):
+            state = game.new_game()
+            state["phase"] = "intro"
+            if flag:
+                state["demo_interview_first"] = True
+            with mock.patch.dict(os.environ, {"AGENT_ISLAND_DEMO": "0"}), contextlib.redirect_stdout(io.StringIO()):
+                try:
+                    game.step(state, game.load_services())
+                except Exception:
+                    pass
+            return state.get("interview_order") or []
+        self.assertTrue(all(first_up(True)[:1] == ["You"] for _ in range(5)))
+        others = [tuple(first_up(False)[:1]) for _ in range(12)]  # another visitor's game, same server
+        self.assertNotEqual(set(others), {("You",)})
+        app_source = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py"), encoding="utf-8").read()
+        self.assertNotIn('os.environ["AGENT_ISLAND_DEMO"]', app_source)  # the welcome screen never sets it globally
+
+    def test_the_preview_flag_forces_simulated_replies_at_every_call(self):
+        import os
+        from unittest import mock
+        import llm
+        with mock.patch.object(llm, "FAKE_AI", False), mock.patch.dict(os.environ, {"AGENT_ISLAND_PREVIEW": "1"}), \
+                mock.patch.object(llm, "_call") as paid:
+            reply = llm.ask_ai("You are a test.", "Say hi.", kind="test")
+        self.assertFalse(paid.called)  # never reached the provider
+        self.assertIsInstance(reply, str)
+
 
 class WhoIsInTests(unittest.TestCase):
     """Sunday playtest: round-2 contestants still talked about Dylan (out) and told MJ

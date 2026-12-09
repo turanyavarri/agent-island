@@ -292,17 +292,25 @@ class RealRecordingTests(unittest.TestCase):
                          len(record["dialogue_log"]))
 
     def test_all_four_endings_come_from_the_records(self):
+        """Fixtures shaped like the engine's real states: jury_winner is the jury's pair, and after a
+        secret win round_flow replaces winner with the human alone."""
         import reveal
         base = {"features": {"detection": True}, "round_history": [{"round": 1, "eliminated": ["Villain", "Observer"]}]}
-        cases = {("both", True, False): {"winner": ["You", "Loyalist"], "human_named": False},
-                 ("jury", True, True): {"winner": ["You", "Loyalist"], "human_named": True},
-                 ("secret", False, False): {"winner": ["Charmer", "Paranoid"], "human_named": False},
-                 ("none", False, True): {"winner": ["Charmer", "Paranoid"], "human_named": True}}
-        for (key, jury, named), fields in cases.items():
+        ours, theirs = ["You", "Loyalist"], ["Charmer", "Paranoid"]
+        cases = {"both": {"jury_winner": ours, "winner": ["You"], "human_named": False},
+                 "jury": {"jury_winner": ours, "winner": ours, "human_named": True},
+                 "secret": {"jury_winner": theirs, "winner": ["You"], "human_named": False},
+                 "none": {"jury_winner": theirs, "winner": theirs, "human_named": True}}
+        for key, fields in cases.items():
             result = reveal.final_outcome(dict(base, **fields))
-            self.assertEqual((result["key"], result["jury_won"]), (key, jury), key)
-        self.assertEqual(reveal.final_outcome(dict(base, winner=["Charmer"], human_named=None))["key"], "none")  # undecided
-        self.assertEqual(reveal.final_outcome(dict(base, features={}, winner=["Charmer"], human_named=False))["key"], "none")
+            self.assertEqual(result["key"], key, key)
+            self.assertEqual(list(result["jury_pair"]), fields["jury_winner"], key)
+        undecided = reveal.final_outcome(dict(base, jury_winner=theirs, winner=theirs, human_named=None))
+        self.assertEqual((undecided["key"], undecided["secret_won"]), ("none", False))
+        off = reveal.final_outcome(dict(base, features={}, jury_winner=theirs, winner=theirs, human_named=False))
+        self.assertEqual(off["key"], "none")
+        legacy = reveal.final_outcome(dict(base, winner=ours, human_named=True))  # no jury_winner saved
+        self.assertEqual(legacy["key"], "jury")
         quick, standard = replay.load("quick"), replay.load("standard")
         self.assertEqual(reveal.final_outcome(quick)["key"], "jury")
         self.assertEqual((reveal.final_outcome(standard)["key"], reveal.final_outcome(standard)["out_round"]), ("none", 1))
@@ -355,6 +363,18 @@ class ReplayScreenTests(unittest.TestCase):
                 self.assertNotIn("replay_mode", at.session_state)
         after = {mode: Path(replay.replay_path(mode)).read_bytes() for mode in ("quick", "standard")}
         self.assertEqual(before, after)
+
+    def test_no_partner_in_the_top_bar_before_the_pairing(self):
+        try:
+            from streamlit.testing.v1 import AppTest
+        except ImportError:
+            self.skipTest("Streamlit isn't installed")
+        at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+        at.button(key="replay_quick").click().run()
+        for expected_partner in (False, False, True):  # the casting card, the interviews, the pairing
+            top = " ".join(m.value for m in at.markdown if "ai-phase" in m.value)
+            self.assertEqual("Partner: Selena" in top, expected_partner, (at.session_state.replay_cp, top))
+            at.button(key="replay_next").click().run()
 
     def test_the_closing_card_leads_to_the_other_replay_or_home(self):
         try:
