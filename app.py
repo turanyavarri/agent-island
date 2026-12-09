@@ -1617,7 +1617,8 @@ def name_turn():
                     st.warning(problem)
 
 
-LOOK_KEYS = {"hair_color": "look_hair_color", "hair": "look_hair", "texture": "look_texture", "skin": "look_skin",
+LOOK_KEYS = {"hair_color": "look_hair_color", "hair_rainbow": "look_hair_rainbow", "hair_shade": "look_hair_shade",
+             "hair": "look_hair", "texture": "look_texture", "skin": "look_skin",
              "face": "look_face", "extra": "look_extra"}
 
 
@@ -1643,7 +1644,19 @@ def look_picker():
                     f"{pixel_avatars.player_svg(current_look())}</div></div>", unsafe_allow_html=True)
     with shuffle_col:
         st.button("Surprise me", key="look_shuffle", on_click=surprise_look, width="stretch")
-    st.pills("Hair colour", list(pixel_avatars.HAIR_COLORS), key="look_hair_color")
+    st.pills("Hair colour", pixel_avatars.HAIR_COLORS, key="look_hair_color")
+    look = current_look()
+    if look["hair_color"] == "Rainbow":  # any colour: pick it on a rainbow
+        rainbow = "".join(f"<span style='background:{pixel_avatars.hair_hex('Rainbow', 4, name)}'></span>"
+                          for name in pixel_avatars.RAINBOW)
+        st.markdown(f"<div class='ai-skin-strip'>{rainbow}</div>", unsafe_allow_html=True)
+        st.select_slider("Rainbow colour", options=list(pixel_avatars.RAINBOW), key="look_hair_rainbow")
+        look = current_look()
+    shades = "".join(f"<span style='background:{pixel_avatars.hair_hex(look['hair_color'], shade, look['hair_rainbow'])}'>"
+                     "</span>" for shade in range(1, len(pixel_avatars.HAIR_SHADES) + 1))
+    st.markdown(f"<div class='ai-skin-strip'>{shades}</div>", unsafe_allow_html=True)
+    st.select_slider("Shade", options=list(range(1, len(pixel_avatars.HAIR_SHADES) + 1)), key="look_hair_shade",
+                     format_func=lambda shade: pixel_avatars.HAIR_SHADES[shade - 1])
     st.pills("Hair length", pixel_avatars.HAIR_STYLES, key="look_hair")
     st.select_slider("Hair texture", options=pixel_avatars.HAIR_TEXTURES, key="look_texture")
     strip = "".join(f"<span style='background:{tone}'></span>" for tone in pixel_avatars.SKIN_TONES)

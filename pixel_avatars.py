@@ -9,6 +9,7 @@ dark outline automatically. The background is left clear, so the coloured tile
 behind each face still shows.
 """
 
+import colorsys
 import random
 
 WIDTH, HEIGHT = 14, 15
@@ -16,15 +17,33 @@ INK = "#2A1A0C"
 
 # ---------- what the player can pick at casting ----------
 
-HAIR_COLORS = {
-    "Black": "#1E1410",
-    "Brown": "#6B3B1E",
-    "Blonde": "#D9A441",
-    "Red": "#B5481E",
-    "Pink": "#E06B8B",
-    "Blue": "#4F7FB0",
-    "Silver": "#B8B2A6",
+HAIR_COLORS = ["Black", "Brown", "Blonde", "Red", "White", "Rainbow"]  # step 1
+RAINBOW = {"Red": 0, "Orange": 28, "Yellow": 50, "Green": 120, "Teal": 175, "Blue": 215, "Purple": 275,
+           "Pink": 330}  # picked on a slider when the colour is Rainbow (hue in degrees)
+HAIR_SHADES = ["Lightest", "Lighter", "Light", "Medium", "Dark", "Darker", "Darkest"]  # step 2, any colour
+# (hue, saturation %, lightness % from lightest to darkest) for each natural colour; Rainbow uses its hue.
+NATURAL = {
+    "Black": (25, 15, [30, 26, 22, 18, 14, 11, 8]),  # charcoal to jet black
+    "Brown": (24, 50, [55, 48, 41, 34, 27, 21, 15]),  # light brown to espresso
+    "Blonde": (43, 65, [85, 78, 70, 62, 55, 48, 41]),  # platinum to dark blonde
+    "Red": (14, 65, [62, 55, 48, 42, 36, 30, 24]),  # strawberry to auburn
+    "White": (40, 8, [97, 91, 85, 79, 73, 67, 61]),  # white to silver
 }
+RAINBOW_SATURATION, RAINBOW_LIGHTNESS = 60, [85, 74, 62, 50, 40, 30, 20]
+# Saves from before the shade bar: old colour -> (colour, rainbow colour, shade)
+OLD_HAIR_COLORS = {"Black": ("Black", None, 6), "Brown": ("Brown", None, 5), "Blonde": ("Blonde", None, 5),
+                   "Red": ("Red", None, 4), "Pink": ("Rainbow", "Pink", 3), "Blue": ("Rainbow", "Blue", 4),
+                   "Silver": ("White", None, 6)}
+
+
+def hair_hex(color, shade, rainbow="Purple"):
+    """#RRGGBB for a hair colour at a shade (1 lightest .. 7 darkest)."""
+    if color == "Rainbow":
+        hue, saturation, lightness = RAINBOW.get(rainbow, RAINBOW["Purple"]), RAINBOW_SATURATION, RAINBOW_LIGHTNESS
+    else:
+        hue, saturation, lightness = NATURAL[color]
+    red, green, blue = colorsys.hls_to_rgb(hue / 360, lightness[shade - 1] / 100, saturation / 100)
+    return "#%02X%02X%02X" % (round(red * 255), round(green * 255), round(blue * 255))
 HAIR_STYLES = ["Short", "Medium", "Long", "Bun"]  # length
 HAIR_TEXTURES = ["Straight", "Wavy", "Curly"]  # a scale, picked separately from length
 SKIN_TONES = ["#F6D7B8", "#F2C9A0", "#E0A878", "#C68B5E", "#8D5A3B", "#5E3A24"]
@@ -32,16 +51,27 @@ FACES = ["Smiling", "Silly", "Cool", "Surprised"]
 EXTRAS = ["None", "Glasses", "Flower", "Headband"]
 PLAYER_SHIRT = "#447BAA"
 
-DEFAULT_LOOK = {"hair_color": "Brown", "hair": "Medium", "texture": "Straight", "skin": 3, "face": "Smiling",
-                "extra": "None"}
+DEFAULT_LOOK = {"hair_color": "Brown", "hair_rainbow": "Purple", "hair_shade": 5, "hair": "Medium",
+                "texture": "Straight", "skin": 3, "face": "Smiling", "extra": "None"}
 
 
 def clean_look(look):
     """Any missing or unknown choice falls back to the default, so a bad save can't break a screen."""
     look = dict(look or {})
     tidy = dict(DEFAULT_LOOK)
-    if look.get("hair_color") in HAIR_COLORS:
+    shade = look.get("hair_shade")
+    has_shade = isinstance(shade, int) and 1 <= shade <= len(HAIR_SHADES)
+    if not has_shade and look.get("hair_color") in OLD_HAIR_COLORS:  # a save from before the shade bar
+        color, rainbow, old_shade = OLD_HAIR_COLORS[look["hair_color"]]
+        tidy["hair_color"], tidy["hair_shade"] = color, old_shade
+        if rainbow:
+            tidy["hair_rainbow"] = rainbow
+    elif look.get("hair_color") in HAIR_COLORS:
         tidy["hair_color"] = look["hair_color"]
+    if has_shade:
+        tidy["hair_shade"] = shade
+    if look.get("hair_rainbow") in RAINBOW:
+        tidy["hair_rainbow"] = look["hair_rainbow"]
     if look.get("hair") == "Curly":  # saves from before texture was its own choice
         tidy["hair"], tidy["texture"] = "Medium", "Curly"
     if look.get("hair") in HAIR_STYLES:
@@ -59,7 +89,9 @@ def clean_look(look):
 
 def random_look(rng=random):
     return {
-        "hair_color": rng.choice(list(HAIR_COLORS)),
+        "hair_color": rng.choice(HAIR_COLORS),
+        "hair_rainbow": rng.choice(list(RAINBOW)),
+        "hair_shade": rng.randint(1, len(HAIR_SHADES)),
         "hair": rng.choice(HAIR_STYLES),
         "texture": rng.choice(HAIR_TEXTURES),
         "skin": rng.randint(1, len(SKIN_TONES)),
@@ -267,6 +299,6 @@ def player_svg(look=None, label="Your avatar"):
     elif extra == "Headband":
         _put(g, "Y", _span(3, 2, 11))
 
-    colors = {"S": SKIN_TONES[look["skin"] - 1], "H": HAIR_COLORS[look["hair_color"]], "C": PLAYER_SHIRT,
+    colors = {"S": SKIN_TONES[look["skin"] - 1], "H": hair_hex(look["hair_color"], look["hair_shade"], look["hair_rainbow"]), "C": PLAYER_SHIRT,
               "R": "#A5512C", "F": "#E06B8B", "Y": "#F1C26A"}
     return to_svg(g, colors, label)
