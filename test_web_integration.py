@@ -101,7 +101,7 @@ class WebIntegrationTests(unittest.TestCase):
                 card.click().run()
             next(b for b in at.button if b.label == "Open the reveal").click().run()
             assert not at.exception, str(at.exception)
-            assert len(at.tabs) == 8
+            assert len(at.tabs) == 8  # a live game: the reveal's own tabs only
             assert any(tab.label == "Who wanted whom" for tab in at.tabs)
             wish = next(row for row in state["reveal_data"]["partner_wishes"] if row["wisher"] == "You")
             assert wish["wish"] == state["player_partner_wish"]
@@ -128,7 +128,12 @@ class WebIntegrationTests(unittest.TestCase):
             assert at.button(key="replay_next").disabled
             at.button(key="replay_reveal").click().run()
             assert not at.exception, str(at.exception)
-            assert len(at.tabs) == 8
+            assert len(at.tabs) == 11  # the 8 reveal tabs, then the board and both notebooks
+            labels = [tab.label for tab in at.tabs]
+            assert labels[8:] == ["Casting board", "Caesar's notebook", "Bella's notebook"], labels
+            text = " ".join(m.value for m in at.markdown)
+            assert "What Caesar noticed" in text or "keeping" in text, "Caesar's notebook is empty"
+            assert "Round 1" in text, "the player's notebook is empty"
             assert "Bella won!" in " ".join(m.value for m in at.markdown) or not any(
                 "You" in pair for pair in [replay.load(mode)["winner"]])
             at.button(key="end_reveal").click().run()

@@ -1616,14 +1616,27 @@ def agent_partner_line(agent, convo, game):
     partner = next(p for p in convo["people"] if p != agent)
     instructions = f"Your name on the show is {SHOW_NAMES[agent]}. " + GAME_RULES + " " + PERSONALITIES[agent]
     so_far = "\n".join(convo.get("lines", [])[-8:]) or "(Nothing yet. You're starting it.)"
-    timing = ("Immediately before the vote" if convo.get("kind") == "vote_huddle" else "Before Island Time starts")
+    partner_name = SHOW_NAMES.get(partner, partner)
+    if convo.get("kind") == "vote_huddle":
+        # The vote comes straight after this chat. Without saying so, contestants put the decision
+        # off ("let's see how the bonfire shakes things up") when this IS the moment before the bonfire.
+        setup = (
+            f"Island Time is over. This is your last private chat with your partner {partner_name}: "
+            "the moment it ends, everyone goes to the bonfire and votes. There is no more time to wait and see. "
+            "Nobody else can hear this chat. Say who you plan to vote to send home tonight and why, "
+            "and react to your partner's pick. Name one person; don't put the decision off or say you'll decide later. "
+            "You do not have to agree with your partner. Speak the way your personality really would: "
+            "you can be honest, guarded, warm or calculating with your partner.\n\n")
+    else:
+        setup = (
+            f"Before Island Time starts, you and your partner {partner_name} get a short "
+            "private strategy chat. Nobody else can hear it. Talk about who you trust, who seems like a threat, "
+            "what you have heard, and how you might vote. You do not have to agree on a vote. Everyone talks to lots of people "
+            "during Island Time, so don't ask your partner to talk only to you. Speak the way your personality really would: "
+            "you can be honest, guarded, warm or calculating with your partner.\n\n")
     question = (
-        f"{timing}, you and your partner {SHOW_NAMES.get(partner, partner)} get a short "
-        "private strategy chat. Nobody else can hear it. Talk about who you trust, who seems like a threat, "
-        "what you have heard, and how you might vote. You do not have to agree on a vote. Everyone talks to lots of people "
-        "during Island Time, so don't ask your partner to talk only to you. Speak the way your personality really would: "
-        "you can be honest, guarded, warm or calculating with your partner.\n\n"
-        "The chat so far:\n" + so_far
+        setup
+        + "The chat so far:\n" + so_far
         + "\n\nSay your next line: 1-2 sentences that react to what your partner just said. "
         "Only mention things that actually happened. Reply with only what you say out loud, without your name in front."
     )

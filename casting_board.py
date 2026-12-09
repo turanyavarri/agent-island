@@ -178,6 +178,13 @@ def _activity(state, role, names, reader):
     return rows
 
 
+def _card_read(entry, name):
+    """Caesar's one line for the board. His observation; if the role-word filter took that out,
+    his storyline; if nothing of his note survived, say so rather than leave the card blank."""
+    entry = entry if isinstance(entry, dict) else {}
+    return entry.get("observation") or entry.get("storyline") or f"Caesar is keeping his read on {name} to himself."
+
+
 def _interview_lines(state):
     """Each contestant's interview lines with the occurrence number of each line, counted in
     interview order across everyone, so a repeated line knows it's the 2nd one said."""
@@ -247,7 +254,9 @@ def casting_board(state, names, shown):
         card = (state.get("caesar_notebook") or {}).get(role)
         mine = lines.get(role) or []
         # Caesar's card is saved with his reaction, the last line of the interview
-        reaction_read = (isinstance(card, dict) and bool(mine) and len(log) == len(mine))
+        interview_read = bool(mine) and len(log) == len(mine)
+        reaction_read = isinstance(card, dict) and interview_read
+        noted = interview_read and role in (state.get("caesar_notebook") or {})
         partner = partner_of.get(role) if _partner_revealed(state, role, partner_of, names, reader) else None
         immune = status == "active" and _immune_revealed(state, role, names, reader)
         activity = _activity(state, role, names, reader)
@@ -267,7 +276,7 @@ def casting_board(state, names, shown):
             "finalist": status == "finalist",
             "on_jury": status == "on_jury",
             # the glance: one line from Caesar, one line of what you last saw them do
-            "read": card.get("observation") if reaction_read else None,
+            "read": _card_read(card, name) if noted and not hidden else None,
             "latest": (f"Round {latest['round']} · {latest['time']} · {latest['text']}" if latest
                        else ("No recent sightings" if after_interviews and not hidden else None)),
             # the profile, behind the little door icon

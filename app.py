@@ -626,7 +626,12 @@ def board_shown():
 
 @st.dialog("Casting board", width="large")
 def casting_board_dialog():
-    cards = casting_board.casting_board(st.session_state.state, st.session_state.services["names"], board_shown())
+    show_casting_board(board_shown())
+
+
+def show_casting_board(shown):
+    """The board's cards. shown: the lines on screen so far, or casting_board.EVERYTHING (a replay)."""
+    cards = casting_board.casting_board(st.session_state.state, st.session_state.services["names"], shown)
     if not cards:
         st.info("The cast will appear as their interviews reach the screen.")
     columns = st.columns(2)
@@ -664,9 +669,13 @@ def caesar_notebook_dialog():
 
 @st.dialog("My notebook")
 def my_notebook_dialog():
+    show_player_notebook()
+
+
+def show_player_notebook(empty="Nothing yet. You'll fill it in after each Island Time."):
     entries = st.session_state.state.get("player_notebook", [])
     if not entries:
-        st.caption("Nothing yet. You'll fill it in after each Island Time.")
+        st.caption(empty)
     for entry in entries:
         st.markdown(f"**Round {entry['round']}**")
         if entry["skipped"]:
@@ -1893,10 +1902,15 @@ def render_reveal(back_label="Back to the game summary", on_back=None, player_na
     reveal = state.get("reveal_data") or {}
     tabs = [words["fooled"], words["roles"], words["relationships"], words["missed_chats"],
             words["popularity"], "Your reads vs reality", words["vs_caesar"], words["wishes"]]
+    extras = {}  # a replay also opens the screens a player had during the game, with nothing held back
+    if player_name:
+        extras = {"Casting board": "board", "Caesar's notebook": "caesar_notes",
+                  f"{player_name}'s notebook": "player_notes"}
+        tabs += list(extras)
     with st.container(key="reveal_navigation"):
         st.markdown(
             "<div class='ai-reveal-nav'><div class='ai-h'>Explore the reveal</div>"
-            "<div class='ai-tip'>Click through all 8 tabs below to discover what happened behind the scenes. "
+            f"<div class='ai-tip'>Click through all {len(tabs)} tabs below to discover what happened behind the scenes. "
             "Use the arrows or scroll sideways to see more tabs.</div></div>",
             unsafe_allow_html=True)
         panes = dict(zip(tabs, st.tabs(tabs)))
@@ -1931,6 +1945,17 @@ def render_reveal(back_label="Back to the game summary", on_back=None, player_na
                 "Outcome": ("Granted" if row.get("granted") else "Not granted") if row.get("wish") else "No wish",
                 "Reason": row.get("why") or "—",
             } for row in rows]), hide_index=True, width="stretch")
+    for tab, key in extras.items():
+        with on_panel(tab, key):
+            if key == "board":
+                st.write("Everyone's card as the game ended: status, partner, Caesar's read and their profile.")
+                show_casting_board(casting_board.EVERYTHING)
+            elif key == "caesar_notes":
+                show_caesar_notebook(boxed=False, shown=casting_board.EVERYTHING)
+            else:
+                st.write(f"What {player_name} wrote after each Island Time: who they trusted, "
+                         "who they wanted to meet and who they thought was going home.")
+                show_player_notebook(empty=f"{player_name} didn't keep a notebook in this game.")
 
 
 def reveal_roles(state, winner, out_round, partner):
@@ -2231,7 +2256,8 @@ def helping_hand_badge():
         f"{esc(show_words.HELPING_HAND)}</span>", unsafe_allow_html=True)
 
 
-def show_caesar_notebook(boxed=True):
+def show_caesar_notebook(boxed=True, shown=None):
+    """shown: the lines on screen so far (default), or casting_board.EVERYTHING for a replay."""
     state = st.session_state.state
     notebook = state.get("caesar_notebook") or {}
     if not notebook:
@@ -2245,17 +2271,19 @@ def show_caesar_notebook(boxed=True):
             # Kicker and heading so it never looks like the player's own notebook
             card_heading("From the host's desk", "Caesar's notebook")
             helping_hand_badge()
-            st.markdown("<div class='ai-tip'>Darling, between us: here's what I'm noticing. "
-                        "Don't let them see you looking.</div>", unsafe_allow_html=True)
+            if shown is None:  # a live game; a replay is not between him and the viewer
+                st.markdown("<div class='ai-tip'>Darling, between us: here's what I'm noticing. "
+                            "Don't let them see you looking.</div>", unsafe_allow_html=True)
             # Same pacing as the casting board (Julia's casting_board.py): a card shows once its
             # interview is on screen, and "referenced" once the announcement that used it is.
             import casting_board
-            cards = casting_board.notebook_cards(state, st.session_state.services["names"], revealed_lines())
+            cards = casting_board.notebook_cards(state, st.session_state.services["names"],
+                                                revealed_lines() if shown is None else shown)
             if any(c["referenced"] for c in cards):
                 st.markdown(f"<div class='ai-tip'>{esc(show_words.TIPS['caesar_notebook_used'])}</div>",
                             unsafe_allow_html=True)
             for entry in cards:  # newest first
-                title = "Caesar's read on you" if entry["is_you"] else entry["name"]  # never the hidden role
+                title = "Caesar's read on you" if entry["is_you"] and shown is None else entry["name"]  # never the hidden role
                 if entry["referenced"]:
                     title += " · " + show_words.NOTEBOOK_REFERENCED  # the card his latest announcement drew on
                 st.markdown(f"**{esc(title)}**")

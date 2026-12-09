@@ -173,6 +173,17 @@ class CastingBoardTests(unittest.TestCase):
         self.assertIsNone(board(state, shown)["Abel"]["read"])
         self.assertIsNotNone(board(state, all_interviews(state)[:12])["Abel"]["read"])
 
+    def test_a_filtered_note_never_leaves_a_blank_card(self):
+        state = after_interviews()
+        state["caesar_notebook"]["Villain"].pop("observation")  # e.g. he called her "villainous"
+        self.assertEqual(board(state)["Selena"]["read"], "Clashes with a free spirit.")
+        state["caesar_notebook"]["Villain"] = None  # nothing of his note was usable
+        self.assertEqual(board(state)["Selena"]["read"], "Caesar is keeping his read on Selena to himself.")
+        shown = all_interviews(state)[:3]  # still waits until his reaction is on screen
+        self.assertIsNone(board(state, shown)["Selena"]["read"])
+        del state["caesar_notebook"]["Villain"]  # his note isn't written yet
+        self.assertIsNone(board(state)["Selena"]["read"])
+
     def test_the_interview_screen_follows_the_intro_not_a_repeated_reaction(self):
         state = after_interviews()
         order, logs, lines = state["interview_order"], state["interview_log"], all_interviews(state)

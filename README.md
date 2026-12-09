@@ -16,7 +16,7 @@ Built by three AI Fellows in Rutgers University's IEEE ML/AI Club.
 | **Agent design** | Motivation-based profiles, personality-weighted actions, relationship-dependent decisions |
 | **Memory** | Per-agent scoped memory for contestants; episodic RAG (TF-IDF + cosine similarity) with code-checked citations for the host |
 | **Engine** | Deterministic rules, resumable step loop, all-or-nothing AI steps, engine-enforced information boundaries |
-| **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 379 automated tests, human playtesting |
+| **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 381 automated tests, human playtesting |
 | **Stack** | Python, Streamlit, Anthropic's Claude (Groq and Mistral also supported), Python `unittest` |
 
 **Headline results:** rewriting the profiles raised blind single-line identification from **67% to 83%** (chance 14.3%, n = 126 lines per version), and a second-model judge (Sonnet) also reached 83% on the game's profiles (from 75%); a word-pattern ML baseline rose from 53% to 72%. Across two real games, Caesar's announcements were grounded in a real earlier moment **8/8** times with retrieval and **0/8** without. Details and caveats are under [Testing and research evaluation](#testing-and-research-evaluation).
@@ -192,7 +192,7 @@ Use separate application processes when simultaneously demonstrating different m
 
 When no API key is configured, the app runs as an **interactive preview**: simulated replies are switched on and locked, so anyone can try the game at no cost, and a note explains that the dialogue is placeholder text. To show what the real AI actually said, the welcome screen also offers **Watch a Quick replay** and **Watch a Standard replay**.
 
-A replay is a finished real-AI game, shown scene by scene from the human player's point of view: casting, the pairing, each hour of Island Time, the partner check-ins, the votes and the jury. A toggle adds the private conversations the human never heard, marked as such. Each replay ends in the same eight-tab reveal as a live game. Replays come from the saved game's dialogue log, so nothing is regenerated and no model is called.
+A replay is a finished real-AI game, shown scene by scene from the human player's point of view: casting, the pairing, each hour of Island Time, the partner check-ins, the votes and the jury. A toggle adds the private conversations the human never heard, marked as such. Each replay ends in the same eight-tab reveal as a live game, plus three tabs the player had during the game: the casting board, Caesar's notebook and the player's own notebook, shown in full. Replays come from the saved game's dialogue log, so nothing is regenerated and no model is called.
 
 To turn a finished real game into the replay for its mode:
 
@@ -201,7 +201,7 @@ python make_replay.py games/game_2026-12-08_19-30-00.json
 git add replays/
 ```
 
-The script refuses unfinished games and simulated games. A replay contains everything the human typed (name, bio, fun fact and chats), so only use a game you are happy to share.
+The script refuses unfinished games and simulated games. A replay contains everything the human typed (name, bio, fun fact, chats and notebook answers), so only use a game you are happy to share.
 
 ### Deploying the preview
 
@@ -232,7 +232,7 @@ We distinguish deterministic system correctness, AI behavior and human usability
 FAKE_AI=1 python -m unittest
 ```
 
-The suite (379 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
+The suite (381 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
 
 ### What each kind of validation shows
 

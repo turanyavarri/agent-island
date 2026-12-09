@@ -117,6 +117,18 @@ class GroundingTests(unittest.TestCase):
         self.assertTrue(all("No elimination vote has happened yet" in q for q in seen))
         self.assertEqual(len(seen), 2)
 
+    def test_the_pre_vote_check_in_knows_the_vote_is_next(self):
+        from unittest.mock import patch
+        seen = []
+        with patch.object(agents, "ask_ai", side_effect=lambda i, q, **k: seen.append(q) or "Hi."):
+            agents.agent_partner_line("Charmer", {"people": ["Charmer", "Loyalist"], "lines": [], "round": 1,
+                                                  "kind": "vote_huddle"}, {})
+            agents.agent_partner_line("Charmer", {"people": ["Charmer", "Loyalist"], "lines": [], "round": 1}, {})
+        huddle, strategy = seen
+        self.assertIn("the moment it ends, everyone goes to the bonfire and votes", huddle)
+        self.assertIn("Name one person", huddle)
+        self.assertNotIn("bonfire", strategy)  # the start-of-round chat is still before Island Time
+
 
 
 class NotepadMemoryTests(unittest.TestCase):
