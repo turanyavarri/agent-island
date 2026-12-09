@@ -375,5 +375,56 @@ class GroundedOpeningDayTests(unittest.TestCase):
         self.assertTrue(all("opening night" not in q.lower() for q in seen))
         self.assertIn("The interviews before yours:\nAbel: Hi, I'm Abel.", seen[0])
 
+
+class CastingPickTests(unittest.TestCase):
+    def test_contestants_answer_the_casting_questions_fresh_each_game(self):
+        import random
+        import show_words
+        allowed = [{first, second} for _, _, first, second in show_words.CASTING_PICKS]
+        seen = set()
+        for seed in range(30):
+            picks = agents.agent_casting_picks("Villain", random.Random(seed))
+            self.assertEqual(len(picks), 3)
+            self.assertTrue(all(pick in options for pick, options in zip(picks, allowed)))
+            seen.add(tuple(picks))
+        self.assertGreater(len(seen), 1)  # not the same tape every game
+
+    def test_every_tape_in_a_game_is_built_the_same_way_from_its_own_picks(self):
+        state, services = services_with_caesar([])
+        services["interview_bio"] = agents.interview_bio
+        services["casting_picks"] = lambda name: ["serious", "a planner", "a little suspicious"]
+        state["player_picks"] = ["funny", "someone who wings it", "trusting"]
+        state["island_mode"] = "quick"
+        game.step(state, services)
+        bios = state["interview_bios"]
+        self.assertEqual(bios["You"], "Comes across as funny, someone who wings it and trusting.")
+        for role in state["players"]:
+            if role != "You":
+                self.assertEqual(bios[role], "Comes across as serious, a planner and a little suspicious.")
+                self.assertEqual(state["cast_picks"][role], ["serious", "a planner", "a little suspicious"])
+
+    def test_the_fun_fact_topic_changes_and_follows_the_tape(self):
+        from unittest.mock import patch
+        import random
+        import llm
+        seen = []
+        with patch.object(llm, "FAKE_AI", False), \
+                patch.object(agents, "ask_ai", side_effect=lambda i, q, **k: seen.append(q) or "Hi, I'm Selena, and I juggle."):
+            for seed in range(6):
+                agents.agent_self_intro("Villain", "Comes across as serious.", rng=random.Random(seed))
+        self.assertTrue(all("Comes across as serious." in q for q in seen))
+        topics = {t for q in seen for t in agents.FUN_FACT_TOPICS if f"about {t}." in q}
+        self.assertGreater(len(topics), 1)
+
+    def test_caesar_pairs_from_this_games_tapes(self):
+        from unittest.mock import patch
+        seen = []
+        with patch.object(host, "ask_ai_json", side_effect=lambda i, q, **k: seen.append(q) or None):
+            host.host_pick_pairs(["Villain", "You"], ["Caesar: Hi."], bios={
+                "Villain": "Comes across as funny, a planner and trusting.",
+                "You": "Comes across as serious, someone who wings it and a little suspicious."})
+        self.assertIn("Comes across as funny, a planner and trusting.", seen[0])
+        self.assertNotIn("Says she", seen[0])
+
 if __name__ == "__main__":
     unittest.main()

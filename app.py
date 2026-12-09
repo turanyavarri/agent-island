@@ -63,13 +63,13 @@ PHASE_TITLES = {
 # The progress tabs across the top, and which engine phases light each one up
 PHASE_TABS = [
     ("Intros", {"name", "opening", "intro"}),
-    ("Pairs", {"pairing", "round_twist"}),
+    ("Pairs", {"pairing", "round_twist", "prediction"}),  # Caesar's secret prediction comes with the twist
     ("Partners", {"partner_chat"}),
-    ("Island Time", {"island_hour", "talk"}),
+    ("Island Time", {"island_hour", "talk", "last_call"}),  # last call is the final hour of Island Time
     ("Notebook", {"notebook"}),
     ("Confessional", {"confessionals"}),
-    ("Vote", {"vote"}),
-    ("Elimination", {"elimination"}),
+    ("Vote", {"vote_huddle", "vote"}),  # the pre-vote check-in is part of the vote
+    ("Elimination", {"elimination", "round_end"}),
     ("Final", {"final_pitches", "jury_deliberation", "jury_vote", "final_result", "final_guesses", "finished"}),
 ]
 

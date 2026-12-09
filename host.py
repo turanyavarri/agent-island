@@ -305,12 +305,15 @@ def _wishes_text(wishes):
             "wishes came true and some didn't, but never say who wished for whom.\n\n")
 
 
-def host_pick_pairs(players, transcript=None, player_picks=None, rng=random, notebook=None, wishes=None):
+def host_pick_pairs(players, transcript=None, player_picks=None, rng=random, notebook=None, wishes=None, bios=None):
     if len(players) % 2 or len(set(players)) != len(players):
         return None
     order = players[:]
     rng.shuffle(order)  # mix up the order he reads them in, so he doesn't always pair the first two
-    tapes = "\n".join(f"- {host_name(p)}: {interview_bio(p, player_picks)}" for p in order)
+    # bios: this game's casting tapes (everyone's built from their own picks); else the old way
+    tapes = "\n".join(f"- {host_name(p)}: "
+                      + ((bios or {}).get(p) or interview_bio(p, player_picks if p == "You" else None))
+                      for p in order)
     heard = "\n".join((transcript or [])[-60:]) or "(No interviews yet.)"  # every interview, even in Standard
     question = (
         "You've just interviewed every contestant on opening day. Their casting tapes:\n" + tapes

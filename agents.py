@@ -67,6 +67,10 @@ GAME_RULES = (
     "This is a fictional party game, and you are playing a fictional character. Bluffing and scheming are part of the game, like in a board game. "
     "Gossip and speculation are allowed if they're clearly rumors or guesses, but never claim something happened in the conversation that didn't. Vary how you phrase things. "
     "Only refer to things that actually appear in the conversation. Never invent past events, chats, or actions as if they really happened. "
+    # Watching "X pulls Y aside" without hearing it, contestants read every private chat as scheming.
+    "During Island Time, pulling someone aside for a private chat is the normal way everyone talks, so it isn't "
+    "suspicious by itself. Judge people by what they say and do, not by the fact that they talked to someone, "
+    "though your personality may still make you curious about chats you couldn't hear. "
     "Only mention contestants who are actually on the show, and don't use terms from other reality shows (like 'tribal council'). "
     "No stage directions or actions in asterisks: reply with only the words you say out loud."
 )
@@ -605,11 +609,43 @@ def player_casting_bio(picks):
     return "Comes across as " + described + "."
 
 
-# The casting bio Caesar reads for one contestant (the human's comes from their picks).
+# The casting bio Caesar reads for one contestant. In a game everyone's comes from their own
+# this-or-that picks, the human's and the contestants' alike, so no tape stands out by its style.
+# With no picks (evaluations, old tests), a contestant gets the fixed bio below.
 def interview_bio(name, player_picks=None):
-    if name == "You":
+    if name == "You" or player_picks:
         return player_casting_bio(player_picks)
     return CASTING_BIOS.get(name, "A mystery. Didn't say much on their casting tape.")
+
+
+# How likely each personality is to give the FIRST answer to each casting question
+# (show_words.CASTING_PICKS: funny/serious, planner/wings it, trusting/suspicious).
+# Dealt fresh each game, so the same personality comes across a little differently every time.
+CASTING_LEANS = {
+    "Charmer":     (0.85, 0.30, 0.85),
+    "Villain":     (0.30, 0.85, 0.15),
+    "Loyalist":    (0.50, 0.60, 0.80),
+    "Observer":    (0.60, 0.40, 0.35),
+    "Chaos Agent": (0.90, 0.10, 0.60),
+    "Paranoid":    (0.35, 0.75, 0.10),
+    "Strategist":  (0.25, 0.95, 0.30),
+}
+
+# What a contestant's fun fact is about this game, dealt at random, so it isn't the same story every time.
+FUN_FACT_TOPICS = (
+    "a job you once had", "something from your childhood", "a hobby", "a trip that went wrong",
+    "a pet", "food", "a sport or game", "a family tradition", "a strange habit", "a small disaster",
+    "a skill nobody expects", "a time you got in trouble", "your friends", "a competition",
+)
+
+
+def agent_casting_picks(name, rng=random):
+    """This game's casting answers for one contestant, in character but never fixed:
+    like ["funny", "a planner", "a little suspicious"]."""
+    import show_words
+    leans = CASTING_LEANS.get(name, (0.5, 0.5, 0.5))
+    return [first if rng.random() < lean else second
+            for lean, (_, _, first, second) in zip(leans, show_words.CASTING_PICKS)]
 
 
 # Interview, line 1: the contestant introduces themselves before Caesar asks anything.
@@ -641,7 +677,7 @@ def player_self_intro(fun_fact=None, player_picks=None):
     return _intro_sentence(name, "")
 
 
-def agent_self_intro(name, bio="", fun_fact=None, player_picks=None):
+def agent_self_intro(name, bio="", fun_fact=None, player_picks=None, rng=random):
     """Line 1 of an interview. The human's comes from their casting answers; a contestant's
     comes from the AI, in the same "Hi, I'm <name>, and ..." shape."""
     if name == "You":
@@ -652,7 +688,9 @@ def agent_self_intro(name, bio="", fun_fact=None, player_picks=None):
         "It's opening day. Pairs have not been formed yet. Before Caesar, the host, asks you "
         "anything, you introduce yourself to the whole island in ONE sentence, in exactly this shape:\n"
         f"\"Hi, I'm {shown}, and <one fun fact about you>.\"\n\n"
-        "The fun fact is something real-sounding from your life (a habit, a job, a story, a hobby). "
+        + (f"On your casting tape you came across like this: {bio} Let the fact fit that. " if bio else "")
+        + f"This time, make the fun fact about {rng.choice(FUN_FACT_TOPICS)}. "
+        "The fun fact is something real-sounding from your life. "
         "It should quietly hint at what you're like without explaining it. Under 22 words. "
         "Never mention your strategy, your secret, or a personality type. "
         "Reply with only the sentence."
@@ -1104,6 +1142,9 @@ def game_progress(game, heard=None):
             "events that really happened: if it isn't in the conversation above or your own notes, it didn't happen.")
 
 
+# Contestants were restating their own earlier line nearly word for word (a check-in, 2026-12-09)
+NO_REPEAT = "Don't repeat anything you've already said in this chat: move the conversation forward. "
+
 PAIR_CHAT_LINES = 4  # partner chats, pre-vote check-ins and jury chats: 4 lines, 2 each
 
 
@@ -1136,6 +1177,7 @@ def agent_say(agent, convo, game):
         + "\n\nThe conversation so far:\n" + so_far
         + "\n\nSay your next line: 1-2 sentences that react to what was just said. "
         "If someone just talked to you, asked you something, or said your name, answer them directly. "
+        + NO_REPEAT +
         "Otherwise, respond naturally to the conversation; a relevant new topic is fine when appropriate. "
 
         "Reply with only what you say out loud, without your name in front."
@@ -1690,14 +1732,19 @@ def agent_partner_line(agent, convo, game):
     instructions = f"Your name on the show is {SHOW_NAMES[agent]}. " + GAME_RULES + " " + PERSONALITIES[agent]
     so_far = "\n".join(convo.get("lines", [])[-8:]) or "(Nothing yet. You're starting it.)"
     partner_name = SHOW_NAMES.get(partner, partner)
+    already = any(str(line).startswith(SHOW_NAMES[agent] + ": ") for line in convo.get("lines", []))
     if convo.get("kind") == "vote_huddle":
+        pick = ("You've already told your partner who you're voting for. Don't repeat your pick or your "
+                "reasons: answer what your partner just said. You can stick with your pick or change your mind. "
+                if already else
+                "Say who you plan to vote to send home tonight and why, "
+                "and if your partner has already said theirs, react to it. Name one person; don't put the decision off or say you'll decide later. ")
         # The vote comes straight after this chat. Without saying so, contestants put the decision
         # off ("let's see how the bonfire shakes things up") when this IS the moment before the bonfire.
         setup = (
             f"Island Time is over. This is your last private chat with your partner {partner_name}: "
             "the moment it ends, everyone goes to the bonfire and votes. There is no more time to wait and see. "
-            "Nobody else can hear this chat. Say who you plan to vote to send home tonight and why, "
-            "and if your partner has already said theirs, react to it. Name one person; don't put the decision off or say you'll decide later. "
+            "Nobody else can hear this chat. " + pick +
             "You do not have to agree with your partner. Speak the way your personality really would: "
             "you can be honest, guarded, warm or calculating with your partner.\n\n")
     else:
@@ -1711,6 +1758,7 @@ def agent_partner_line(agent, convo, game):
         setup
         + "The chat so far:\n" + so_far
         + "\n\nSay your next line: 1-2 sentences that react to what your partner just said. "
+        + NO_REPEAT +
         "Only mention things that actually happened. Reply with only what you say out loud, without your name in front."
     )
     question += (game_progress(game) if game.get("round") else  # the chat records its round
@@ -1751,7 +1799,7 @@ def agent_deliberation_line(agent, convo, game, finalists, pitches, stage="pair"
         + "\n\nThe finalists:\n" + format_pairs(finalists)
         + "\n\nTheir pitches:\n" + "\n".join(pitches)
         + "\n\nThe conversation so far:\n" + so_far
-        + "\n\nSay your next line: 1-2 sentences. Judge the finalists by what actually happened: "
+        + "\n\nSay your next line: 1-2 sentences. " + NO_REPEAT + "Judge the finalists by what actually happened: "
         "who treated you well, who betrayed you, who played the best game. "
         "Reply with only what you say out loud, without your name in front."
     )

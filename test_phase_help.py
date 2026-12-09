@@ -169,6 +169,19 @@ class GroundingTests(unittest.TestCase):
             agents.agent_guess_human("Villain", heard, ["You", "Charmer", "Paranoid", "Villain"], 2)
         self.assertIn("Hi, I'm Justin", seen[0])
 
+    def test_a_partner_who_already_named_a_pick_moves_on_instead_of_repeating_it(self):
+        from unittest.mock import patch
+        seen = []
+        first = {"people": ["Charmer", "You"], "lines": [], "round": 1, "kind": "vote_huddle"}
+        second = dict(first, lines=["Abel: I'm voting for Taylor.", "Julia: I'll back you."])
+        with patch.object(agents, "ask_ai", side_effect=lambda i, q, **k: seen.append(q) or "Thanks."):
+            agents.agent_partner_line("Charmer", first, {})
+            agents.agent_partner_line("Charmer", second, {})
+        self.assertIn("Say who you plan to vote to send home", seen[0])
+        self.assertIn("Don't repeat your pick or your reasons", seen[1])
+        self.assertNotIn("Say who you plan to vote to send home", seen[1])
+        self.assertTrue(all(agents.NO_REPEAT in q for q in seen))
+
     def test_only_the_last_line_is_told_nobody_can_answer(self):
         from unittest.mock import patch
         seen = []
@@ -373,6 +386,13 @@ class FinalWordingTests(unittest.TestCase):
         text = " ".join(body for _, body in host.how_to_play(standard=True))
         self.assertIn("VOTED OUT", text)
 
+
+
+class PrivateChatRuleTests(unittest.TestCase):
+    def test_everyone_knows_a_private_chat_is_normal_not_a_red_flag(self):
+        self.assertIn("pulling someone aside for a private chat is the normal way everyone talks",
+                      agents.GAME_RULES)
+        self.assertIn("pulling someone aside", agents.BASE_GAME_RULES)  # it survives the depth settings
 
 if __name__ == "__main__":
     unittest.main()

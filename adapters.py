@@ -186,7 +186,8 @@ def choose_pairs(view):
     return host.host_pick_pairs(view["players"][:], view["transcript"][:],
                                 player_picks=view.get("player_picks", [])[:],
                                 notebook=view.get("notebook") or {},
-                                wishes=view.get("wishes") or [])
+                                wishes=view.get("wishes") or [],
+                                bios=view.get("bios") or {})
 
 
 def island_hooks():

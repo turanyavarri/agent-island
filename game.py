@@ -144,7 +144,7 @@ def load_services(hooks=None, *, connect_team=True):
     if connect_team:
         from adapters import island_hooks
         services.update(island_hooks())
-        from agents import interview_bio, agent_interview_answer, agent_self_intro, agent_partner_wish
+        from agents import interview_bio, agent_interview_answer, agent_self_intro, agent_partner_wish, agent_casting_picks
         from host import host_interview_questions, host_interview_question, host_interview_close
         services.update(interview_bio=interview_bio,
                         interview_questions=host_interview_questions,  # the old 2-line batch
@@ -152,7 +152,8 @@ def load_services(hooks=None, *, connect_team=True):
                         interview_question=host_interview_question,
                         interview_answer=agent_interview_answer,
                         interview_close=host_interview_close,
-                        partner_wish=agent_partner_wish)
+                        partner_wish=agent_partner_wish,
+                        casting_picks=agent_casting_picks)
         services["team_private_visibility"] = DEFAULT_PRIVATE_VISIBILITY
 
     import llm
@@ -803,8 +804,16 @@ def advance_interview(state, services, player_input):
                 any(not isinstance(pick, str) or not pick.strip() or len(pick) > 100 for pick in picks)):
             raise ValueError("Casting picks must contain up to three non-empty phrases.")
         roster = state["players"][:]
+        # Everyone's casting answers: the human's from the form, each contestant's dealt fresh this game
+        dealer = services.get("casting_picks")
+        cast_picks = state.setdefault("cast_picks", {})
+        for name in roster:
+            if name != HUMAN_NAME and callable(dealer) and name not in cast_picks:
+                cast_picks[name] = list(dealer(name))
         with redirect_stdout(io.StringIO()):
-            bios = {name: checked_text(services["interview_bio"](name, picks[:])) for name in roster}
+            bios = {name: checked_text(services["interview_bio"](
+                        name, picks[:] if name == HUMAN_NAME else cast_picks.get(name, [])))
+                    for name in roster}
             questions = {} if four_lines else services["interview_questions"](roster[:], dict(bios))
         if not four_lines:
             if not isinstance(questions, dict) or set(questions) != set(roster):
