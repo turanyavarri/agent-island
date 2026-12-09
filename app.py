@@ -788,7 +788,7 @@ def replay_picker():
     if not modes:
         return
     st.markdown("<div class='ai-h' style='font-size:1.2rem;color:#f8ebcb;margin-top:18px'>Or watch a real game</div>"
-                "<div class='ai-tip' style='color:#e8dcbc'>A full game recorded with real AI, scene by scene, "
+                "<div class='ai-tip' style='color:#e8dcbc'>A full game recorded with real AI and a human player, moment by moment, "
                 "ending with the reveal.</div>", unsafe_allow_html=True)
     columns = st.columns(len(MODE_CHOICES), gap="medium")
     for column, mode in zip(columns, MODE_CHOICES):
@@ -2488,18 +2488,21 @@ REPLAY_CSS = """<style>
 .ai-replay-notice { font-size: .85rem; font-style: italic; color: #7d6446; margin: 2px 0; }
 .ai-replay-unheard { opacity: .72; border-left: 3px dashed #a5512c; padding-left: 8px; }
 .ai-replay-label.ai-replay-unheard { color: #a5512c; }
+.ai-replay-body { max-height: 640px; overflow-y: auto; padding-right: 4px; }
 </style>"""
 
 
 def start_replay(mode):
     for key in ("state", "services"):
         st.session_state.pop(key, None)
-    st.session_state.update(replay_mode=mode, replay_shown=1, replay_view="scenes", replay_all_open=False)
+    st.session_state.update(replay_mode=mode, replay_view="scenes")
+    for key in ("replay_cp", "replay_jump", "replay_unheard"):
+        st.session_state.pop(key, None)
     st.rerun()
 
 
 def leave_replay():
-    for key in ("replay_mode", "replay_shown", "replay_view", "replay_all_open", "state", "services"):
+    for key in ("replay_mode", "replay_view", "replay_cp", "replay_jump", "replay_unheard", "state", "services"):
         st.session_state.pop(key, None)
     st.session_state.chosen_mode = None
 
@@ -2517,68 +2520,464 @@ def replay_item_html(item):
             f"<span>{esc(item['text'])}</span></div>")
 
 
+REPLAY_INTRO = ("Explore a real recorded game of Agent Island: AI-written conversations, the human player's "
+                "own words and choices, and the game's events, exactly as they happened. Nothing is "
+                "regenerated, so there's no AI and no API key involved in watching.")
+
+
+def replay_names():
+    return st.session_state.services["names"]
+
+
+def replay_entry_html(entry, unheard):
+    """One recorded line, in the live feed's style."""
+    speaker, text = entry.get("speaker"), str(entry.get("text") or "")
+    if speaker == "Game":
+        card = special_event_html(f"Game: {text}")
+        return card or f"<div class='ai-replay-banner'>{esc(text)}</div>"
+    who = name_of(speaker) if speaker in replay_names() else str(speaker)
+    host = " host" if speaker == "Caesar" else ""
+    dim = " ai-replay-unheard" if unheard else ""
+    return f"<div class='ai-feed-line{host}{dim}'><b>{esc(who)}:</b> {esc(text)}</div>"
+
+
+def replay_lines_html(entries, show_unheard):
+    """A checkpoint's lines, grouped by conversation like the live screens: the human's own chats
+    as chat bubbles, other private chats and Fire Pit talk under a label, public lines as the feed."""
+    rows, convo, bubbles = [], None, False
+    for _, entry in entries:
+        unheard = not replay.heard(entry)
+        if unheard and not show_unheard:
+            continue
+        scope, room = entry.get("scope"), entry.get("room")
+        people = tuple(entry.get("participants") or ())
+        key = (entry.get("convo_id"), room, people) if scope in ("private", "room", "jury") else None
+        if key != convo:
+            if bubbles:
+                rows.append("</div></div>")
+            convo, bubbles = key, False
+            if key:
+                mine = HUMAN_NAME in people
+                if scope == "room":
+                    label = f"Group talk at the {room}" if room in island.ROOMS else "Group talk"
+                elif scope == "jury":
+                    label = "Jury room: " + " & ".join(name_of(p) for p in people)
+                else:
+                    others = [p for p in people if p != HUMAN_NAME]
+                    where = (f" · {room}" if room in island.ROOMS
+                             else " · strategy chat" if room == "partner" else " · check-in" if room == "vote_huddle" else "")
+                    label = (f"{name_of(HUMAN_NAME)} with {' & '.join(name_of(p) for p in others)}" if mine
+                             else "Private chat: " + " & ".join(name_of(p) for p in people)) + where
+                dim = " ai-replay-unheard" if unheard else ""
+                note = " (the human never heard this)" if unheard else ""
+                rows.append(f"<div class='ai-replay-label{dim}'>{esc(label + note)}</div>")
+                if mine and scope == "private":
+                    rows.append("<div class='ai-chat' style='min-height:0;max-height:none'><div>")
+                    bubbles = True
+        if bubbles:
+            me = entry.get("speaker") == HUMAN_NAME
+            rows.append(f"<div class='ai-msg{' mine' if me else ''}'>{esc(entry.get('text'))}</div>")
+        else:
+            rows.append(replay_entry_html(entry, unheard))
+    if bubbles:
+        rows.append("</div></div>")
+    return "".join(rows)
+
+
+def replay_own_action(notice):
+    """What the human did, in the third person (the live notices say "You walk...")."""
+    player, people, room = name_of(HUMAN_NAME), notice.get("people") or [], notice.get("room")
+    other = name_of(people[1]) if len(people) > 1 else ""
+    return {"move": f"{player} walked to the {room}.", "start": f"{player} pulled {other} aside at the {room}.",
+            "leave": f"{player} walked away from {other}."}.get(notice.get("kind"), f"{player} at the {room}.")
+
+
+def replay_empty_note(record, checkpoint, show_unheard):
+    """Why a checkpoint has no lines on screen, in words (a quiet hour still happened)."""
+    player = name_of(HUMAN_NAME)
+    hidden = sum(1 for _, e in checkpoint["entries"] if not replay.heard(e))
+    out = replay.out_in_round(record)
+    juror = out is not None and checkpoint.get("round") is not None and checkpoint["round"] > out
+    if juror:
+        text = f"{player} was voted out in round {out} and followed this from the jury box."
+    elif checkpoint["kind"] == "hour":
+        text = f"Nobody talked where {player} could hear this hour."
+    else:
+        text = f"{player} heard nothing here."
+    if hidden and not show_unheard:
+        text += f" {hidden} line{'s were' if hidden != 1 else ' was'} said out of earshot: switch on the hidden conversations to read them."
+    return f"<div class='ai-empty'>{esc(text)}</div>"
+
+
+def replay_pairs_cards(pairs, lines=(), immune=(), out=()):
+    cards = ""
+    for number, pair in enumerate(pairs):
+        mine = " mine" if HUMAN_NAME in pair else ""
+        badge = ("<span class='ai-here'>YOUR PAIR</span>" if mine else "") + \
+                ("<span class='ai-here' style='background:#25825b'>IMMUNE</span>" if number in immune else "") + \
+                ("<span class='ai-here' style='background:#8c2f1f'>OUT</span>" if tuple(pair) in out else "")
+        line = (f"<div class='ai-pair-line'><b>Caesar:</b> {esc(lines[number])}</div>"
+                if number < len(lines) and lines[number] else "")
+        cards += (f"<div class='ai-pair{mine}'><div class='ai-room-head'><span class='ai-room-name'>Pair {number + 1}</span>"
+                  f"{badge}</div><div class='ai-people'>{''.join(avatar(p) for p in pair)}</div>{line}</div>")
+    return f"<div class='ai-pairs'>{cards}</div>"
+
+
+def replay_people_html(people, empty="Nobody"):
+    return f"<div class='ai-people'>{''.join(avatar(p) for p in people) or esc(empty)}</div>"
+
+
+def replay_partner_card(record):
+    partner = replay.partner_of(record)
+    if not partner:
+        return
+    with st.container(key="panel_replay_partner"):
+        st.markdown(f"<div class='ai-kicker'>{esc(name_of(HUMAN_NAME))}'s partner</div>"
+                    f"<div class='ai-chat-head'>{avatar(partner)}<div class='ai-h' style='margin:0;font-size:1.15rem'>"
+                    f"{esc(name_of(partner))}</div></div>", unsafe_allow_html=True)
+
+
+def replay_casting(record):
+    """Left side of the casting checkpoint: every interview, in order, as it was recorded."""
+    order = record.get("interview_order") or []
+    logs = record.get("interview_log") or {}
+    blocks = ""
+    for number, person in enumerate(order):
+        lines = "".join(speech_row(line) for line in logs.get(person) or [])
+        blocks += (f"<div class='ai-interview' style='margin-bottom:14px'><div class='ai-kicker'>Interview {number + 1} of {len(order)}</div>"
+                   f"<div class='ai-iv-head'>{avatar(person)}<span class='ai-h' style='margin:0'>{esc(name_of(person))}</span></div>"
+                   f"<div class='ai-iv-door'>{lines}</div></div>")
+    return blocks
+
+
+def replay_player_card(record, extra=""):
+    player = name_of(HUMAN_NAME)
+    picks = record.get("player_picks") or []
+    facts = []
+    if picks:
+        facts.append(f"<b>Casting picks:</b> {esc(', '.join(map(str, picks)))}")
+    if record.get("player_fun_fact"):
+        facts.append(f"<b>Fun fact:</b> {esc(record['player_fun_fact'])}")
+    with st.container(key="panel_replay_player"):
+        st.markdown(f"<div class='ai-kicker'>The human player</div>"
+                    f"<div class='ai-chat-head'>{avatar(HUMAN_NAME)}<div class='ai-h' style='margin:0'>{esc(player)}</div></div>"
+                    + "".join(f"<div class='ai-feed-line'>{f}</div>" for f in facts)
+                    + "<div class='ai-tip'>Everyone else is an AI agent. Their secret roles stay hidden until the reveal.</div>"
+                    + extra,
+                    unsafe_allow_html=True)
+
+
+def replay_hour_side(record, checkpoint):
+    """Right side of an Island Time hour: the real island map at the end of that hour, what the
+    human saw happen, and what the human did, all from the records."""
+    round_number, clock = checkpoint["round"], checkpoint["clock"]
+    rooms, unknown, convos = replay.rooms_at(record, round_number, clock)
+    roster = replay.roster_for(record, round_number)
+    state = st.session_state.state
+    state.update(rooms=rooms, convos=convos, players=roster, clock=clock)
+    my_room = next((room for room, people in rooms.items() if HUMAN_NAME in people), None)
+    player = name_of(HUMAN_NAME)
+
+    notices = [n for n in record.get("action_notices") or []
+               if n.get("round") == round_number and n.get("clock") == clock and n.get("kind") in ("move", "start", "leave")]
+    seen = [n for n in notices if casting_board.human_can_see(record, n)]
+    mine = [n for n in notices if HUMAN_NAME in (n.get("people") or [])[:1]]
+    spoke = any(e.get("speaker") == HUMAN_NAME for _, e in checkpoint["entries"])
+    with st.container(key="panel_turn"):
+        st.markdown(f"<div class='ai-kicker'>Island Time · {esc(replay.hour_label(clock))}</div>"
+                    f"<div class='ai-h'>{esc(player)} this hour</div>", unsafe_allow_html=True)
+        if HUMAN_NAME not in roster:
+            did = f"{player} was on the jury: every move was visible, but no private words."
+        elif mine:
+            did = " ".join(replay_own_action(n) for n in mine)
+        elif spoke:
+            did = f"{player} talked" + (f" at the {my_room}." if my_room else ".")
+        else:
+            did = f"No move or new chat was recorded for {player} this hour."
+        st.markdown(f"<div class='ai-feed-line'>{esc(did)}</div>", unsafe_allow_html=True)
+        others = [n for n in seen if n not in mine]
+        if others:
+            st.markdown(f"<div class='ai-kicker' style='margin-top:8px'>What {esc(player)} saw</div>" + "".join(
+                f"<div class='ai-feed-line'>{esc(screen_extras.notice_line(n, replay_names()))}</div>" for n in others),
+                unsafe_allow_html=True)
+    with st.container(key="panel_island"):
+        st.markdown("<div class='ai-room-head'><span class='ai-h' style='margin:0'>The island</span>"
+                    f"<span class='ai-tip' style='margin:0'>Where everyone was at the end of {esc(replay.hour_label(clock))}.</span></div>",
+                    unsafe_allow_html=True)
+        in_convo = {person: c for c in convos for person in c["people"]}
+        names_list = list(island.ROOMS)
+        for row in (names_list[:2], names_list[2:]):
+            for column, room in zip(st.columns(2), row):
+                with column:
+                    room_card(state, room, room == my_room, [], in_convo)
+        if unknown:
+            st.caption("Not recorded this round: where " + ", ".join(name_of(p) for p in unknown) + " was.")
+
+
+def replay_vote_left(record, checkpoint):
+    round_number = checkpoint["round"]
+    past = replay.round_record(record, round_number)
+    rows = replay.vote_rows(record, round_number)
+    text = "Vote totals:\n" + "\n".join(
+        f"Pair {i + 1} ({name_of(a)} & {name_of(b)}): {votes} vote{'s' if votes != 1 else ''}"
+        for i, ((a, b), votes) in enumerate(rows))
+    html_out = totals_html(text) if rows else ""
+    immune = past.get("immune_pairs") or []
+    for index in immune:
+        if index < len(rows):
+            a, b = rows[index][0]
+            html_out += special_event_html(f"Game: IMMUNITY: {name_of(a)} & {name_of(b)}") or ""
+    out = past.get("eliminated") or []
+    if out:
+        html_out += special_event_html("ELIMINATED: " + " & ".join(name_of(p) for p in out)) or ""
+    return html_out
+
+
+def replay_vote_side(record, checkpoint):
+    round_number = checkpoint["round"]
+    out_so_far = [p for past in record.get("round_history") or [] if past.get("round", 0) <= round_number
+                  for p in past.get("eliminated") or []]
+    still = [pair for pair, _ in replay.vote_rows(record, round_number)
+             if not set(pair) & set(out_so_far)]
+    with st.container(key="panel_replay_left_in"):
+        st.markdown(f"<div class='ai-kicker'>Still in the game</div><div class='ai-h'>{2 * len(still)} contestants</div>"
+                    + replay_pairs_cards(still), unsafe_allow_html=True)
+    with st.container(key="panel_replay_jury"):
+        st.markdown(f"<div class='ai-kicker'>The jury</div><div class='ai-h'>{len(out_so_far)} juror{'s' if len(out_so_far) != 1 else ''}</div>"
+                    + replay_people_html(out_so_far), unsafe_allow_html=True)
+
+
+def replay_checkin_side(record, checkpoint):
+    round_number = checkpoint["round"]
+    past = replay.round_record(record, round_number)
+    rows = replay.vote_rows(record, round_number)
+    ballot = (past.get("votes") or {}).get(HUMAN_NAME)
+    player = name_of(HUMAN_NAME)
+    with st.container(key="panel_turn"):
+        st.markdown(f"<div class='ai-kicker'>The vote</div><div class='ai-h'>{esc(player)}'s ballot</div>", unsafe_allow_html=True)
+        if isinstance(ballot, int) and ballot < len(rows):
+            a, b = rows[ballot][0]
+            st.markdown(f"<div class='ai-feed-line'>{esc(player)} voted to send home Pair {ballot + 1}: "
+                        f"{esc(name_of(a))} &amp; {esc(name_of(b))}.</div>", unsafe_allow_html=True)
+        elif HUMAN_NAME not in replay.roster_for(record, round_number):
+            st.markdown(f"<div class='ai-feed-line'>{esc(player)} was on the jury, so had no vote this round.</div>",
+                        unsafe_allow_html=True)
+        else:
+            st.markdown(f"<div class='ai-empty'>{esc(player)}'s ballot wasn't recorded.</div>", unsafe_allow_html=True)
+        st.caption("The totals are on the next screen.")
+
+
+def replay_notebook(record, checkpoint):
+    entry = next((n for n in record.get("player_notebook") or [] if n.get("round") == checkpoint["round"]), None)
+    player = name_of(HUMAN_NAME)
+    if not entry:
+        return f"<div class='ai-empty'>{esc(player)} didn't fill in a notebook this round.</div>"
+    if entry.get("skipped"):
+        return f"<div class='ai-empty'>{esc(player)} skipped the notebook this round.</div>"
+    answers = entry.get("answers") or {}
+    pairs = entry.get("pairs") or [tuple(p) for p in replay.round_record(record, checkpoint["round"]).get("pairs") or []]
+    def person(role):
+        return name_of(role) if role in replay_names() else "—"
+    rows = []
+    if answers.get("partner_trust") is not None:
+        rows.append(("Trust in partner", f"{answers['partner_trust']} / 5"))
+    if answers.get("trust_most"):
+        rows.append(("Trusts most", person(answers["trust_most"])))
+    if answers.get("trust_least"):
+        rows.append(("Trusts least", person(answers["trust_least"])))
+    if answers.get("meet_next"):
+        rows.append(("Wants to talk to next", person(answers["meet_next"])))
+    prediction = answers.get("prediction")
+    if isinstance(prediction, int) and prediction < len(pairs):
+        a, b = pairs[prediction]
+        rows.append(("Thinks this pair goes home", f"{name_of(a)} & {name_of(b)}"))
+    body = "".join(f"<div class='ai-feed-line'><b>{esc(label)}:</b> {esc(value)}</div>" for label, value in rows)
+    return (f"<div class='ai-event-card'><div class='ai-kicker'>{esc(player)}'s private notebook</div>{body}"
+            "<div class='ai-tip'>Only the human sees this. The reveal checks these reads against what the agents really thought.</div></div>")
+
+
+def replay_final_side(record, checkpoint):
+    finalists = [tuple(p) for p in record.get("pairs") or []]
+    jury = [p for past in record.get("round_history") or [] for p in past.get("eliminated") or []]
+    with st.container(key="panel_replay_finalists"):
+        st.markdown("<div class='ai-kicker'>The finalists</div>" + replay_pairs_cards(finalists), unsafe_allow_html=True)
+    with st.container(key="panel_replay_jury"):
+        speakers = {row.get("person") for row in record.get("jury_spokespeople") or []}
+        note = (" · spokespeople: " + ", ".join(name_of(p) for p in jury if p in speakers)) if speakers & set(jury) else ""
+        st.markdown(f"<div class='ai-kicker'>The jury{esc(note)}</div>" + replay_people_html(jury), unsafe_allow_html=True)
+    idea = record.get("pitch_idea") or {}
+    if checkpoint["kind"] == "pitches" and idea.get("text") and any(HUMAN_NAME in pair for pair in finalists):
+        with st.container(key="panel_turn"):
+            st.markdown(f"<div class='ai-kicker'>Private, before the pitch</div>"
+                        f"<div class='ai-h' style='font-size:1.05rem'>{esc(name_of(idea.get('partner')))}'s pitch idea for {esc(name_of(HUMAN_NAME))}</div>"
+                        f"<div class='ai-feed-line'>{esc(idea['text'])}</div>", unsafe_allow_html=True)
+
+
+def replay_verdict_left(record):
+    finalists = [tuple(p) for p in record.get("pairs") or []]
+    votes = record.get("jury_votes") or {}
+    counts = [sum(1 for v in votes.values() if v == i) for i in range(len(finalists))]
+    if not finalists or not votes:
+        return ""
+    text = "Jury totals:\n" + "\n".join(
+        f"{name_of(a)} & {name_of(b)}: {n} vote{'s' if n != 1 else ''} to win" for (a, b), n in zip(finalists, counts))
+    out = totals_html(text)
+    if len(counts) > 1 and counts.count(max(counts)) > 1:
+        out += "<div class='ai-tip'>A tie on the jury, so Caesar made the call.</div>"
+    return out
+
+
+def replay_verdict_side(record):
+    player = name_of(HUMAN_NAME)
+    with st.container(key="panel_turn"):
+        st.markdown("<div class='ai-kicker'>Two ways to win</div>"
+                    f"<div class='ai-h' style='font-size:1.1rem'>The jury picked its pair. Did anyone figure out {esc(player)} was the human?</div>"
+                    f"<div class='ai-tip'>That's the second win: {esc(player)} also wins alone if nobody names them "
+                    "as the human. Every guess, and why, is in the reveal.</div>", unsafe_allow_html=True)
+        st.button("See the reveal", type="primary", width="stretch", key="replay_reveal_end",
+                  on_click=lambda: st.session_state.update(replay_view="reveal"))
+
+
+def replay_go(cp_id):
+    st.session_state.replay_cp = cp_id
+    st.session_state.replay_jump = cp_id
+
+
+@st.dialog("Full transcript", width="large")
+def replay_transcript_dialog():
+    record = replay.load(st.session_state.replay_mode)
+    unheard = bool(st.session_state.get("replay_unheard"))
+    st.caption("Every recorded line in order" + (", including the hidden conversations." if unheard else
+                                                  ", as the human heard it."))
+    st.markdown(scene_html(replay.build_scenes(record, show_unheard=unheard)), unsafe_allow_html=True)
+
+
 def show_replay():
     mode = st.session_state.replay_mode
     try:
         record = replay.load(mode)
-    except (OSError, ValueError):
+        checkpoints = replay.build_checkpoints(record)
+    except (OSError, ValueError, KeyError, TypeError):
         st.error("This replay file is missing or damaged.")
         if st.button("Back to the start"):
             leave_replay()
             st.rerun()
         return
+    names = replay.names(record)
+    st.session_state.services = {"names": names}
+    st.session_state.state = replay.as_state(record)  # read-only: nothing here runs the engine or calls an AI
     if st.session_state.get("replay_view") == "reveal":
-        st.session_state.state = replay.as_state(record)
-        st.session_state.services = {"names": replay.names(record)}
         render_reveal(back_label="Back to the replay",
                       on_back=lambda: st.session_state.update(replay_view="scenes"),
-                      player_name=replay.names(record)[HUMAN_NAME])
+                      player_name=names[HUMAN_NAME])
         return
 
     st.markdown(REPLAY_CSS, unsafe_allow_html=True)
-    _, middle, _ = st.columns([1, 4, 1])
-    with middle:
-        with st.container(key="panel_replay_head"):
-            st.markdown(f"<div class='ai-kicker'>Replay · a real AI game</div>"
-                        f"<div class='ai-h' style='margin:2px 0'>{esc(MODE_CHOICES[mode][0])} game</div>"
-                        f"<div class='ai-note'>{esc(replay.summary(record))}</div>"
-                        "<div class='ai-tip' style='margin-top:6px'>Every line below was written by the AI during a "
-                        "real game. You see what the human player saw; switch on the hidden conversations "
-                        "to see what happened behind their back.</div>", unsafe_allow_html=True)
-            unheard = st.toggle("Show the conversations the human never heard", key="replay_unheard")
-        scenes = replay.build_scenes(record, show_unheard=unheard)
-        shown = max(1, min(st.session_state.get("replay_shown", 1), len(scenes)))
-        done = shown >= len(scenes)
-        next_col, all_col, reveal_col, back_col = st.columns(4)
-        if next_col.button("Next scene", type="primary", disabled=done, width="stretch", key="replay_next"):
-            st.session_state.replay_shown = shown + 1
-            st.session_state.replay_all_open = False
-            st.rerun()
-        if all_col.button("Show all", disabled=done, width="stretch", key="replay_all"):
-            st.session_state.replay_shown = len(scenes)
-            st.session_state.replay_all_open = True
-            st.rerun()
-        if reveal_col.button("See the reveal", type="primary" if done else "secondary", width="stretch",
-                             key="replay_reveal"):
-            st.session_state.replay_view = "reveal"
-            st.rerun()
-        if back_col.button("Back to the start", width="stretch", key="replay_leave"):
+    ids = [cp["id"] for cp in checkpoints]
+    current_id = st.session_state.get("replay_cp")
+    if current_id not in ids:
+        current_id = ids[0]
+        replay_go(current_id)
+    position = ids.index(current_id)
+    checkpoint = checkpoints[position]
+    show_unheard = bool(st.session_state.get("replay_unheard"))
+
+    # the top bar and phase strip, as in a live game
+    bits = [checkpoint["title"]]
+    partner = replay.partner_of(record)
+    if partner:
+        bits.append(f"Partner: {name_of(partner)}")
+    with st.container(key="topbar"):
+        title, *buttons = st.columns([3.6, 1.6, 1.6, 1.4], vertical_alignment="center")
+        title.markdown(f"<div class='ai-head'><span class='ai-title'>AGENT ISLAND</span>"
+                       f"<span class='ai-phase'>{esc(' · '.join(bits))}</span></div>", unsafe_allow_html=True)
+        if buttons[0].button("Full transcript", key="replay_transcript", width="stretch"):
+            replay_transcript_dialog()
+        buttons[1].button("Reveal (spoilers)", key="replay_reveal", width="stretch",
+                          on_click=lambda: st.session_state.update(replay_view="reveal"))
+        if buttons[2].button("Back to the start", key="replay_leave", width="stretch"):
             leave_replay()
             st.rerun()
-        st.markdown(f"<div class='ai-tip' style='color:#e8dcbc;margin:2px 0 6px'>Scene {shown} of {len(scenes)}"
-                    + (" · the end. See the reveal next." if done else "") + "</div>", unsafe_allow_html=True)
-        current = scenes[shown - 1]
-        earlier = scenes[:shown - 1]
-        if st.session_state.get("replay_all_open"):  # "Show all": everything, in order
-            earlier, current = [], None
-            visible = scenes[:shown]
+    now = replay.TABS.index(checkpoint["tab"])
+    tabs = "".join(f"<span class='ai-tab {'now' if i == now else 'done' if i < now else 'next'}'>"
+                   f"{'▶ ' if i == now else ''}{esc(label)}</span>" for i, label in enumerate(replay.TABS))
+    st.markdown(f"<div class='ai-tabs ai-strip'>{tabs}</div>", unsafe_allow_html=True)
+
+    with st.container(key="panel_replay_head"):
+        head, toggle = st.columns([3, 2], vertical_alignment="center")
+        head.markdown(f"<div class='ai-kicker'>Recorded game · read-only replay</div>"
+                      f"<div class='ai-h' style='margin:2px 0'>{esc(MODE_CHOICES[mode][0])} game</div>"
+                      f"<div class='ai-note'>{esc(replay.summary(record))}</div>"
+                      f"<div class='ai-tip' style='margin-top:6px'>{esc(REPLAY_INTRO)}</div>", unsafe_allow_html=True)
+        toggle.toggle("Show hidden conversations", key="replay_unheard",
+                      help="Behind the scenes: private chats and Fire Pit talk the human wasn't there for.")
+        back, jump, forward = st.columns([1, 3, 1], vertical_alignment="center")
+        back.button("← Previous", key="replay_prev", width="stretch", disabled=position == 0,
+                    on_click=replay_go, args=(ids[max(0, position - 1)],))
+        jump.selectbox("Jump to", ids, key="replay_jump", label_visibility="collapsed",
+                       format_func=lambda i: f"{ids.index(i) + 1}/{len(ids)} · {checkpoints[ids.index(i)]['title']}",
+                       on_change=lambda: st.session_state.update(replay_cp=st.session_state.replay_jump))
+        forward.button("Next →", key="replay_next", type="primary", width="stretch", disabled=position == len(ids) - 1,
+                       on_click=replay_go, args=(ids[min(len(ids) - 1, position + 1)],))
+
+    kind = checkpoint["kind"]
+    lines = replay_lines_html(checkpoint["entries"], show_unheard)
+    main_column, side_column = st.columns([3, 2], gap="medium")
+    with main_column, st.container(key="panel_feed"):
+        heading = {"casting": "The interviews", "notebook": "After Island Time", "vote": "The votes are in"}.get(
+            kind, f"What {names[HUMAN_NAME]} heard")
+        card_heading(checkpoint["title"], heading)
+        if kind == "casting":
+            body = replay_casting(record)
+        elif kind == "pairing":
+            pairs = (record.get("round_history") or [{}])[0].get("pairs") or record.get("pairs") or []
+            pair_lines = record.get("pairing_lines") or []
+            body = ("" if pair_lines else lines) + "<div class='ai-kicker' style='margin:4px 0 8px'>Here are your pairs</div>" \
+                + replay_pairs_cards(pairs, pair_lines)
+            if pair_lines and record.get("pairing_send_off"):
+                body += f"<div class='ai-pair-line' style='margin-top:10px'><b>Caesar:</b> {esc(record['pairing_send_off'])}</div>"
+        elif kind == "notebook":
+            body = replay_notebook(record, checkpoint)
+        elif kind == "vote":
+            body = replay_vote_left(record, checkpoint) + lines
+        elif kind == "verdict":
+            body = replay_verdict_left(record) + lines
         else:
-            visible = [current]
-        if earlier:
-            with st.container(key="panel_replay_earlier"), st.expander(f"Earlier scenes ({len(earlier)})"):
-                st.markdown(scene_html(earlier), unsafe_allow_html=True)
-        with st.container(key="panel_replay_feed"):
-            st.markdown(scene_html(visible), unsafe_allow_html=True)
+            body = lines
+        if not body.strip():
+            body = replay_empty_note(record, checkpoint, show_unheard)
+        elif kind not in ("casting", "pairing", "notebook") and not lines and checkpoint["entries"]:
+            body += replay_empty_note(record, checkpoint, show_unheard)
+        st.markdown(f"<div class='ai-replay-body'>{body}</div>", unsafe_allow_html=True)
+    with side_column:
+        if kind == "hour":
+            replay_hour_side(record, checkpoint)
+        elif kind == "casting":
+            replay_player_card(record)
+        elif kind == "pairing":
+            wish = record.get("player_partner_wish")
+            granted = replay.partner_of(record) == wish
+            replay_player_card(record, (
+                f"<div class='ai-feed-line' style='margin-top:8px'><b>Partner wish:</b> {esc(name_of(wish))}"
+                f"{' (granted)' if granted else ' (Caesar chose differently)'}</div>"
+                "<div class='ai-tip'>Who the agents wished for is in the reveal.</div>") if wish in names else "")
+        elif kind == "start":
+            past = replay.round_record(record, checkpoint["round"])
+            with st.container(key="panel_replay_left_in"):
+                st.markdown("<div class='ai-kicker'>This round's pairs</div>" + replay_pairs_cards(
+                    [tuple(p) for p in past.get("pairs") or []], immune=past.get("immune_pairs") or []),
+                    unsafe_allow_html=True)
+        elif kind == "checkin":
+            replay_checkin_side(record, checkpoint)
+            replay_partner_card(record)
+        elif kind == "vote":
+            replay_vote_side(record, checkpoint)
+        elif kind in ("pitches", "jury"):
+            replay_final_side(record, checkpoint)
+        elif kind == "verdict":
+            replay_verdict_side(record)
+        else:
+            replay_partner_card(record)
 
 
 def scene_html(scenes):

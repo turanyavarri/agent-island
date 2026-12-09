@@ -179,3 +179,221 @@ def as_state(record):
     state.setdefault("events", [])
     state.setdefault("waiting_for", None)
     return state
+
+
+# ---------- checkpoints: the replay as frozen moments of the real game ----------
+#
+# build_scenes() above is the plain transcript (kept for the "Full transcript" view).
+# build_checkpoints() is the main replay: one checkpoint per moment of the game, built from the
+# game's own schedule (every hour of every round, even the quiet ones) and its structured records
+# (round_history for votes and eliminations, jury_votes, player_notebook...), not only from the
+# lines that happened to be said. The list never depends on what the viewer has switched on, so a
+# checkpoint id ("r1-h2") always means the same moment.
+
+TABS = ["Intros", "Pairs", "Partners", "Island Time", "Notebook", "Vote", "Elimination", "Final"]  # app.PHASE_TABS order
+STAGES = ["start", "strategy", "hours", "checkin", "vote", "pitches", "jury", "verdict"]
+VERDICT_PREFIXES = ("THE JURY'S CHOICE", "WINNERS:")
+
+
+def _is_verdict(entry):
+    return entry.get("speaker") == "Game" and str(entry.get("text") or "").startswith(VERDICT_PREFIXES)
+
+
+def _stage_of(entry, beats, current):
+    """Which stage of its round a dialogue entry belongs to. current: the stage reached so far
+    (stages only move forward), for lines whose own fields don't say (Caesar between pitches...)."""
+    clock, scope, room, speaker = entry.get("clock"), entry.get("scope"), entry.get("room"), str(entry.get("speaker") or "")
+    if _is_verdict(entry):
+        return "verdict"
+    if room == "partner":
+        return "strategy"
+    if room == "vote_huddle":
+        return "checkin"
+    if scope == "jury":
+        return "jury"
+    if clock is not None and clock < beats:
+        return "hours"
+    if " & " in speaker and scope == "public":
+        return "pitches"
+    if clock is not None and clock >= beats:
+        return current if STAGES.index(current) >= STAGES.index("pitches") else "vote"
+    return current
+
+
+def heard(entry):
+    """The human heard this line (or watched it from the jury box)."""
+    return HUMAN_NAME in (entry.get("listeners") or []) or bool(entry.get("watched"))
+
+
+def rooms_at(record, round_number, clock):
+    """Where everyone was at the END of hour `clock` of a round, as recorded.
+    Returns (rooms, unknown, convos): rooms {room: [people]}, unknown [people whose room in that
+    round was never recorded], convos [{"people", "room"}] that were going on that hour.
+
+    New games save a snapshot of the rooms each hour (room_snapshots). Older games are rebuilt:
+    every move is recorded with where the person came from, and every Island Time line with the
+    room it was said in. Someone who never moved or spoke in a round that wasn't the last has no
+    recorded room: they're returned in `unknown`, never guessed."""
+    notices = [n for n in record.get("action_notices") or [] if n.get("round") == round_number]
+    convos = [{"people": list(n["people"]), "room": n["room"]} for n in notices
+              if n.get("kind") == "start" and n.get("clock") == clock]
+    for snap in record.get("room_snapshots") or []:
+        if snap.get("round") == round_number and snap.get("clock") == clock:
+            return {room: list(snap["rooms"].get(room, [])) for room in ROOMS}, [], convos
+    roster = roster_for(record, round_number)
+    beats = int((record.get("settings") or {}).get("beats") or 6)
+    start = {}
+    for notice in notices:  # where each mover was before their first move
+        if notice.get("kind") == "move":
+            for person in notice.get("people") or []:
+                start.setdefault(person, notice.get("origin"))
+    moved = set(start)
+    for entry in record.get("dialogue_log") or []:  # non-movers: the room they spoke or chatted in
+        if entry.get("round") != round_number or entry.get("clock") is None or entry["clock"] >= beats:
+            continue
+        if entry.get("room") in ROOMS:
+            for person in [entry.get("speaker")] + list(entry.get("participants") or []):
+                if person in roster and person not in moved:
+                    start.setdefault(person, entry["room"])
+    for notice in notices:
+        if notice.get("kind") in ("start", "finished") and notice.get("room") in ROOMS:
+            for person in notice.get("people") or []:
+                if person not in moved:
+                    start.setdefault(person, notice["room"])
+    last_round = max([h.get("round", 0) for h in record.get("round_history") or []] or [0])
+    if round_number == last_round:  # the saved rooms are this round's, at its end
+        for room, people in (record.get("rooms") or {}).items():
+            for person in people:
+                if person in roster and person not in moved:
+                    start.setdefault(person, room)
+    where = dict(start)
+    for notice in notices:
+        if notice.get("kind") == "move" and notice.get("clock") is not None and notice["clock"] <= clock:
+            for person in notice.get("people") or []:
+                where[person] = notice.get("room")
+    rooms = {room: [p for p in roster if where.get(p) == room] for room in ROOMS}
+    unknown = [p for p in roster if where.get(p) not in ROOMS]
+    return rooms, unknown, convos
+
+
+def roster_for(record, round_number):
+    """Who was still playing in a round (from round_history)."""
+    for past in record.get("round_history") or []:
+        if past.get("round") == round_number:
+            return [p for pair in past.get("pairs") or [] for p in pair]
+    return list(record.get("players") or [])
+
+
+def partner_of(record, person=HUMAN_NAME):
+    for past in record.get("round_history") or []:
+        for a, b in past.get("pairs") or []:
+            if person in (a, b):
+                return b if a == person else a
+    return next((b if a == person else a for a, b in record.get("pairs") or [] if person in (a, b)), None)
+
+
+def out_in_round(record, person=HUMAN_NAME):
+    """The round someone was voted out in, or None."""
+    for past in record.get("round_history") or []:
+        if person in (past.get("eliminated") or []):
+            return past.get("round")
+    return None
+
+
+def build_checkpoints(record):
+    """The replay's checkpoints, in order. Each is a dict:
+      id     stable, e.g. "casting", "r1-h2", "r2-vote", "final-verdict"
+      tab    which tab of the phase strip lights up (TABS)
+      title  e.g. "Round 1 · Island Time · 2 pm"
+      kind   casting | pairing | start | strategy | hour | notebook | checkin | vote | pitches | jury | verdict
+      round, clock
+      entries  [(index, entry)] dialogue-log lines of this moment, heard or not (the app filters)
+    """
+    beats = int((record.get("settings") or {}).get("beats") or 6)
+    history = record.get("round_history") or []
+    rounds = [h.get("round") for h in history] or sorted({e.get("round") for e in record.get("dialogue_log") or []
+                                                          if e.get("round")})
+    final_round = rounds[-1] if rounds else 1
+    pairing_text = (record.get("pairing_announcement") or "").strip()
+
+    buckets = {}  # checkpoint id -> entries
+    stage = {}
+    in_pairing = False
+    for index, entry in enumerate(record.get("dialogue_log") or []):
+        round_number = entry.get("round") or 0
+        if round_number == 0:
+            if pairing_text and str(entry.get("text") or "").strip() == pairing_text:
+                in_pairing = True
+            buckets.setdefault("pairing" if in_pairing else "casting", []).append((index, entry))
+            continue
+        current = stage.get(round_number, "start")
+        found = _stage_of(entry, beats, current)
+        if STAGES.index(found) < STAGES.index(current) and found not in ("strategy", "checkin", "hours"):
+            found = current  # stages only move forward (chats are labelled by their own fields)
+        if STAGES.index(found) > STAGES.index(current):
+            stage[round_number] = found
+        if found == "hours":
+            key = f"r{round_number}-h{entry['clock']}"
+        elif found in ("pitches", "jury", "verdict"):
+            key = f"final-{found}"
+        else:
+            key = f"r{round_number}-{found}"
+        buckets.setdefault(key, []).append((index, entry))
+
+    # Caesar's line that announces the winners belongs with the verdict, not the jury room
+    jury, verdict = buckets.get("final-jury", []), buckets.get("final-verdict", [])
+    if verdict and jury and jury[-1][1].get("speaker") == "Caesar" and jury[-1][0] == verdict[0][0] - 1:
+        buckets["final-verdict"] = [jury.pop()] + verdict
+
+    checkpoints = []
+
+    def add(cp_id, tab, title, kind, round_number=None, clock=None, always=True):
+        entries = buckets.get(cp_id, [])
+        if always or entries:
+            checkpoints.append({"id": cp_id, "tab": tab, "title": title, "kind": kind,
+                                "round": round_number, "clock": clock, "entries": entries})
+
+    add("casting", "Intros", "Casting · meet the islanders", "casting")
+    add("pairing", "Pairs", "The pairing", "pairing")
+    notebook_rounds = {n.get("round") for n in record.get("player_notebook") or []}
+    for round_number in rounds:
+        r = f"Round {round_number}"
+        add(f"r{round_number}-start", "Pairs", f"{r} · Immunity", "start", round_number, always=False)
+        add(f"r{round_number}-strategy", "Partners", f"{r} · Partner strategy chat", "strategy", round_number)
+        for clock in range(beats):
+            add(f"r{round_number}-h{clock}", "Island Time",
+                f"{r} · Island Time · {hour_label(clock)}", "hour", round_number, clock)
+        if round_number in notebook_rounds:
+            add(f"r{round_number}-notebook", "Notebook", f"{r} · Julia's notebook", "notebook", round_number)
+        add(f"r{round_number}-checkin", "Vote", f"{r} · Check-in and the vote", "checkin", round_number)
+        add(f"r{round_number}-vote", "Elimination", f"{r} · The elimination", "vote", round_number)
+    add("final-pitches", "Final", "The final · pitches", "pitches", final_round)
+    add("final-jury", "Final", "The final · the jury talks it over", "jury", final_round)
+    add("final-verdict", "Final", "The final · the verdict", "verdict", final_round)
+    leftovers = set(buckets) - {cp["id"] for cp in checkpoints}
+    if leftovers:  # a line we couldn't place must still be shown, never dropped
+        checkpoints[-1]["entries"] = sorted(checkpoints[-1]["entries"] + [x for k in leftovers for x in buckets[k]],
+                                            key=lambda pair: pair[0])
+    player = names(record)[HUMAN_NAME]
+    for cp in checkpoints:
+        cp["title"] = cp["title"].replace("Julia's", f"{player}'s")
+    return checkpoints
+
+
+def hour_label(clock):
+    from show_words import hour_text
+    return hour_text(12 + int(clock))
+
+
+def vote_rows(record, round_number):
+    """[(pair, votes)] for a round, in pair order, from round_history (not from dialogue)."""
+    for past in record.get("round_history") or []:
+        if past.get("round") == round_number:
+            totals = past.get("totals") or {}
+            return [(tuple(pair), int(totals.get(str(i), totals.get(i, 0)) or 0))
+                    for i, pair in enumerate(past.get("pairs") or [])]
+    return []
+
+
+def round_record(record, round_number):
+    return next((h for h in record.get("round_history") or [] if h.get("round") == round_number), {})

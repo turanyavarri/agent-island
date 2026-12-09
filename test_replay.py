@@ -167,5 +167,148 @@ class PreviewScreenTests(unittest.TestCase):
         self.assertFalse(any("Interactive preview" in m.value for m in at.markdown))
 
 
+
+ROOT = Path(__file__).resolve().parent
+
+
+class RealRecordingTests(unittest.TestCase):
+    """The two committed replays (real games), not sample records."""
+
+    def recordings(self):
+        for mode in ("quick", "standard"):
+            yield mode, replay.load(mode)
+
+    def test_both_recordings_load_and_validate(self):
+        for mode, record in self.recordings():
+            self.assertEqual(replay.problems(record, mode), [], mode)
+
+    def test_every_hour_of_every_round_has_a_checkpoint(self):
+        for mode, record in self.recordings():
+            ids = [cp["id"] for cp in replay.build_checkpoints(record)]
+            self.assertEqual(len(ids), len(set(ids)), mode)
+            beats = record["settings"]["beats"]
+            for past in record["round_history"]:
+                for clock in range(beats):
+                    self.assertIn(f"r{past['round']}-h{clock}", ids, mode)
+                for stage in ("strategy", "checkin", "vote"):
+                    self.assertIn(f"r{past['round']}-{stage}", ids, mode)
+            self.assertEqual(ids[:2], ["casting", "pairing"])
+            self.assertEqual(ids[-3:], ["final-pitches", "final-jury", "final-verdict"])
+
+    def test_every_recorded_line_is_placed_exactly_once_in_order(self):
+        for mode, record in self.recordings():
+            placed = [index for cp in replay.build_checkpoints(record) for index, _ in cp["entries"]]
+            self.assertEqual(sorted(placed), list(range(len(record["dialogue_log"]))), mode)
+
+    def test_nothing_from_later_shows_up_early(self):
+        for mode, record in self.recordings():
+            for cp in replay.build_checkpoints(record):
+                for _, entry in cp["entries"]:
+                    if cp["round"] and cp["kind"] not in ("pitches", "jury", "verdict"):
+                        self.assertEqual(entry.get("round"), cp["round"], (mode, cp["id"]))
+                    if cp["kind"] == "hour":
+                        self.assertEqual(entry.get("clock"), cp["clock"], (mode, cp["id"]))
+                    if replay._is_verdict(entry):
+                        self.assertEqual(cp["id"], "final-verdict", mode)
+
+    def test_vote_totals_and_eliminations_come_from_round_history(self):
+        expected = {"quick": {1: ([0, 2, 4], ["Chaos Agent", "Paranoid"])},
+                    "standard": {1: ([1, 4, 0, 3], ["Strategist", "You"]), 2: ([3, 0, 3], ["Loyalist", "Charmer"])}}
+        for mode, record in self.recordings():
+            for round_number, (totals, out) in expected[mode].items():
+                self.assertEqual([votes for _, votes in replay.vote_rows(record, round_number)], totals, mode)
+                self.assertEqual(replay.round_record(record, round_number)["eliminated"], out, mode)
+        standard = replay.load("standard")
+        self.assertEqual(replay.out_in_round(standard), 1)  # Julia goes on to the jury
+        self.assertEqual(replay.round_record(standard, 1)["immune_pairs"], [2])
+        self.assertEqual(replay.round_record(standard, 2).get("immune_pairs"), [])  # immunity doesn't carry over
+
+    def test_recorded_names_are_used_not_the_demo_day_cast(self):
+        quick, standard = replay.load("quick"), replay.load("standard")
+        self.assertEqual(replay.names(quick)["Loyalist"], "Selena")
+        self.assertEqual(replay.names(standard)["Chaos Agent"], "Selena")
+        self.assertEqual(replay.names(quick)["You"], "Julia")
+
+    def test_the_rebuilt_map_agrees_with_every_line_said_in_a_room(self):
+        for mode, record in self.recordings():
+            for past in record["round_history"]:
+                for clock in range(record["settings"]["beats"]):
+                    rooms, unknown, _ = replay.rooms_at(record, past["round"], clock)
+                    self.assertEqual(unknown, [], (mode, past["round"], clock))
+                    where = {p: room for room, people in rooms.items() for p in people}
+                    for entry in record["dialogue_log"]:
+                        if (entry.get("round"), entry.get("clock")) == (past["round"], clock) \
+                                and entry.get("room") in replay.ROOMS and entry.get("scope") in ("private", "room"):
+                            self.assertEqual(where.get(entry["speaker"]), entry["room"], (mode, entry["text"][:40]))
+            last = record["round_history"][-1]["round"]
+            rooms, _, _ = replay.rooms_at(record, last, record["settings"]["beats"] - 1)
+            self.assertEqual({k: sorted(v) for k, v in rooms.items()},
+                             {k: sorted(v) for k, v in record["rooms"].items()}, mode)
+
+    def test_a_saved_snapshot_wins_over_rebuilding(self):
+        record = replay.load("quick")
+        snap = {"Fire Pit": ["You"], "Beach": [], "Kitchen": [], "Hammocks": []}
+        record["room_snapshots"] = [{"round": 1, "clock": 0, "rooms": snap}]
+        self.assertEqual(replay.rooms_at(record, 1, 0)[0], snap)
+        self.assertNotEqual(replay.rooms_at(record, 1, 1)[0], snap)  # older hours still rebuild
+
+    def test_an_unrecorded_room_is_marked_unknown_not_guessed(self):
+        record = replay.load("standard")
+        record["action_notices"] = [n for n in record["action_notices"] if n.get("round") != 1]
+        record["dialogue_log"] = [e for e in record["dialogue_log"] if e.get("round") != 1]
+        rooms, unknown, _ = replay.rooms_at(record, 1, 0)
+        self.assertEqual(sorted(unknown), sorted(replay.roster_for(record, 1)))
+        self.assertFalse(any(rooms.values()))
+
+    def test_public_replays_leave_out_debug_fields(self):
+        for mode, record in self.recordings():
+            self.assertFalse(make_replay.DEBUG_FIELDS & set(record), mode)
+
+
+class ReplayScreenTests(unittest.TestCase):
+    """Watching a replay through the real app: every checkpoint, no AI, files untouched."""
+
+    def test_watch_both_replays_without_any_ai_call(self):
+        try:
+            from streamlit.testing.v1 import AppTest
+        except ImportError:
+            self.skipTest("Streamlit isn't installed")
+        before = {mode: Path(replay.replay_path(mode)).read_bytes() for mode in ("quick", "standard")}
+        never = lambda *a, **k: (_ for _ in ()).throw(AssertionError("a replay called the AI"))
+        with patch.object(llm, "ask_ai", never), patch.object(llm, "ask_ai_json", never):
+            for mode in ("quick", "standard"):
+                at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+                at.button(key=f"replay_{mode}").click().run()
+                self.assertFalse(at.exception, at.exception)
+                ids = [cp["id"] for cp in replay.build_checkpoints(replay.load(mode))]
+                for number, cp in enumerate(ids):
+                    self.assertEqual(at.session_state.replay_cp, cp)
+                    if number == 5:  # the hidden-chats switch never moves you to another moment
+                        at.toggle(key="replay_unheard").set_value(True).run()
+                        self.assertEqual(at.session_state.replay_cp, cp)
+                    if number < len(ids) - 1:
+                        at.button(key="replay_next").click().run()
+                        self.assertFalse(at.exception, (mode, cp, at.exception))
+                self.assertTrue(at.button(key="replay_next").disabled)
+                at.button(key="replay_prev").click().run()
+                self.assertEqual(at.session_state.replay_cp, ids[-2])
+                at.selectbox(key="replay_jump").set_value(ids[3]).run()
+                self.assertEqual(at.session_state.replay_cp, ids[3])
+                text = " ".join(m.value for m in at.markdown)
+                at.button(key="replay_reveal").click().run()
+                self.assertFalse(at.exception, at.exception)
+                self.assertEqual(len(at.tabs), 11)
+                at.button(key="end_reveal").click().run()
+                self.assertEqual(at.session_state.replay_cp, ids[3])  # back where you were
+                at.button(key="replay_leave").click().run()
+                self.assertNotIn("replay_mode", at.session_state)
+        after = {mode: Path(replay.replay_path(mode)).read_bytes() for mode in ("quick", "standard")}
+        self.assertEqual(before, after)
+
+    def test_the_wording_no_longer_says_every_line_was_ai(self):
+        source = (ROOT / "app.py").read_text(encoding="utf-8")
+        self.assertNotIn("Every line below was written by the AI", source)
+        self.assertIn("AI-written conversations", source)
+
 if __name__ == "__main__":
     unittest.main()

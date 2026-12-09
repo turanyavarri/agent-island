@@ -113,6 +113,10 @@ class WebIntegrationTests(unittest.TestCase):
             assert wish["wish"] == state["player_partner_wish"]
         records = [json.loads(p.read_text(encoding="utf-8")) for p in Path("games").glob("*/*.json")]
         assert len(records) == 2 and all(row["status"] == "finished" for row in records)
+        for row in records:  # an hourly map snapshot, for replays (replay.rooms_at)
+            hours = {(snap["round"], snap["clock"]) for snap in row["room_snapshots"]}
+            assert hours == {(past["round"], clock) for past in row["round_history"]
+                             for clock in range(row["settings"]["beats"])}, sorted(hours)
 
         # The same two games as replays: watch each one through to its reveal.
         import replay
@@ -130,11 +134,13 @@ class WebIntegrationTests(unittest.TestCase):
             assert not at.exception, str(at.exception)
             at.button(key=f"replay_{mode}").click().run()
             assert not at.exception, str(at.exception)
-            scenes = replay.build_scenes(replay.load(mode))
-            assert len(scenes) > 3, len(scenes)
+            checkpoints = replay.build_checkpoints(replay.load(mode))
+            assert len(checkpoints) > 3, len(checkpoints)
             at.button(key="replay_next").click().run()
             at.toggle(key="replay_unheard").set_value(True).run()
-            at.button(key="replay_all").click().run()
+            for _ in checkpoints[2:]:
+                at.button(key="replay_next").click().run()
+                assert not at.exception, str(at.exception)
             assert at.button(key="replay_next").disabled
             at.button(key="replay_reveal").click().run()
             assert not at.exception, str(at.exception)

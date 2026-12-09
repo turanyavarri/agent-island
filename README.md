@@ -6,7 +6,7 @@ Agent Island is a multi-agent social strategy game inspired by reality televisio
 
 Built by three AI Fellows in Rutgers University's IEEE ML/AI Club.
 
-**Try it without installing: [Interactive preview](https://agent-island.streamlit.app).** Watch replays of real AI games scene by scene, then explore their reveal, or play a game yourself with simulated replies. No account or API key needed.
+**Try it without installing: [Interactive preview](https://agent-island.streamlit.app).** Step through replays of real AI games on the game's own screens, then explore their reveal, or play a game yourself with simulated replies. No account or API key needed.
 
 ### At a glance
 
@@ -16,7 +16,7 @@ Built by three AI Fellows in Rutgers University's IEEE ML/AI Club.
 | **Agent design** | Motivation-based profiles, personality-weighted actions, relationship-dependent decisions |
 | **Memory** | Per-agent scoped memory for contestants; episodic RAG (TF-IDF + cosine similarity) with code-checked citations for the host |
 | **Engine** | Deterministic rules, resumable step loop, all-or-nothing AI steps, engine-enforced information boundaries |
-| **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 414 automated tests, human playtesting |
+| **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 426 automated tests, human playtesting |
 | **Stack** | Python, Streamlit, Anthropic's Claude (Groq and Mistral also supported), Python `unittest` |
 
 **Headline results:** rewriting the profiles raised blind single-line identification from **67% to 83%** (chance 14.3%, n = 126 lines per version), and a second-model judge (Sonnet) also reached 83% on the game's profiles (from 75%); a word-pattern ML baseline rose from 53% to 72%. Across two real games, Caesar's announcements were grounded in a real earlier moment **8/8** times with retrieval and **0/8** without. Details and caveats are under [Testing and research evaluation](#testing-and-research-evaluation).
@@ -117,7 +117,7 @@ flowchart TD
 | Social dynamics | `popularity.py` | Relationship-based turn order |
 | Player interface | `app.py`, `human.py`, `show_words.py`, `casting_board.py`, `screen_extras.py`, `pixel_avatars.py` | Streamlit app, terminal play, casting board, player guidance and avatars |
 | Records and reveal | `notebook.py`, `reveal.py`, `reveal_screen.py`, `save.py` | Player notes, post-game analysis and saved games |
-| Replays | `replay.py`, `make_replay.py`, `replays/` | Watch recorded real AI games, scene by scene |
+| Replays | `replay.py`, `make_replay.py`, `replays/` | Step through recorded real AI games on the game's own screens |
 | Model connection | `llm.py` | Provider calls, response handling and simulated replies |
 | Evaluation | `evaluate.py`, `blind_role_test.py`, `ml_baseline.py`, `judge_check.py`, `compare_memory.py` | Gameplay metrics, personality tests, ML baseline and grounding experiments |
 
@@ -194,7 +194,9 @@ Use separate application processes when simultaneously demonstrating different m
 
 When no API key is configured, the app runs as an **interactive preview**: simulated replies are switched on and locked, so anyone can try the game at no cost, and a note explains that the dialogue is placeholder text. To show what the real AI actually said, the welcome screen also offers **Watch a Quick replay** and **Watch a Standard replay**.
 
-A replay is a finished real-AI game, shown scene by scene from the human player's point of view: casting, the pairing, each hour of Island Time, the partner check-ins, the votes and the jury. A toggle adds the private conversations the human never heard, marked as such. Each replay ends in the same eight-tab reveal as a live game, plus three tabs the player had during the game: the casting board, Caesar's notebook and the player's own notebook, shown in full. Replays come from the saved game's dialogue log, so nothing is regenerated and no model is called.
+A replay is a finished real-AI game you step through checkpoint by checkpoint, on the same screens as a live game, from the human player's point of view: the interviews, the pairing, the partner strategy chat, **every hour of Island Time** (quiet ones included) with the island map as it was at the end of that hour, the player's notebook, the check-in and the player's ballot, the vote totals and elimination, and the final (pitches, jury, verdict). Previous/Next, a jump menu and the phase strip show where you are; the action buttons are replaced by what the player actually did. A toggle adds the private conversations the human never heard, marked as such, without moving you to another moment. "Full transcript" shows every line in order, and "Reveal (spoilers)" skips ahead. Each replay ends in the same eight-tab reveal as a live game, plus three tabs: the casting board, Caesar's notebook and the player's own notebook, shown in full.
+
+Everything comes from the saved record: lines from the dialogue log, votes, immunity and eliminations from the round history, the jury's vote from `jury_votes`, and the map from the action notices (every move is saved with where the person came from). Games played from now on also save the rooms at the end of each hour (`room_snapshots`), so their map needs no rebuilding; if a room was never recorded, the replay says so instead of guessing. Nothing is regenerated and no model is called, so watching costs nothing.
 
 To turn a finished real game into the replay for its mode:
 
@@ -203,7 +205,7 @@ python make_replay.py games/game_2026-12-08_19-30-00.json
 git add replays/
 ```
 
-The script refuses unfinished games and simulated games. A replay contains everything the human typed (name, bio, fun fact, chats and notebook answers), so only use a game you are happy to share.
+The script refuses unfinished games and simulated games, and leaves out debug-only fields (token counts, prompt checks, each agent's private copy of what it heard). A replay contains everything the human typed (name, bio, fun fact, chats and notebook answers), so only use a game you are happy to share.
 
 ### Deploying the preview
 
@@ -234,7 +236,7 @@ We distinguish deterministic system correctness, AI behavior and human usability
 FAKE_AI=1 python -m unittest
 ```
 
-The suite (414 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
+The suite (426 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
 
 ### What each kind of validation shows
 

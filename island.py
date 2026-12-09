@@ -374,6 +374,9 @@ def advance_beat(state):
     for person, remaining in state["cooldown"].items():
         if remaining and state["_island"]["cooldown_set"].get(person) != state["clock"]:
             state["cooldown"][person] -= 1
+    # Where everyone was at the end of this hour, so a replay can draw the real map (replay.rooms_at)
+    state.setdefault("room_snapshots", []).append(
+        {"round": state.get("round"), "clock": state["clock"], "rooms": {room: list(people) for room, people in state["rooms"].items()}})
     state["clock"] += 1
     state["_island"]["actions"] = []
 
