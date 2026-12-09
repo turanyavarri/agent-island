@@ -2846,6 +2846,25 @@ def replay_verdict_side(record):
                   on_click=lambda: st.session_state.update(replay_view="reveal"))
 
 
+@st.dialog("Casting board", width="large")
+def replay_board_dialog(shown):
+    player = st.session_state.services["names"][HUMAN_NAME]
+    st.caption(f"As it was at this moment of the game, from {player}'s seat: where it says \"You\", that's {player}.")
+    show_casting_board(shown)
+
+
+@st.dialog("Caesar's notebook", width="large")
+def replay_caesar_dialog(shown):
+    st.caption("As it was at this moment of the game. In the live game this sat beside the feed.")
+    show_caesar_notebook(boxed=False, shown=shown)
+
+
+@st.dialog("Player's notebook")
+def replay_notebook_dialog(player):
+    st.caption(f"{player}'s private answers after each Island Time, as far as this moment of the game.")
+    show_player_notebook(empty=f"{player} hasn't filled it in yet at this point.")
+
+
 def replay_go(cp_id):
     st.session_state.replay_cp = cp_id
     st.session_state.replay_jump = cp_id
@@ -2889,6 +2908,11 @@ def show_replay():
     position = ids.index(current_id)
     checkpoint = checkpoints[position]
     show_unheard = bool(st.session_state.get("replay_unheard"))
+    # An interactive snapshot: the board and both notebooks open as they were at this moment
+    shown = replay.snapshot_lines(record, checkpoints, position)
+    st.session_state.state.update(
+        player_notebook=replay.snapshot_notebook(record, checkpoints, position),
+        phase="intro" if checkpoint["kind"] == "casting" else "island_hour")
 
     # the top bar and phase strip, as in a live game
     bits = [checkpoint["title"]]
@@ -2896,16 +2920,17 @@ def show_replay():
     if partner:
         bits.append(f"Partner: {name_of(partner)}")
     with st.container(key="topbar"):
-        title, *buttons = st.columns([3.6, 1.6, 1.6, 1.4], vertical_alignment="center")
+        title, *buttons = st.columns([3.1, 1.3, 1.5, 1.4, 1.3], vertical_alignment="center")
         title.markdown(f"<div class='ai-head'><span class='ai-title'>AGENT ISLAND</span>"
                        f"<span class='ai-phase'>{esc(' · '.join(bits))}</span></div>", unsafe_allow_html=True)
-        if buttons[0].button("Full transcript", key="replay_transcript", width="stretch"):
+        if buttons[0].button("Casting board", key="replay_board", width="stretch"):
+            replay_board_dialog(shown)
+        if buttons[1].button("Caesar's notebook", key="replay_caesar", width="stretch"):
+            replay_caesar_dialog(shown)
+        if buttons[2].button(f"{names[HUMAN_NAME]}'s notebook", key="replay_mine", width="stretch"):
+            replay_notebook_dialog(names[HUMAN_NAME])
+        if buttons[3].button("Full transcript", key="replay_transcript", width="stretch"):
             replay_transcript_dialog()
-        buttons[1].button("Reveal (spoilers)", key="replay_reveal", width="stretch",
-                          on_click=lambda: st.session_state.update(replay_view="reveal"))
-        if buttons[2].button("Back to the start", key="replay_leave", width="stretch"):
-            leave_replay()
-            st.rerun()
     now = replay.TABS.index(checkpoint["tab"])
     tabs = "".join(f"<span class='ai-tab {'now' if i == now else 'done' if i < now else 'next'}'>"
                    f"{'▶ ' if i == now else ''}{esc(label)}</span>" for i, label in enumerate(replay.TABS))
@@ -2927,6 +2952,12 @@ def show_replay():
                        on_change=lambda: st.session_state.update(replay_cp=st.session_state.replay_jump))
         forward.button("Next →", key="replay_next", type="primary", width="stretch", disabled=position == len(ids) - 1,
                        on_click=replay_go, args=(ids[min(len(ids) - 1, position + 1)],))
+        _, spoil, leave = st.columns([3, 1, 1], vertical_alignment="center")
+        spoil.button("Reveal (spoilers)", key="replay_reveal", width="stretch",
+                     on_click=lambda: st.session_state.update(replay_view="reveal"))
+        if leave.button("Back to the start", key="replay_leave", width="stretch"):
+            leave_replay()
+            st.rerun()
 
     kind = checkpoint["kind"]
     lines = replay_lines_html(checkpoint["entries"], show_unheard)

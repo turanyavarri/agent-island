@@ -397,3 +397,45 @@ def vote_rows(record, round_number):
 
 def round_record(record, round_number):
     return next((h for h in record.get("round_history") or [] if h.get("round") == round_number), {})
+
+
+def snapshot_lines(record, checkpoints, position):
+    """Every line the human had on screen by the end of checkpoint `position`, in order, in the
+    live feed's own wording: what the casting board and Caesar's notebook are paced by
+    (casting_board.casting_board(shown=...)). So in a replay they open as they were AT that
+    moment: no partner before the pairing, nobody out before their elimination, no sightings
+    from later hours."""
+    import casting_board
+    import screen_extras
+    from game import format_pairs
+    shown_names = names(record)
+    out = []
+    seen_hours = set()
+    for cp in checkpoints[:position + 1]:
+        for _, entry in cp["entries"]:
+            if not heard(entry):
+                continue
+            speaker, text = entry.get("speaker"), str(entry.get("text") or "")
+            out.append(f"{speaker}: {text}")
+            if shown_names.get(speaker, speaker) != speaker:
+                out.append(f"{shown_names[speaker]}: {text}")
+        if cp["kind"] == "pairing":
+            first = (record.get("round_history") or [{}])[0].get("pairs") or record.get("pairs") or []
+            out.append(format_pairs([tuple(p) for p in first], shown_names))
+        if cp["kind"] == "hour":
+            seen_hours.add((cp["round"], cp["clock"]))
+            for notice in record.get("action_notices") or []:
+                if (notice.get("round"), notice.get("clock")) == (cp["round"], cp["clock"]) \
+                        and casting_board.human_can_see(record, notice):
+                    out.append(screen_extras.notice_line(notice, shown_names))
+        if cp["kind"] == "vote":
+            pair = round_record(record, cp["round"]).get("eliminated") or []
+            if len(pair) == 2:
+                out.append(f"ELIMINATED: {shown_names.get(pair[0], pair[0])} & {shown_names.get(pair[1], pair[1])}")
+    return out
+
+
+def snapshot_notebook(record, checkpoints, position):
+    """The player's notebook pages written by the end of checkpoint `position`."""
+    done = {cp["round"] for cp in checkpoints[:position + 1] if cp["kind"] == "notebook"}
+    return [entry for entry in record.get("player_notebook") or [] if entry.get("round") in done]

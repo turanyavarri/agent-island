@@ -260,6 +260,25 @@ class RealRecordingTests(unittest.TestCase):
         self.assertEqual(sorted(unknown), sorted(replay.roster_for(record, 1)))
         self.assertFalse(any(rooms.values()))
 
+    def test_the_board_and_notebooks_open_as_they_were_at_that_moment(self):
+        import casting_board
+        record = replay.load("standard")
+        checkpoints = replay.build_checkpoints(record)
+        ids = [cp["id"] for cp in checkpoints]
+        state, names = replay.as_state(record), replay.names(record)
+        def card(at, name):
+            cards = casting_board.casting_board(state, names, replay.snapshot_lines(record, checkpoints, ids.index(at)))
+            return next(c for c in cards if c["name"] == name)
+        self.assertIsNone(card("casting", "Julia")["partner"])          # no pairs yet
+        self.assertEqual(card("pairing", "Julia")["partner"], "Abel")
+        self.assertEqual(card("pairing", "Selena")["status_text"], "Still in")
+        self.assertIn("Immune", card("r1-start", "Selena")["status_text"])
+        self.assertEqual(card("r1-h5", "Julia")["status_text"], "Still in")  # not out before the vote
+        self.assertEqual(card("r1-vote", "Julia")["status_text"], "On the jury")
+        self.assertEqual(card("r1-vote", "Taylor")["status_text"], "Still in")  # round 2 hasn't happened
+        self.assertEqual(replay.snapshot_notebook(record, checkpoints, ids.index("r1-h5")), [])
+        self.assertEqual([n["round"] for n in replay.snapshot_notebook(record, checkpoints, ids.index("r1-notebook"))], [1])
+
     def test_public_replays_leave_out_debug_fields(self):
         for mode, record in self.recordings():
             self.assertFalse(make_replay.DEBUG_FIELDS & set(record), mode)
@@ -294,6 +313,9 @@ class ReplayScreenTests(unittest.TestCase):
                 self.assertEqual(at.session_state.replay_cp, ids[-2])
                 at.selectbox(key="replay_jump").set_value(ids[3]).run()
                 self.assertEqual(at.session_state.replay_cp, ids[3])
+                for key in ("replay_board", "replay_caesar", "replay_mine"):  # the interactive snapshot
+                    at.button(key=key).click().run()
+                    self.assertFalse(at.exception, (mode, key, at.exception))
                 text = " ".join(m.value for m in at.markdown)
                 at.button(key="replay_reveal").click().run()
                 self.assertFalse(at.exception, at.exception)
