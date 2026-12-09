@@ -231,7 +231,14 @@ def inject_css():
 .ai-pair-line {{ font-size: .82rem; line-height: 1.4; margin-top: 6px; color: var(--ink); }}
 .ai-pair-line b {{ color: var(--rust); font-family: 'Pixelify Sans', sans-serif; }}
 .ai-phase {{ font-family: 'Pixelify Sans', sans-serif; color: var(--gold); font-size: 1rem; }}
-.st-key-topbar button p {{ font-size: .82rem; white-space: nowrap; }}
+.st-key-topbar button p {{ font-size: .82rem; }}
+/* Button labels: never cut off with "…", and wrap between whole words, never inside a word.
+   Streamlit's default is one line with an ellipsis; a narrow column then hid half the label. */
+.stApp button[data-testid^="stBaseButton"] {{ height: auto; min-height: 2.4rem; }}
+.stApp button[data-testid^="stBaseButton"] div,
+.stApp button[data-testid^="stBaseButton"] p {{ white-space: normal !important; overflow: visible !important;
+  text-overflow: clip !important; word-break: normal !important; overflow-wrap: normal !important;
+  hyphens: none !important; line-height: 1.2; text-align: center; }}
 .st-key-topbar button {{ padding: 4px 6px; }}
 .st-key-panel_caesar_card {{ margin-top: 18px; }}
 .ai-card-speech {{ font-family: 'Pixelify Sans', sans-serif; font-size: 1.25rem; color: var(--ink); margin: 8px 0 12px; line-height: 1.35; }}
@@ -794,7 +801,8 @@ def replay_picker():
     for column, mode in zip(columns, MODE_CHOICES):
         if mode in modes:
             with column:
-                if st.button(f"Watch a {MODE_CHOICES[mode][0]} replay", key=f"replay_{mode}", width="stretch"):
+                if st.button(f"{MODE_CHOICES[mode][0]} replay", key=f"replay_{mode}", width="stretch",
+                             help=f"Watch a recorded {MODE_CHOICES[mode][0]} game, start to reveal"):
                     start_replay(mode)
 
 

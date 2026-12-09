@@ -192,7 +192,7 @@ Use separate application processes when simultaneously demonstrating different m
 
 ## Interactive preview and replays
 
-When no API key is configured, the app runs as an **interactive preview**: simulated replies are switched on and locked, so anyone can try the game at no cost, and a note explains that the dialogue is placeholder text. To show what the real AI actually said, the welcome screen also offers **Watch a Quick replay** and **Watch a Standard replay**.
+When no API key is configured, the app runs as an **interactive preview**: simulated replies are switched on and locked, so anyone can try the game at no cost, and a note explains that the dialogue is placeholder text. To show what the real AI actually said, the welcome screen also offers **Quick replay** and **Standard replay**.
 
 A replay is a finished real-AI game you step through checkpoint by checkpoint, on the same screens as a live game, from the human player's point of view: the interviews, the pairing, the partner strategy chat, **every hour of Island Time** (quiet ones included) with the island map as it was at the end of that hour, the player's notebook, the check-in and the player's ballot, the vote totals and elimination, and the final (pitches, jury, verdict). Previous/Next, a jump menu and the phase strip show where you are; the action buttons are replaced by what the player actually did. A toggle adds the private conversations the human never heard, marked as such, without moving you to another moment. "Full transcript" shows every line in order, and "Reveal (spoilers)" skips ahead. Each replay ends in the same eight-tab reveal as a live game, plus three tabs: the casting board, Caesar's notebook and the player's own notebook, shown in full.
 
