@@ -16,7 +16,7 @@ Built by three AI Fellows in Rutgers University's IEEE ML/AI Club.
 | **Agent design** | Motivation-based profiles, personality-weighted actions, relationship-dependent decisions |
 | **Memory** | Per-agent scoped memory for contestants; episodic RAG (TF-IDF + cosine similarity) with code-checked citations for the host |
 | **Engine** | Deterministic rules, resumable step loop, all-or-nothing AI steps, engine-enforced information boundaries |
-| **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 381 automated tests, human playtesting |
+| **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 384 automated tests, human playtesting |
 | **Stack** | Python, Streamlit, Anthropic's Claude (Groq and Mistral also supported), Python `unittest` |
 
 **Headline results:** rewriting the profiles raised blind single-line identification from **67% to 83%** (chance 14.3%, n = 126 lines per version), and a second-model judge (Sonnet) also reached 83% on the game's profiles (from 75%); a word-pattern ML baseline rose from 53% to 72%. Across two real games, Caesar's announcements were grounded in a real earlier moment **8/8** times with retrieval and **0/8** without. Details and caveats are under [Testing and research evaluation](#testing-and-research-evaluation).
@@ -232,7 +232,7 @@ We distinguish deterministic system correctness, AI behavior and human usability
 FAKE_AI=1 python -m unittest
 ```
 
-The suite (381 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
+The suite (384 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
 
 ### What each kind of validation shows
 

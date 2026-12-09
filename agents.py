@@ -1624,7 +1624,7 @@ def agent_partner_line(agent, convo, game):
             f"Island Time is over. This is your last private chat with your partner {partner_name}: "
             "the moment it ends, everyone goes to the bonfire and votes. There is no more time to wait and see. "
             "Nobody else can hear this chat. Say who you plan to vote to send home tonight and why, "
-            "and react to your partner's pick. Name one person; don't put the decision off or say you'll decide later. "
+            "and if your partner has already said theirs, react to it. Name one person; don't put the decision off or say you'll decide later. "
             "You do not have to agree with your partner. Speak the way your personality really would: "
             "you can be honest, guarded, warm or calculating with your partner.\n\n")
     else:

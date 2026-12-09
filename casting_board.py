@@ -450,6 +450,10 @@ def _island_help(state, names, partner, TIPS, is_last_call):
     where = (TIPS["busiest"].format(room=busiest[0], count=busiest[1], moves=move_text)
              if moves and busiest[1] else TIPS["no_moves"])
     if room == "Fire Pit":
+        quiet = not any(row.get("room") == "Fire Pit" and row.get("round") == state.get("round")
+                        and row.get("clock") == state.get("clock") for row in state.get("dialogue_log") or [])
+        if here and quiet:  # the contestants here chose not to speak this hour: help the player open
+            return TIPS["fire_pit_quiet"].format(people=_names_list(nm(p) for p in here)) + after
         if here:
             return TIPS["fire_pit_people"].format(people=_names_list(nm(p) for p in here)) + after
         return TIPS["fire_pit_alone"].format(where=where) + after

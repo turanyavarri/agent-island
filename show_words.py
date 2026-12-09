@@ -519,6 +519,8 @@ HELPING_HAND_TIPS = {
     "in_chat": "You're talking with {other}. Ask what they've heard, or walk away if it's going nowhere. People notice both.",
     "fire_pit_people": "You're at the Fire Pit with {people}. Talking here is free, and everyone here hears it.",
     "fire_pit_alone": "Nobody's at the Fire Pit with you. {where}",
+    "fire_pit_quiet": ("You're at the Fire Pit with {people}, and nobody's said anything yet this hour. "
+                       "Break the ice: ask what they made of someone's interview, or who they'd trust with a secret."),
     "can_chat": "{people} {verb} here with you. Start a private chat ({chats} left), or stay and see who turns up.",
     "alone_can_move": "You're alone at the {room}. {where}",
     "nothing_left": "You've used your moves and chats this round. Stay put and listen: you still hear anything said near you.",
@@ -528,6 +530,7 @@ HELPING_HAND_TIPS = {
     "notebook": "Who would you trust with your vote? Who would you send home? Write it down: it comes back at the reveal.",
     "confessionals": "Nothing to do here. Start thinking about the vote: which pair is the biggest threat to you and {partner}?",
     "partner_huddle": "Ask {partner} who they'd send home and why. You don't have to agree.",
+    "partner_huddle_reply": "{partner} told you who they'd send home. Tell them yours, and why. You don't have to agree.",
     "vote": "On your ballot: {options}. Which pair is the biggest threat to you and {partner}?",
     "vote_results": "In a tie, Caesar decides and says why. Whoever goes home joins the jury and votes at the final.",
     "jury_box": "You're on the jury: watch who talks to whom. At the final, you'll help pick the winner.",

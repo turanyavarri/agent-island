@@ -2174,6 +2174,8 @@ def pair_chat_turn(kind):
 def pair_chat_body(kind, convo):
     title = "Pre-vote partner check-in" if kind == "vote_huddle_line" else "Partner strategy" if kind == "partner_line" else "Jury deliberation"
     topic = "partner_huddle" if kind == "vote_huddle_line" else "partner_chat" if kind == "partner_line" else ("spokesperson" if convo["kind"] == "jury_debate" else "deliberation")
+    if kind == "vote_huddle_line" and convo["lines"]:  # the partner already spoke (they opened, or replied)
+        topic = "partner_huddle_reply"
     tip = show_words.HELPING_HAND_TIPS[topic] if kind == "vote_huddle_line" else show_words.TIPS[topic]
     if kind == "vote_huddle_line":
         tip = tip.format(partner=name_of(next(p for p in convo["people"] if p != HUMAN_NAME)))

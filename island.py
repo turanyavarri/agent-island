@@ -505,8 +505,12 @@ def next_request(state):
                 continue
             if control.get("action_order") is None:
                 policy = state.get("popularity_policy", {})
-                control["action_order"] = action_order(
-                    state["opinions"], state["players"], **policy)
+                order = action_order(state["opinions"], state["players"], **policy)
+                # At the Fire Pit nobody can be pulled aside, so going early only means facing a
+                # silent room. The human acts last there, after the contestants have had their say.
+                if HUMAN in order and room_of(state, HUMAN) == "Fire Pit":
+                    order = [name for name in order if name != HUMAN] + [HUMAN]
+                control["action_order"] = order
             index = control["action_index"]
             if index < len(control["action_order"]):
                 return {"kind": "action", "actor": control["action_order"][index]}

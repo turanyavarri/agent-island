@@ -96,6 +96,10 @@ def advance_chat(state, services, supplied, value):
             return
     if control["current"] is None:
         people = random.sample(list(control["queue"][control["index"]]), 2)
+        if HUMAN in people and control["stage"] == "partner" and state.get("round") == 1:
+            # The very first partner chat: the human knows nobody yet, so the partner opens.
+            # After that it's a coin flip, so sometimes the human comes in with their own news.
+            people = [p for p in people if p != HUMAN] + [HUMAN]
         control["current"] = {"people": people, "lines": [], "round": state["round"],
                               "kind": control["stage"], "id": len(state.setdefault("pair_chats", [])) + 1}
     convo = control["current"]

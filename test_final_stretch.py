@@ -131,6 +131,17 @@ class FinalStretchTests(unittest.TestCase):
                 self.assertTrue(line.startswith(legacy.NAMES.get(chat["people"][index % 2], "Bella") + ": "))
         self.assertTrue(all(v == 2 for v in state["convos_left"].values()))
 
+    def test_the_partner_opens_round_one_then_it_is_a_coin_flip(self):
+        firsts = set()
+        for _ in range(12):
+            state, _ = drive("standard")
+            with_human = [row for row in state["pair_chats"] if "You" in row["people"] and row["lines"]]
+            opening = next(row for row in with_human if row["kind"] == "partner" and row["round"] == 1)
+            self.assertEqual(opening["people"][-1], "You")
+            self.assertFalse(opening["lines"][0].startswith("Bella: "))
+            firsts.update(row["people"][0] == "You" for row in with_human if row is not opening)
+        self.assertEqual(firsts, {True, False})  # later chats: sometimes the human starts, sometimes not
+
     def test_partner_context_excludes_other_private_notes_guesses_and_coaching(self):
         state = game.new_game()
         state.update(notes={"Charmer": ["OWN"], "Villain": ["OTHER-SECRET"]},

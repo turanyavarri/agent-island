@@ -73,6 +73,15 @@ class HelpingHandTests(unittest.TestCase):
         state = island(clock=1, rooms={"Fire Pit": [], "Beach": ["You", "Villain"], "Kitchen": [], "Hammocks": []})
         self.assertIn("Selena is here with you", casting_board.helping_hand(state, NAMES))
 
+    def test_a_quiet_fire_pit_gets_an_icebreaker_until_someone_speaks(self):
+        rooms = {"Fire Pit": ["You", "Charmer"], "Beach": [], "Kitchen": [], "Hammocks": []}
+        quiet = casting_board.helping_hand(island(round=1, rooms=rooms, dialogue_log=[]), NAMES)
+        self.assertIn("nobody's said anything yet", quiet)
+        said = [{"room": "Fire Pit", "round": 1, "clock": 0, "speaker": "Abel", "text": "Hi."}]
+        talking = casting_board.helping_hand(island(round=1, rooms=rooms, dialogue_log=said), NAMES)
+        self.assertNotIn("nobody's said anything yet", talking)
+        self.assertIn("Fire Pit with Abel", talking)
+
     def test_last_call_and_a_chat_in_progress(self):
         self.assertIn("Last call", casting_board.helping_hand(island(clock=3), NAMES))
         state = island(clock=1, rooms={"Beach": ["You", "Villain"]}, convos=[{"people": ["You", "Villain"]}])
