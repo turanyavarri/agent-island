@@ -97,13 +97,34 @@ PRONOUNS = {
 }
 
 
+# Each name keeps its own pronoun (and face) whichever personality it's dealt.
+NAME_PRONOUNS = {SHOW_NAMES[role]: pronoun for role, pronoun in PRONOUNS.items()}
+
+# The fixed cast: evaluations, tests and the terminal game use it, so results stay comparable.
+DEFAULT_CAST = dict(SHOW_NAMES)
+
 # Only the names that could go either way are listed. Listing the whole cast would leak the
 # human: theirs would be the one name missing. Nothing here treats the human differently.
-UNCLEAR_NAMES = ("Loyalist", "Observer", "Strategist")
+UNCLEAR_SHOW_NAMES = ("Dylan", "Zayn", "Taylor")
+
+
+def deal_cast(rng=random):
+    """A fresh cast for one game: the seven names dealt to the seven personalities at random,
+    so a returning player can't know who is who. {role: name}."""
+    names = list(DEFAULT_CAST.values())
+    rng.shuffle(names)
+    return dict(zip(DEFAULT_CAST, names))
+
+
+def use_cast(cast=None):
+    """Point every prompt at this game's cast (or the fixed one). Call it with the game's own
+    names before each engine step; game.CAST_LOCK keeps two games from mixing casts."""
+    SHOW_NAMES.update(cast or DEFAULT_CAST)
+    PRONOUNS.update({role: NAME_PRONOUNS[name] for role, name in SHOW_NAMES.items() if name in NAME_PRONOUNS})
 
 
 def pronouns_text():
-    listed = ", ".join(f"{SHOW_NAMES[r]} ({PRONOUNS[r]})" for r in UNCLEAR_NAMES)
+    listed = ", ".join(f"{name} ({NAME_PRONOUNS[name]})" for name in UNCLEAR_SHOW_NAMES)
     return (f"Pronouns for names that could go either way: {listed}. For everyone else, go by "
             "what they've said, or use their name or 'they' if you're not sure.")
 

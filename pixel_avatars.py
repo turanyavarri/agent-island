@@ -219,9 +219,14 @@ CONTESTANTS = {
 }
 
 
+# Faces belong to names, not personalities: Selena looks like Selena whoever she is this game.
+BY_NAME = {"Abel": _abel, "Selena": _selena, "Dylan": _dylan, "Hailey": _hailey,
+           "Justin": _justin, "Zayn": _zayn, "Taylor": _taylor}
+
+
 def contestant_svg(role, name=None):
-    """The face for one AI contestant, by role key. None if the role has no drawing."""
-    draw = CONTESTANTS.get(role)
+    """The face for one AI contestant: by show name, else by role key. None if there's no drawing."""
+    draw = BY_NAME.get(name) or CONTESTANTS.get(role)
     if draw is None:
         return None
     grid, colors = draw()

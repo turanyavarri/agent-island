@@ -16,7 +16,7 @@ Built by three AI Fellows in Rutgers University's IEEE ML/AI Club.
 | **Agent design** | Motivation-based profiles, personality-weighted actions, relationship-dependent decisions |
 | **Memory** | Per-agent scoped memory for contestants; episodic RAG (TF-IDF + cosine similarity) with code-checked citations for the host |
 | **Engine** | Deterministic rules, resumable step loop, all-or-nothing AI steps, engine-enforced information boundaries |
-| **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 387 automated tests, human playtesting |
+| **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 392 automated tests, human playtesting |
 | **Stack** | Python, Streamlit, Anthropic's Claude (Groq and Mistral also supported), Python `unittest` |
 
 **Headline results:** rewriting the profiles raised blind single-line identification from **67% to 83%** (chance 14.3%, n = 126 lines per version), and a second-model judge (Sonnet) also reached 83% on the game's profiles (from 75%); a word-pattern ML baseline rose from 53% to 72%. Across two real games, Caesar's announcements were grounded in a real earlier moment **8/8** times with retrieval and **0/8** without. Details and caveats are under [Testing and research evaluation](#testing-and-research-evaluation).
@@ -62,15 +62,17 @@ Both modes run on the same engine.
 
 The seven contestants are built around distinct psychological motivations rather than surface-level speaking styles.
 
-| Contestant | Archetype | Core motivation |
-|---|---|---|
-| Abel | Charmer | Belonging and approval |
-| Selena | Villain | Power and control |
-| Dylan | Loyalist | Loyalty and devotion |
-| Hailey | Chaos Agent | Stimulation and entertainment |
-| Justin | Paranoid | Security and self-preservation |
-| Zayn | Observer | Independence and autonomy |
-| Taylor | Strategist | Achievement and competence |
+| Archetype | Core motivation |
+|---|---|
+| Charmer | Belonging and approval |
+| Villain | Power and control |
+| Loyalist | Loyalty and devotion |
+| Chaos Agent | Stimulation and entertainment |
+| Paranoid | Security and self-preservation |
+| Observer | Independence and autonomy |
+| Strategist | Achievement and competence |
+
+**A new cast every game.** The seven names (Abel, Selena, Dylan, Hailey, Justin, Zayn and Taylor) are dealt to the seven personalities at random when a game starts, so a returning player can't know who is who. Each name keeps its own face and pronoun. The secret roles are shown in the reveal. Each game keeps its own cast, so two games on the same server never mix names. The evaluations below use a fixed cast (Abel the Charmer, Selena the Villain, Dylan the Loyalist, Hailey the Chaos Agent, Justin the Paranoid, Zayn the Observer, Taylor the Strategist) so their results stay comparable.
 
 Each profile includes a backstory, desires, fears, contradictions and behavioral tendencies. Personality-weighted actions and relationship-dependent decisions let agents pursue different social strategies without scripting the outcome.
 
@@ -232,7 +234,7 @@ We distinguish deterministic system correctness, AI behavior and human usability
 FAKE_AI=1 python -m unittest
 ```
 
-The suite (387 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
+The suite (392 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
 
 ### What each kind of validation shows
 

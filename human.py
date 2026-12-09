@@ -20,9 +20,10 @@ HUMAN_NAME = "You"
 RANKED_VOTES = False
 
 
-def show_name(role):
-    """Role key -> name the player sees ("Villain" -> "Selena", "You" -> the name you picked)."""
-    return SHOW_NAMES.get(role, role)
+def show_name(role, names=None):
+    """Role key -> name the player sees ("Villain" -> "Selena", "You" -> the name you picked).
+    names: this game's own names (the app passes them, since each game deals its own cast)."""
+    return (names if names is not None else SHOW_NAMES).get(role, role)
 
 
 def role_from_show_name(typed, players):
@@ -94,9 +95,9 @@ def human_pick_name():
         print(name_message(name))
 
 
-def format_pair(pair):
+def format_pair(pair, names=None):
     a, b = pair
-    return f"{show_name(a)} & {show_name(b)}"
+    return f"{show_name(a, names)} & {show_name(b, names)}"
 
 
 # ---------- checks (no input() here) ----------
@@ -224,7 +225,7 @@ def island_clock(view):
     return hour_text(12 + min(view.get("clock", 0), beats))
 
 
-def island_menu(view):
+def island_menu(view, names=None):
     """Legal choices as a list of (label, action). No input(), so Streamlit can use it
     for buttons. A speak action has no text yet; ask for it once it's picked."""
     options = view.get("action_options", {})
@@ -233,10 +234,10 @@ def island_menu(view):
     if options.get("speak"):
         menu.append(("Say something to everyone at the Fire Pit", {"kind": "speak"}))
     for target in options.get("start_with", []):
-        menu.append((f"Start a private chat with {show_name(target)}", {"kind": "start", "target": target}))
+        menu.append((f"Start a private chat with {show_name(target, names)}", {"kind": "start", "target": target}))
     if options.get("leave"):
         others = [p for p in convo["people"] if p != HUMAN_NAME] if convo else []
-        who = " and ".join(show_name(p) for p in others) or "this conversation"
+        who = " and ".join(show_name(p, names) for p in others) or "this conversation"
         menu.append((f"Walk away from {who}", {"kind": "leave"}))
     for room in options.get("move_to", []):
         menu.append((f"Go to the {room}", {"kind": "move", "room": room}))
@@ -257,7 +258,7 @@ def is_valid_island_choice(choice, menu):
     return choice.isdigit() and 1 <= int(choice) <= len(menu)
 
 
-def island_situation(view):
+def island_situation(view, names=None):
     """A few lines telling the player where they are and what they can still do,
     in Julia's words from show_words.py. Line 0 is a header for the terminal (the
     app shows its own header and skips it); the app's "Your move" card shows the rest."""
@@ -268,11 +269,11 @@ def island_situation(view):
     last_call = show_words.is_last_call(step, beats)
     options = view.get("action_options", {})
     convo = my_convo(view)
-    me = show_name(HUMAN_NAME)
+    me = show_name(HUMAN_NAME, names)
 
     lines = [f"--- Island Time · {show_words.clock_label(step, beats)} | You're at the {room} ---"]
     if convo:
-        others = " and ".join(show_name(p) for p in convo["people"] if p != HUMAN_NAME)
+        others = " and ".join(show_name(p, names) for p in convo["people"] if p != HUMAN_NAME)
         lines.append(show_words.TURN_NOTICES["your_turn_in_chat"].format(other=others))
     elif last_call:
         lines.append(show_words.TURN_NOTICES["your_turn_last_call"].format(name=me))
@@ -280,7 +281,7 @@ def island_situation(view):
         lines.append(show_words.your_turn_text(me, room == "Fire Pit", bool(options.get("move_to")),
                                                bool(options.get("start_with"))))
     lines.append(show_words.clock_label(step, beats))
-    here = [show_name(p) for p in view.get("rooms", {}).get(room, []) if p != HUMAN_NAME]
+    here = [show_name(p, names) for p in view.get("rooms", {}).get(room, []) if p != HUMAN_NAME]
     lines.append("Here with you: " + (", ".join(here) if here else "nobody"))
     moves = view.get("moves_left", {}).get(HUMAN_NAME)
     talks = view.get("convos_left", {}).get(HUMAN_NAME)

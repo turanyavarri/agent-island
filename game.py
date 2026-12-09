@@ -12,7 +12,7 @@ import random
 import re
 import uuid
 import threading
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from copy import deepcopy
 from pathlib import Path
 
@@ -71,6 +71,38 @@ def future_hooks():
     }
 
 
+# The AI prompts read one shared name table (agents.SHOW_NAMES). Each game keeps its own names in
+# services["names"]; game_cast() copies them in under this lock for each step and then puts the table back, so
+# two games on one server (the public preview) can never borrow each other's cast mid-step.
+CAST_LOCK = threading.RLock()
+
+
+@contextmanager
+def game_cast(services):
+    """with game_cast(services): one game's names in every prompt, then the table is put back.
+    Held under CAST_LOCK, so no other game can step (or swap names) in between."""
+    import agents
+    with CAST_LOCK:
+        before = dict(agents.SHOW_NAMES)
+        agents.use_cast({role: name for role, name in services["names"].items() if role in agents.DEFAULT_CAST})
+        if HUMAN_NAME in services["names"]:
+            agents.SHOW_NAMES[HUMAN_NAME] = services["names"][HUMAN_NAME]
+        try:
+            yield
+        finally:
+            agents.use_cast({role: name for role, name in before.items() if role in agents.DEFAULT_CAST})
+            if HUMAN_NAME in before:
+                agents.SHOW_NAMES[HUMAN_NAME] = before[HUMAN_NAME]
+
+
+def deal_cast(services, rng=None):
+    """Deal this game a random cast (names to personalities) and remember it in its services."""
+    import agents
+    cast = agents.deal_cast(rng) if rng else agents.deal_cast()
+    services["names"].update(cast)
+    return cast
+
+
 def load_services(hooks=None, *, connect_team=True):
     """Load published team adapters, optionally disabling them for rule tests."""
     from agents import (
@@ -91,7 +123,7 @@ def load_services(hooks=None, *, connect_team=True):
     from save import save_game
 
     services = {
-        "names": SHOW_NAMES,
+        "names": dict(SHOW_NAMES),  # this game's own copy: two games never share one cast table
         "active_roles": set(PERSONALITIES),
         "intro": agent_intro,
         "speak": agent_speak,

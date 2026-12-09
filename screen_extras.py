@@ -42,12 +42,12 @@ def _name(person, names):
 
 # ---------- 1. turn notices in Julia's words ----------
 
-def _pronoun(person):
+def _pronoun(person, names=None):
     if person == HUMAN:
         return "you"
-    try:
-        from agents import PRONOUNS
-        return PRONOUNS.get(person, "they")
+    try:  # by the name on screen: a name keeps its pronoun whichever personality it was dealt
+        from agents import NAME_PRONOUNS
+        return NAME_PRONOUNS.get((names or {}).get(person, person), "they")
     except ImportError:
         return "they"
 
@@ -65,10 +65,10 @@ def notice_line(notice, names):
 
     if kind == "move":
         return f"You walk to the {room}." if mine else words["their_move"].format(
-            who=who, pronoun=_pronoun(people[0]), room=room)
+            who=who, pronoun=_pronoun(people[0], names), room=room)
     if kind == "start":
         return f"You pull {other} aside at the {room}." if mine else words["their_start"].format(
-            who=who, pronoun=_pronoun(people[0]), other=other, room=room)
+            who=who, pronoun=_pronoun(people[0], names), other=other, room=room)
     if kind == "leave":
         return f"You walk away from {other}." if mine else words["walkout"].format(who=who, other=other)
     if kind == "finished":

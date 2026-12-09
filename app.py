@@ -347,6 +347,7 @@ def start_game(mode, fake):
     llm.FAKE_AI = fake
     options = game.startup_config(mode)
     services = game.load_services()
+    game.deal_cast(services)  # a new random cast each game: no knowing who's who from last time
     state = game.new_game(**options)
     st.session_state.update(
         state=state, services=services, feed=[], last_phase=None,
@@ -411,7 +412,8 @@ def step_once(answer):
                 return 1  # Pause at a card even when this phase produces no dialogue.
 
     moves_before = sum(1 for m in st.session_state.moves if m.get("visible"))
-    game.step(state, st.session_state.services, answer)
+    with game.game_cast(st.session_state.services):  # this game's cast in the prompts, nobody else's
+        game.step(state, st.session_state.services, answer)
     added = drain_engine_events(state)
     moves_after = sum(1 for m in st.session_state.moves if m.get("visible"))
     return added + (moves_after - moves_before)
@@ -451,7 +453,8 @@ def _run_engine(answer, one_line):
         st.session_state.error = traceback.format_exc()
 
     if state["phase"] == "finished" and not st.session_state.saved:
-        game.save_progress(state, st.session_state.services)
+        with game.game_cast(st.session_state.services):  # the saved file records this game's own cast
+            game.save_progress(state, st.session_state.services)
         st.session_state.saved = True
 
 
@@ -1346,7 +1349,7 @@ def show_island():
     view = island.agent_view(state, HUMAN_NAME) if HUMAN_NAME in state["players"] else None
     my_room = next((r for r, people in state["rooms"].items() if HUMAN_NAME in people), None)
     can_act = state["waiting_for"] == "island_action" and view is not None and players_turn()
-    menu = human.island_menu(view) if can_act else []
+    menu = human.island_menu(view, st.session_state.services["names"]) if can_act else []
     actions = [action for _, action in menu]
     in_convo = {person: c for c in state["convos"] for person in c["people"]}
 
@@ -1461,7 +1464,7 @@ def show_island_side():
                 view = island.agent_view(state, HUMAN_NAME)
                 card_heading("Island Time", "Your turn: pick ONE action", "island_action")
                 screen_extras.render_hints(state, st.session_state.services["names"])
-                for line in human.island_situation(view)[2:]:  # [1] is in the turn banner
+                for line in human.island_situation(view, st.session_state.services["names"])[2:]:  # [1] is in the turn banner
                     if line.startswith("Here with you"):
                         continue
                     st.markdown(f"<div style='font-size:.85rem'>{esc(line.strip('- '))}</div>",
@@ -1620,7 +1623,8 @@ def name_turn():
                     st.session_state.state["player_look"] = current_look()
                     save_casting_picks(answers)
                     screen_extras.save_fun_fact(st.session_state.state, fact)
-                    human.set_player_name(name)
+                    # this game's names only; the engine copies them into the prompts under its lock
+                    st.session_state.services["names"][HUMAN_NAME] = name.strip()
                     submit(name.strip())
                 for problem in problems:
                     st.warning(problem)
@@ -1692,12 +1696,12 @@ def save_casting_picks(answers):
 def vote_turn():
     state = st.session_state.state
     options = game.eligible_pairs(state, HUMAN_NAME)  # skips your pair and immune pairs
-    labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p])}" for p in options}  # shown from 1
-    immune = [human.format_pair(state["pairs"][p]) for p in state.get("immune_pairs", [])]
+    labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p], st.session_state.services["names"])}" for p in options}  # shown from 1
+    immune = [human.format_pair(state["pairs"][p], st.session_state.services["names"]) for p in state.get("immune_pairs", [])]
     with st.container(key="panel_turn"):
         card_heading("The vote", "Vote to send a pair home", "vote")
         own = game.find_my_pair(HUMAN_NAME, state["pairs"])
-        unavailable = ([show_words.OWN_PAIR_NOT_ON_BALLOT.format(pair=human.format_pair(state["pairs"][own]))]
+        unavailable = ([show_words.OWN_PAIR_NOT_ON_BALLOT.format(pair=human.format_pair(state["pairs"][own], st.session_state.services["names"]))]
                        if own is not None else []) + ([show_words.immune_note(immune)] if immune else [])
         if unavailable:  # name every pair that isn't on the ballot, and why
             st.caption(" ".join(unavailable))
@@ -1709,7 +1713,7 @@ def vote_turn():
 
 def jury_turn():
     state = st.session_state.state
-    labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p])}" for p in (0, 1)}  # shown from 1
+    labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p], st.session_state.services["names"])}" for p in (0, 1)}  # shown from 1
     with st.container(key="dark_jury_vote"):
         st.markdown("<div class='ai-crown'>♛</div>", unsafe_allow_html=True)
         card_heading("The jury vote", "Send one more pair home", "jury_vote")
