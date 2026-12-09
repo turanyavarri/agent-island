@@ -2016,23 +2016,39 @@ def reveal_feelings(state):
         st.dataframe(table, width="stretch")
 
 
-def reveal_chats(state):
-    me = name_of(HUMAN_NAME)
+def missed_conversations(state, name_of=lambda role: role):
+    """Every conversation the player wasn't there for: private chats, partner chats and check-ins,
+    and anything said out loud at the Fire Pit while they were elsewhere (one group per hour)."""
     rows = state.get("private_log", []) + state.get("pair_chats", [])
     missed = [c for c in rows if HUMAN_NAME not in c.get("listeners", c.get("people", []))
               and not c.get("visible_to_player", False)]
+    fire_pit = {}
+    for row in state.get("dialogue_log") or []:
+        if row.get("scope") == "room" and HUMAN_NAME not in (row.get("listeners") or []):
+            fire_pit.setdefault((row.get("round"), row.get("clock")), []).append(row)
+    for (round_number, clock), said in fire_pit.items():
+        missed.append({"people": list(dict.fromkeys(r["speaker"] for r in said)), "round": round_number,
+                       "room": "Fire Pit" + (f", {show_words.hour_text(12 + clock)}" if isinstance(clock, int) else ""),
+                       "lines": [f"{name_of(r['speaker'])}: {r['text']}" for r in said]})
+    return missed
+
+
+def reveal_chats(state):
+    me = name_of(HUMAN_NAME)
+    missed = missed_conversations(state, name_of)
     if not missed:
         st.markdown("<div class='ai-empty'>You were there for every chat on the island.</div>", unsafe_allow_html=True)
         return
-    st.markdown(f"<div class='ai-tip'>{len(missed)} private 1-on-1{'s' if len(missed) != 1 else ''} "
-                f"you weren't there for. Chats that mention you are open and marked.</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='ai-tip'>{len(missed)} conversation{'s' if len(missed) != 1 else ''} "
+                f"you weren't there for, private chats and the Fire Pit. "
+                f"Ones that mention you are open and marked.</div>", unsafe_allow_html=True)
     for convo in missed:
         people = convo["people"]
         b = people[-1]
         about_you = any(me.lower() in line.lower() for line in convo["lines"])
         mark = " · mentions you" if about_you else ""
-        where = convo.get("room") or {"partner_chat": "Partner strategy", "jury_deliberation": "Jury talk",
-                                      "jury_debate": "Jury debate"}.get(convo.get("kind"), "Private chat")
+        where = convo.get("room") or {"partner": "Partner strategy", "vote_huddle": "Pre-vote check-in",
+                                      "jury_pair": "Jury talk", "jury_debate": "Jury debate"}.get(convo.get("kind"), "Private chat")
         with st.expander(f"Round {convo.get('round', '?')} · {where} · " + " & ".join(name_of(p) for p in people) + mark,
                          expanded=about_you):
             bubbles = []

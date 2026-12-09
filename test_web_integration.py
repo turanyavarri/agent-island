@@ -113,6 +113,10 @@ class WebIntegrationTests(unittest.TestCase):
         replay.REPLAY_FOLDER = str(Path("replays").resolve())
         Path("replays").mkdir()
         for record in records:  # simulated here; real games are checked in make_replay.py
+            # Something said at the Fire Pit while the player was elsewhere, about the player
+            record["dialogue_log"].append({"round": 1, "clock": 2, "speaker": "Paranoid", "scope": "room",
+                                           "text": "Bella just gave me a plan, so who wants me quiet?",
+                                           "listeners": ["Paranoid", "Loyalist"], "room": "Fire Pit"})
             Path(replay.replay_path(record["island_mode"])).write_text(json.dumps(record), encoding="utf-8")
         assert replay.available() == ["standard", "quick"]
         for mode in ("quick", "standard"):
@@ -134,6 +138,8 @@ class WebIntegrationTests(unittest.TestCase):
             text = " ".join(m.value for m in at.markdown)
             assert "What Caesar noticed" in text or "keeping" in text, "Caesar's notebook is empty"
             assert "Round 1" in text, "the player's notebook is empty"
+            overheard = [e.label for e in at.expander if "Fire Pit, 2 pm" in e.label]
+            assert overheard and overheard[0].endswith("mentions you"), [e.label for e in at.expander]
             assert "Bella won!" in " ".join(m.value for m in at.markdown) or not any(
                 "You" in pair for pair in [replay.load(mode)["winner"]])
             at.button(key="end_reveal").click().run()
