@@ -323,7 +323,7 @@ class InterviewOrderTests(unittest.TestCase):
             host.host_interview_close("Villain", ["Caesar: Q?"], ["I run things."],
                                       earlier=["Abel: Hi, I'm Abel.", "Caesar: Welcome, Abel."])
         self.assertNotIn("Earlier interviews", seen[0])  # the first one: nothing to compare to
-        self.assertIn("Earlier interviews tonight:\nAbel: Hi, I'm Abel.", seen[1])
+        self.assertIn("Earlier interviews today:\nAbel: Hi, I'm Abel.", seen[1])
         self.assertTrue(all("only mention other contestants or interviews shown above" in q for q in seen))
 
     def test_the_engine_hands_caesar_the_interviews_before_this_one(self):
@@ -343,6 +343,37 @@ class InterviewOrderTests(unittest.TestCase):
         for n, (person, earlier) in enumerate(heard):
             self.assertEqual(person, order[n])
             self.assertEqual(earlier, [l for r in order[:n] for l in state["interview_log"][r]])
+
+
+class GroundedOpeningDayTests(unittest.TestCase):
+    def test_contestants_answer_having_heard_the_interviews_before_theirs(self):
+        heard = []
+        state, services = services_with_caesar([])
+        def answer(person, question, earlier=None, before=None):
+            heard.append((person, list(before or [])))
+            return "Fair question."
+        services["interview_answer"] = answer
+        state["island_mode"] = "quick"
+        for _ in range(80):
+            if state["phase"] == "pairing":
+                break
+            game.step(state, services, "My human answer." if state["waiting_for"] == "intro" else game.NO_INPUT)
+        order = state["interview_order"]
+        for person, before in heard:
+            n = order.index(person)
+            self.assertEqual(before, [l for r in order[:n] for l in state["interview_log"][r]])
+
+    def test_the_interviews_are_opening_day_because_the_show_opens_at_noon(self):
+        from unittest.mock import patch
+        import llm
+        seen = []
+        with patch.object(llm, "FAKE_AI", False), \
+                patch.object(agents, "ask_ai", side_effect=lambda i, q, **k: seen.append(q) or "Sure."), \
+                patch.object(host, "ask_ai", side_effect=lambda i, q, **k: seen.append(q) or "Selena, why?"):
+            agents.agent_interview_answer("Villain", "Why?", ["Selena: Hi."], before=["Abel: Hi, I'm Abel."])
+            host.host_interview_question("Villain", "Hi, I'm Selena.")
+        self.assertTrue(all("opening night" not in q.lower() for q in seen))
+        self.assertIn("The interviews before yours:\nAbel: Hi, I'm Abel.", seen[0])
 
 if __name__ == "__main__":
     unittest.main()

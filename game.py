@@ -862,9 +862,14 @@ def advance_interview(state, services, player_input):
             answer = checked_text(player_input)
         else:
             earlier = log[:-1] if four_lines else None  # their own intro, so the answer stays consistent
+            answerer = services["interview_answer"]
+            extra = {}  # the interviews before this one, for answerers that take them (the agents' does)
+            if earlier and "before" in inspect.signature(answerer).parameters:
+                logs = state.get("interview_log") or {}
+                extra["before"] = [line for role in order[:state["turn_index"]] for line in logs.get(role, [])]
             with redirect_stdout(io.StringIO()):
                 if earlier:
-                    answer = checked_text(services["interview_answer"](name, state["interview_current_question"], earlier))
+                    answer = checked_text(answerer(name, state["interview_current_question"], earlier, **extra))
                 else:
                     answer = checked_text(services["interview_answer"](name, state["interview_current_question"]))
         public_line(state, speaker, answer)
@@ -878,7 +883,7 @@ def advance_interview(state, services, player_input):
     # Line 4: Caesar's reaction and his notebook card
     elif callable(close):
         own_lines = ([intros[name]] if name in intros else []) + answers
-        extra = {}  # the interviews already heard tonight, for closers that take them (Caesar's does)
+        extra = {}  # the interviews already heard today, for closers that take them (Caesar's does)
         if "earlier" in inspect.signature(close).parameters:
             logs = state.get("interview_log") or {}
             extra["earlier"] = [line for role in order[:state["turn_index"]] for line in logs.get(role, [])]
@@ -1473,10 +1478,18 @@ def _step(state, services, player_input=NO_INPUT):
                     "Waiting for a team-provided finalist-pair pitch adapter.",
                 )
 
+            extra = {}  # the finalists' own memories and the jurors, for pitchers that take them
+            if "heard" in inspect.signature(callback).parameters:
+                both = [f"{names.get(row['speaker'], row['speaker'])}: {row['text']}"  # in order, one copy of anything both heard
+                        for row in state.get("dialogue_log", [])
+                        if pair[0] in (row.get("listeners") or []) or pair[1] in (row.get("listeners") or [])]
+                extra = {"heard": both,
+                         "jurors": [p for p in state.get("eliminated", []) if p in state["cast"]]}
             text = checked_text(
                 callback(
                     pair,
                     state["transcript"][:],
+                    **extra,
                 )
             )
 

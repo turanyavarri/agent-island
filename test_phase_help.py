@@ -150,6 +150,25 @@ class GroundingTests(unittest.TestCase):
         picks = {agents.choose_from_options("Loyalist", alone, speak, weights)["action"] for _ in range(40)}
         self.assertIn("say", picks)
 
+    def test_finalists_pitch_from_their_own_memories_to_a_named_jury(self):
+        from unittest.mock import patch
+        seen = []
+        with patch.object(agents, "ask_ai", side_effect=lambda i, q, **k: seen.append(q) or "We showed up."):
+            agents.agent_pair_pitch(("Loyalist", "Chaos Agent"), ["Caesar: Final!"],
+                                    heard=["Dylan: Babe, I keep my word."], jurors=["Paranoid", "Villain"])
+        self.assertIn("Dylan: Babe, I keep my word.", seen[0])
+        self.assertIn("voted out: Justin and Selena", seen[0])
+
+    def test_the_human_guess_never_forgets_the_introductions(self):
+        from unittest.mock import patch
+        import llm
+        seen = []
+        heard = ["Justin: Hi, I'm Justin, and I move a lot."] + [f"Abel: line {i}" for i in range(80)]
+        with patch.object(llm, "FAKE_AI", False), \
+                patch.object(agents, "ask_ai", side_effect=lambda i, q, **k: seen.append(q) or "Hm. HUMAN: Abel"):
+            agents.agent_guess_human("Villain", heard, ["You", "Charmer", "Paranoid", "Villain"], 2)
+        self.assertIn("Hi, I'm Justin", seen[0])
+
     def test_only_the_last_line_is_told_nobody_can_answer(self):
         from unittest.mock import patch
         seen = []

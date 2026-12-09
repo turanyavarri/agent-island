@@ -290,7 +290,7 @@ def _notebook_text(notebook):
         return ""
     lines = [f"[{e['id']}] {e.get('name', '')}: revealed: {e.get('observation', '')} | "
              f"quote: \"{e.get('quote', '')}\" | storyline: {e.get('storyline', '')}" for e in cards]
-    return "YOUR NOTEBOOK FROM TONIGHT (cite the ids you use in \"used\"):\n" + "\n".join(lines) + "\n\n"
+    return "YOUR NOTEBOOK FROM THE INTERVIEWS (cite the ids you use in \"used\"):\n" + "\n".join(lines) + "\n\n"
 
 
 def _wishes_text(wishes):
@@ -311,17 +311,17 @@ def host_pick_pairs(players, transcript=None, player_picks=None, rng=random, not
     order = players[:]
     rng.shuffle(order)  # mix up the order he reads them in, so he doesn't always pair the first two
     tapes = "\n".join(f"- {host_name(p)}: {interview_bio(p, player_picks)}" for p in order)
-    heard = "\n".join((transcript or [])[-20:]) or "(No interviews yet.)"
+    heard = "\n".join((transcript or [])[-60:]) or "(No interviews yet.)"  # every interview, even in Standard
     question = (
-        "You've just interviewed every contestant on opening night. Their casting tapes:\n" + tapes
+        "You've just interviewed every contestant on opening day. Their casting tapes:\n" + tapes
         + "\n\nWhat they said in their interviews:\n" + heard + "\n\n" + _notebook_text(notebook)
         + _wishes_text(wishes)
         + f"\n\nNow YOU decide the pairs: split all {len(players)} contestants into {len(players) // 2} pairs, "
         "for the most entertaining television. Odd couples, clashing styles, people who will have to "
         "work to trust each other. Base your choices ONLY on the casting tapes and what you heard "
-        "tonight; never mention personality types or secrets. Every contestant must be in exactly one pair. "
+        "in the interviews; never mention personality types or secrets. Every contestant must be in exactly one pair. "
         "Then announce them: for EACH pair, ONE short line (both names and one playful reason "
-        "from tonight, under 20 words; a callback to something they really said is perfect), "
+        "from the interviews, under 20 words; a callback to something they really said is perfect), "
         "then one short send-off line. "
         'Reply as JSON: {"pairs": [{"names": ["<name>", "<name>"], "line": "<your line for this pair>"}, ...], '
         '"send_off": "<one short send-off line>", "used": ["<notebook ids you drew on>"]}'
@@ -388,7 +388,7 @@ def host_announce_elimination(pair, transcript=None, memory=None):
     import llm
     if getattr(llm, "FAKE_AI", False):  # fake mode: a canned callback so the flow is testable
         result = {"announcement": f"The votes are in... {host_name(a)} and {host_name(b)}, it's time to go. "
-                                  "I won't forget what you told me on opening night."}
+                                  "I won't forget what you told me in your interview."}
     else:
         result = ask_ai_json(HOST_PERSONALITY, question, max_tokens=700)
     if isinstance(result, dict) and isinstance(result.get("announcement"), str) and result["announcement"].strip():
@@ -620,7 +620,7 @@ def host_choose_twist(game):
 
 
 # ---------- Interviews ----------
-# Opening night: Caesar asks every contestant ONE tailored question, all written
+# Opening day: Caesar asks every contestant ONE tailored question, all written
 # in a single AI call. He only sees each contestant's PUBLIC casting bio, never
 # their secret personality, so his questions can't spoil anything.
 # Each answer is that contestant's introduction (agents.agent_interview_answer
@@ -642,7 +642,7 @@ FALLBACK_QUESTIONS = [
 def host_interview_questions(contestants, bios, rng=random):
     tapes = "\n".join(f"- {host_name(r)}: {bios.get(r, '')}" for r in contestants)
     question = (
-        "It's opening night on Agent Island, and the contestants have just arrived. "
+        "It's opening day on Agent Island, and the contestants have just arrived. "
         "Here are their casting tapes:\n" + tapes
         + "\n\nWrite ONE interview question for each contestant: playful, a little pointed, "
         "under 25 words, and tailored to their casting tape. Say their name in the question. "
@@ -747,7 +747,7 @@ def host_interview_question(name, intro, rng=random):
     gave out loud (public, so nothing he couldn't know). Falls back to a stock question."""
     who = host_name(name)
     question = (
-        f"OPENING NIGHT. {who} just introduced themselves to the whole island:\n"
+        f"OPENING DAY. {who} just introduced themselves to the whole island:\n"
         f"\"{intro}\"\n\n"
         f"Ask {who} ONE interview question: playful, a little pointed, under 25 words, and built on "
         "what they just said (pick up the detail and push on what it suggests about how they'll play). "
@@ -767,11 +767,11 @@ def host_interview_close(name, lines, answers, earlier=None):
     answers: just this contestant's own lines, self-intro included (the quote must come from these).
     Returns {"reaction": str, "entry": {observation, quote, storyline, aside} or None}."""
     who = host_name(name)
-    # The interviews he has actually heard tonight, so any callback is to something real.
+    # The interviews he has actually heard so far, so any callback is to something real.
     # The first interview has none, so there is nothing to compare to.
-    heard = ("Earlier interviews tonight:\n" + "\n".join(earlier) + "\n\n") if earlier else ""
+    heard = ("Earlier interviews today:\n" + "\n".join(earlier) + "\n\n") if earlier else ""
     question = (
-        "OPENING NIGHT. " + heard + "Your interview with " + who + ":\n" + "\n".join(lines)
+        "OPENING DAY. " + heard + "Your interview with " + who + ":\n" + "\n".join(lines)
         + "\n\nTwo things, in one JSON reply.\n"
         f"1. \"reaction\": your closing line to {who}, out loud, in front of everyone (1-2 short "
         "sentences): witty, warm or pointed, reacting to what they actually said.\n"

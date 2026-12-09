@@ -13,7 +13,7 @@ Functions other files use:
                                                                   when human.RANKED_VOTES is on
     agent_write_notes(name, transcript, pairs, own_notes)      -> 1-2 new memory notes (list of str)
 
-  Opening night:
+  Opening day:
     interview_bio(name, player_picks)                          -> the casting bio Caesar reads (str)
     agent_self_intro(name, bio, fun_fact, player_picks)        -> "Hi, I'm Selena, and ..." (str)
     agent_interview_answer(name, question, earlier)            -> a contestant's interview answer (str)
@@ -649,7 +649,7 @@ def agent_self_intro(name, bio="", fun_fact=None, player_picks=None):
     shown = SHOW_NAMES.get(name, name)
     instructions = f"Your name on the show is {shown}. " + GAME_RULES + " " + PERSONALITIES[name]
     prompt = (
-        "It's opening night. Pairs have not been formed yet. Before Caesar, the host, asks you "
+        "It's opening day. Pairs have not been formed yet. Before Caesar, the host, asks you "
         "anything, you introduce yourself to the whole island in ONE sentence, in exactly this shape:\n"
         f"\"Hi, I'm {shown}, and <one fun fact about you>.\"\n\n"
         "The fun fact is something real-sounding from your life (a habit, a job, a story, a hobby). "
@@ -668,17 +668,21 @@ def agent_self_intro(name, bio="", fun_fact=None, player_picks=None):
 # Interview, line 3: the contestant answers Caesar's question.
 # Returns 1-2 sentences. Falls back to a normal intro if the AI gives nothing usable.
 # earlier: the interview so far (your self-intro), like ["Caesar: ...", "Selena: ..."]
-def agent_interview_answer(name, question, earlier=None):
+def agent_interview_answer(name, question, earlier=None, before=None):
+    """before: the interviews that came before this one (everyone heard them), so an answer
+    that mentions the others is about something real."""
     instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
+    heard = ("The interviews before yours:\n" + "\n".join(before) + "\n\n") if before else ""
     so_far = ("Your interview so far:\n" + "\n".join(earlier) + "\n\nNow he asks you:\n") if earlier else "He asks you:\n"
     prompt = (
-        "It's opening night. Pairs have not been formed yet, and you're meeting everyone for the first time. "
-        "Caesar, the host, is interviewing each contestant in front of the whole island. " + so_far +
+        "It's opening day. Pairs have not been formed yet, and you're meeting everyone for the first time. "
+        "Caesar, the host, is interviewing each contestant in front of the whole island. " + heard + so_far +
         f"\"{question}\"\n\n"
         "Answer him in 1-2 sentences, in your own voice. This answer is how everyone meets you, "
         "so let your personality show through what you choose to say and HOW you say it. Hint, "
         "don't explain: never describe yourself (no \"I'm the kind of person who...\"). Stay in character, and don't reveal your "
         "strategy, your secret, or your personality type. "
+        "Only mention other contestants or things they said if they appear above. "
         "Reply with only what you say out loud, without your name in front."
     )
     reply = clean_line(name, ask_ai(instructions, prompt, max_tokens=LINE_TOKENS))
@@ -1218,7 +1222,8 @@ def agent_offscreen_convo(convo, game, rng=random):
 
     so_far = "\n".join(convo.get("lines", [])[-8:]) or "(Nothing yet. This conversation is just starting.)"
     question = (
-        f"A private conversation at the {convo.get('room', 'Beach')} between {names_text(people)}. "
+        f"A private conversation at the {convo.get('room', 'Beach')}: {SHOW_NAMES[people[0]]} pulled "
+        f"{names_text(people[1:])} aside. "
         "Nobody else can hear it.\n\nSo far:\n" + so_far
         + game_progress(game)
         + feelings
@@ -1497,16 +1502,21 @@ def choose_from_options(agent, game, legal, weights, rng=random):
 
 # A finalist pair's pitch to the jury, in "we" voice. pair = ("Villain", "Loyalist")
 # (If the human is in the pair, the engine asks the player instead.)
-def agent_pair_pitch(pair, transcript):
+def agent_pair_pitch(pair, transcript, heard=None, jurors=()):
+    """heard: everything the two finalists themselves saw and heard (their own chats included),
+    so the pitch can point to real moments; jurors: who will vote."""
     a, b = pair
     instructions = (
         SCENE_RULES
         + f"\n\n{SHOW_NAMES[a]}: {PERSONALITIES[a]}\n\n{SHOW_NAMES[b]}: {PERSONALITIES[b]}"
     )
+    moments = (memory_text(heard, []).strip() if heard
+               else "Recent moments on the show:\n" + "\n".join(transcript[-15:]))
+    jury = f": {names_text(jurors)}" if jurors else ""
     question = (
-        "Recent moments on the show:\n" + "\n".join(transcript[-15:])
+        moments
         + f"\n\n{SHOW_NAMES[a]} and {SHOW_NAMES[b]} made it to the final. The jury is the "
-        "contestants who were voted out, and they're about to vote for the winning pair. "
+        f"contestants who were voted out{jury}, and they're about to vote for the winning pair. "
         "Write the pair's final pitch to the jury: 2-3 sentences, in 'we' voice, about why they "
         "deserve to win. Only mention things that actually happened. "
         "Reply with only the pitch, no names in front."
@@ -1615,14 +1625,13 @@ def agent_guess_human(name, heard, candidates, round_number, kind="confessional"
     random.shuffle(options)  # the cast list puts the human first; shuffled so position isn't a clue
     instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
     question = (
-        "What you've heard on the show:\n" + "\n".join(heard[-40:])
-        + "\n\nPrivately, to the camera only: one of the contestants is secretly human. "
+        "Privately, to the camera only: one of the contestants is secretly human. "
         "Based only on what you've actually seen and heard, who do you think it is? "
         "Choose from: " + names_text(options) + ". "
         "Give one short sentence of reasoning in your own voice, then end with exactly: "
         "HUMAN: <name>"
     )
-    question += notes_text(my_notes)
+    question += memory_text(heard, my_notes or [])  # keeps every introduction, then the recent part
     import llm  # fake mode has canned replies with no "HUMAN:", so guess at random to keep the flow testable
     if llm.FAKE_AI:
         return human_guess_record(round_number, name, random.choice(options), "(fake mode guess)", kind)
@@ -1650,10 +1659,10 @@ def agent_partner_wish(name, heard, candidates):
     random.shuffle(options)  # the cast list puts the human first; shuffled so position isn't a clue
     instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
     question = (
-        "Tonight's interviews:\n" + "\n".join(heard[-40:])
+        "Today's interviews:\n" + "\n".join(heard[-40:])
         + "\n\nCaesar, the host, is about to pair everyone up for the rest of the game. Privately, "
         "only Caesar will hear this: who would you most like as your partner? Choose from: "
-        + names_text(options) + ". Base it only on what you heard tonight. "
+        + names_text(options) + ". Base it only on what you heard in the interviews. "
         "Give one short sentence of reasoning in your own voice, then end with exactly: "
         "PARTNER: <name>"
     )
