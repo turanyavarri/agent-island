@@ -35,7 +35,7 @@ def services(guess="wrong"):
     return hooks
 
 
-def drive(mode="quick", guess="wrong", force_eliminate_human=False, spy=None):
+def drive(mode="quick", guess="wrong", force_eliminate_human=False, spy=None, watch=True, listen=None):
     state = game.new_game(**game.startup_config(mode))
     hooks = services(guess)
     if force_eliminate_human:
@@ -61,8 +61,10 @@ def drive(mode="quick", guess="wrong", force_eliminate_human=False, spy=None):
             value = False
         elif kind == "notebook":
             value = None
+        elif kind == "jury_listen":
+            value = listen  # a pair to listen in on before the vote, or None
         elif kind == "jury_watch":
-            value = True
+            value = watch  # True keeps watching the same room; a room name moves the juror's eye
         elif kind == "jury_vote":
             value = 0
         elif kind == "vote":

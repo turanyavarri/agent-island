@@ -25,9 +25,30 @@ def _call(callback, *arguments):
         return callback(*arguments)
 
 
+def is_spectator(state):
+    return island.HUMAN in state["cast"] and island.HUMAN not in state["players"]
+
+
+def watched_room(state):
+    """The room a juror is watching this hour (the Fire Pit until they pick one)."""
+    return state["_island"].get("spectator_room") or "Fire Pit"
+
+
+def _juror_sees(state, message):
+    """A juror watching a room hears what's said there, like a hidden camera. Nobody on the island
+    knows: the line's listeners, the AI memories and every prompt stay exactly as they were. Only the
+    player's own feed, their memory and the record (for the replay and reveal) mark it as watched."""
+    state["events"].append(message)
+    state.setdefault("_heard", {}).setdefault(island.HUMAN, []).append(message)
+    if state.get("dialogue_log"):
+        state["dialogue_log"][-1]["watched"] = True
+
+
 def _show_line(state, message, room):
-    spectator = island.HUMAN in state["cast"] and island.HUMAN not in state["players"]
-    if (spectator and room == "Fire Pit") or (island.HUMAN in state["players"] and island.room_of(state, island.HUMAN) == room):
+    if is_spectator(state):
+        if room == watched_room(state):
+            _juror_sees(state, message)
+    elif island.HUMAN in state["players"] and island.room_of(state, island.HUMAN) == room:
         state["events"].append(message)
 
 
@@ -107,14 +128,18 @@ def _advance(state, services, player_input, provided):
         state["events"].append("Island Time has ended. Private reflections are complete.")
         return state
 
-    spectator = island.HUMAN in state["cast"] and island.HUMAN not in state["players"]
+    spectator = is_spectator(state)
     if spectator and state.get("features", {}).get("detection") and request["kind"] in ("action", "line"):
         if state["_island"].get("spectator_clock") != state["clock"]:
             if not provided:
                 state["waiting_for"] = "jury_watch"
                 return state
-            if player_input is not True:
-                raise ValueError("A juror can only continue watching Island Time.")
+            # A juror picks a room to watch each hour (True keeps watching the same one).
+            # They can't move anyone, talk, or be seen: it changes nothing on the island.
+            if player_input is not True and player_input not in island.ROOMS:
+                raise ValueError("A juror can only pick a room to watch.")
+            if player_input in island.ROOMS:
+                state["_island"]["spectator_room"] = player_input
             state["_island"]["spectator_clock"] = state["clock"]
             state["waiting_for"] = None
             provided = False
@@ -167,6 +192,12 @@ def _advance(state, services, player_input, provided):
             convo["_pending_lines"].pop(0)
         if visible:
             state["events"].append(message)
+        elif is_spectator(state) and room == watched_room(state):
+            _juror_sees(state, message)
+            convo["visible_to_player"] = True  # the reveal won't list it as missed
+            for row in state.get("private_log", []):  # the chat may have just finished
+                if row.get("id") == convo.get("id") and row.get("round") == convo.get("round"):
+                    row["visible_to_player"] = True
 
     elif kind == "reflection":
         if _missing(services, "island_reflect", "decode_island_reflection"):

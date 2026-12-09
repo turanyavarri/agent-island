@@ -16,7 +16,7 @@ Built by three AI Fellows in Rutgers University's IEEE ML/AI Club.
 | **Agent design** | Motivation-based profiles, personality-weighted actions, relationship-dependent decisions |
 | **Memory** | Per-agent scoped memory for contestants; episodic RAG (TF-IDF + cosine similarity) with code-checked citations for the host |
 | **Engine** | Deterministic rules, resumable step loop, all-or-nothing AI steps, engine-enforced information boundaries |
-| **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 402 automated tests, human playtesting |
+| **Evaluation** | Blind LLM-judged personality test, traditional ML baseline, matched retrieval ablation, consistency checks, 412 automated tests, human playtesting |
 | **Stack** | Python, Streamlit, Anthropic's Claude (Groq and Mistral also supported), Python `unittest` |
 
 **Headline results:** rewriting the profiles raised blind single-line identification from **67% to 83%** (chance 14.3%, n = 126 lines per version), and a second-model judge (Sonnet) also reached 83% on the game's profiles (from 75%); a word-pattern ML baseline rose from 53% to 72%. Across two real games, Caesar's announcements were grounded in a real earlier moment **8/8** times with retrieval and **0/8** without. Details and caveats are under [Testing and research evaluation](#testing-and-research-evaluation).
@@ -33,7 +33,7 @@ We also study how individual experiences, evolving relationships and retrieval-a
 2. **Pairing:** Caesar forms permanent pairs from first impressions and everyone's private preferences. Partners share a goal but keep their own motives.
 3. **Island Time:** Move around the island, build alliances, watch public interactions and start private conversations. Everyone gets one action per hour, and moves and private-chat invitations are limited for the whole round. A private chat plays out within a single hour, usually as four alternating lines.
 4. **Reflection and voting:** Contestants update their opinions of each other, make private guesses about who the human is, check in with their partners and vote to send a pair home. Standard mode gives one pair immunity in the first round.
-5. **The final:** Eliminated contestants form the jury. The two remaining pairs pitch their case, and each juror votes to send one pair home; the other pair wins. A human finalist gets a private pitch suggestion from their AI partner and speaks for the pair; an eliminated human votes as a juror.
+5. **The final:** Eliminated contestants form the jury. The two remaining pairs pitch their case, and each juror votes to send one pair home; the other pair wins. A human finalist gets a private pitch suggestion from their AI partner and speaks for the pair; an eliminated human votes as a juror. While the rest of the game plays out, an eliminated human watches Island Time from the jury box: each hour they pick a room and hear everything said there, including private chats. Each round, they can also listen in on one pair's strategy chat and one pair's pre-vote check-in. Nobody on the island knows: the contestants' memories and prompts don't change, and the juror can't talk to anyone.
 6. **The reveal:** Explore eight tabs showing hidden personalities, suspicions, relationship changes, missed conversations and whether the human's secret survived.
 
 ### Two ways to win
@@ -234,7 +234,7 @@ We distinguish deterministic system correctness, AI behavior and human usability
 FAKE_AI=1 python -m unittest
 ```
 
-The suite (402 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
+The suite (412 tests at the time of writing) covers game progression, voting, conversation scheduling, information boundaries, response validation, Caesar's interviews and memory, avatars, saved records and Streamlit integration. The Streamlit tests play full Quick and Standard games through the app's real forms with simulated replies; they check that the system works, not the quality of live AI replies. Some integration tests need the UI dependencies installed.
 
 ### What each kind of validation shows
 
@@ -350,6 +350,7 @@ Playtesting with friends and family drove much of the game's design, not just it
 | Learning the rules | Too much to absorb up front | Rules taught when they matter (progressive disclosure): How to Play cards, phase cards and Caesar's helping hand |
 | Elimination | Players didn't realize voted-out pairs become the jury | Jury explained up front, with juror-specific guidance |
 | Staying invested | Elimination felt like the end | The secret human win still counts after elimination, and eliminated players vote as jurors |
+| The jury box | As a juror, Island Time was a row of "Watch next hour" clicks with almost nothing to see | Jurors pick a room each hour and hear everything said there, and can listen in on one pair's strategy chat and one pair's check-in each round, all invisibly, so the jury vote rests on what they saw |
 | Human–AI teamwork | Finalists weren't sure what to say; partners voted without talking | The AI partner privately suggests a pitch; a private pre-vote check-in |
 | Telling characters apart | Hard to tell who's who at a glance | Pixel avatars for every character, plus your own at casting |
 | Agents' picture of the game | Agents still treated a player as immune a round after her immunity ended, and talked about eliminated players | Every contestant gets a summary of the current game state (who is still in, who is on the jury, who is immune this round) before each line |

@@ -47,8 +47,10 @@ class WebIntegrationTests(unittest.TestCase):
                     for radio in at.radio[:3]:
                         radio.set_value(radio.options[0])
                     label = "Join the island"
-                elif kind == "jury_watch":
-                    next(b for b in at.button if b.label == "Watch next hour").click().run()
+                elif kind == "jury_watch":  # pick a different room each hour, then watch it
+                    rooms = at.radio(key=f"jury_room_{state['round']}_{state['clock']}")
+                    rooms.set_value(["Fire Pit", "Beach", "Kitchen", "Hammocks"][state["clock"] % 4]).run()
+                    next(b for b in at.button if b.label.startswith("Watch the ")).click().run()
                     continue
                 elif kind == "notebook":
                     next(b for b in at.button if b.label == "Skip notebook").click().run()
@@ -63,6 +65,10 @@ class WebIntegrationTests(unittest.TestCase):
                              "pitch": "Deliver our pitch", "island_line": "Send"}[kind]
                 elif kind == "vote_huddle":
                     next(b for b in at.button if b.key == "join_vote_huddle").click().run()  # no skip: the check-in is part of every round
+                    continue
+                elif kind == "jury_listen":  # listen in on the first pair's check-in
+                    at.radio(key=f"jury_listen_{state['round']}_{state['_pair_chat']['stage']}").set_value(0).run()
+                    next(b for b in at.button if b.key == "jury_listen_go").click().run()
                     continue
                 elif kind == "partner_wish":
                     candidates = [p for p in state["players"] if p != "You"]

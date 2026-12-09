@@ -66,7 +66,8 @@ class TwoGamesAtOnceTests(unittest.TestCase):
                     radio.set_value(radio.options[0])
                 label = "Join the island"
             elif kind == "jury_watch":
-                label = "Watch next hour"
+                next(b for b in at.button if b.label.startswith("Watch the ")).click().run()
+                return True
             elif kind == "notebook":
                 label = "Skip notebook"
             elif kind in ("partner_line", "jury_line", "vote_huddle_line", "island_line"):
@@ -78,6 +79,9 @@ class TwoGamesAtOnceTests(unittest.TestCase):
                          "pitch": "Deliver our pitch"}[kind]
             elif kind == "vote_huddle":
                 next(b for b in at.button if b.key == "join_vote_huddle").click().run()
+                return True
+            elif kind == "jury_listen":
+                next(b for b in at.button if b.key == "jury_listen_go").click().run()
                 return True
             elif kind == "partner_wish":
                 at.radio(key="partner_wish_choice").set_value([p for p in state["players"] if p != "You"][0])

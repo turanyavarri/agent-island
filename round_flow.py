@@ -73,12 +73,33 @@ def chat_line(state, convo, actor, text, services, audience):
     state["dialogue_log"][-1]["clock"] = None
     if HUMAN in audience:
         state["events"].append(message)
+    elif convo["kind"] in ("partner", "vote_huddle") and set(convo["people"]) == set(state.get("_pair_chat", {}).get("listen") or []):
+        # A juror listening in, invisibly: only the player's own feed, memory and the record change.
+        state["events"].append(message)
+        state.setdefault("_heard", {}).setdefault(HUMAN, []).append(message)
+        state["dialogue_log"][-1]["watched"] = True
+        convo["visible_to_player"] = True  # the reveal won't list it as missed
+
+
+def is_juror(state):
+    return HUMAN in state.get("cast", []) and HUMAN not in state.get("players", [])
 
 
 def advance_chat(state, services, supplied, value):
     import game
     control = state["_pair_chat"]
     stage = control["stage"]
+    if (stage in ("partner", "vote_huddle") and "listen" not in control and is_juror(state)
+            and state.get("features", {}).get("detection")):
+        # From the jury box, the player may listen in on one pair's strategy chat (at the start of a
+        # round) and one pair's check-in (before the vote), or skip
+        if game.need_input(state, "jury_listen", value):
+            return
+        if value is not None and (type(value) is not int or not 0 <= value < len(state["pairs"])):
+            raise ValueError("Pick a pair to listen to, or none.")
+        control["listen"] = sorted(state["pairs"][value]) if value is not None else []
+        state["waiting_for"] = None
+        return
     if control["index"] == len(control["queue"]):
         if stage == "vote_huddle":
             game.move_to(state, "vote")

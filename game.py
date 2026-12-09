@@ -1660,6 +1660,8 @@ def read_player_input(state, services):
             print("Choose a listed number, or type skip.")
     if kind == "jury_watch":
         return True
+    if kind == "jury_listen":
+        return None  # the terminal juror doesn't listen in
     if kind == "notebook":
         return None  # Optional notebook: the terminal skips; the web form collects it.
     if kind == "vote_huddle":

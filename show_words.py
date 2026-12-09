@@ -533,7 +533,7 @@ HELPING_HAND_TIPS = {
     "partner_huddle_reply": "{partner} told you who they'd send home. Tell them yours, and why. You don't have to agree.",
     "vote": "On your ballot: {options}. Which pair is the biggest threat to you and {partner}?",
     "vote_results": "In a tie, Caesar decides and says why. Whoever goes home joins the jury and votes at the final.",
-    "jury_box": "You're on the jury: watch who talks to whom. At the final, you'll help pick the winner.",
+    "jury_box": "You're on the jury: each hour, pick a room to watch. You hear everything said there, but nobody knows you're watching, and you can't talk to anyone. At the final, you'll help pick the winner.",
     "final_pitches": "Keep it short: one good moment you shared with the jury, and why your pair played well together.",
     "final_pitches_juror": "Listen for who played fair with you, and who didn't.",
     "deliberation": "Talk about who played the best game, and who played you. You don't have to agree.",

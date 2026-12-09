@@ -110,7 +110,7 @@ def build_scenes(record, show_unheard=False):
             add({"kind": "notice", "text": f"{mover} {verb} to the {notice.get('room')}"})
 
     for entry in record.get("dialogue_log") or []:
-        heard = HUMAN_NAME in (entry.get("listeners") or [])
+        heard = HUMAN_NAME in (entry.get("listeners") or []) or entry.get("watched")  # a juror watching the room
         if not heard and not show_unheard:
             continue
         round_number, clock, scope = entry.get("round"), entry.get("clock"), entry.get("scope")

@@ -30,6 +30,7 @@ import island
 import llm
 import screen_extras
 import casting_board
+import island_engine
 import pixel_avatars
 import replay
 import show_words
@@ -1348,6 +1349,8 @@ def show_island():
     state = st.session_state.state
     view = island.agent_view(state, HUMAN_NAME) if HUMAN_NAME in state["players"] else None
     my_room = next((r for r, people in state["rooms"].items() if HUMAN_NAME in people), None)
+    if my_room is None and HUMAN_NAME in state.get("cast", []):  # a juror: mark the room they're watching
+        my_room = island_engine.watched_room(state) if "_island" in state else None
     can_act = state["waiting_for"] == "island_action" and view is not None and players_turn()
     menu = human.island_menu(view, st.session_state.services["names"]) if can_act else []
     actions = [action for _, action in menu]
@@ -1374,7 +1377,8 @@ def room_card(state, room, mine, actions, in_convo):
     key, _ = ROOM_STYLE[room]
     people = state["rooms"].get(room, [])
     with st.container(key=f"room_{key}{'_mine' if mine else ''}"):
-        here = "<span class='ai-here'>YOU ARE HERE</span>" if mine else ""
+        juror = HUMAN_NAME not in state.get("players", [])
+        here = f"<span class='ai-here'>{'YOU ARE WATCHING' if juror else 'YOU ARE HERE'}</span>" if mine else ""
         talks = ""
         for convo in state["convos"]:
             if convo["room"] == room:
@@ -1448,11 +1452,19 @@ def show_island_side():
     if players_turn():
         helping_hand_line()
     if state["waiting_for"] == "jury_watch" and players_turn():
+        watching = island_engine.watched_room(state)
+        names = st.session_state.services["names"]
         with st.container(key="panel_turn"):
-            st.markdown(f"<div class='ai-kicker'>You're on the jury</div><div class='ai-h'>The jury box</div>"
+            st.markdown(f"<div class='ai-kicker'>You're on the jury</div><div class='ai-h'>Where do you watch this hour?</div>"
                         f"<div class='ai-tip'>{esc(show_words.TIPS['jury_box'])}</div>", unsafe_allow_html=True)
-            if st.button("Watch next hour", type="primary", width="stretch"):
-                submit(True)
+            def who(room):
+                here = [names.get(p, p) for p in state["rooms"].get(room, [])]
+                return f"{room} · {', '.join(here) if here else 'empty'}"
+            room = st.radio("Room to watch", list(island.ROOMS), index=list(island.ROOMS).index(watching),
+                            format_func=who, key=f"jury_room_{state['round']}_{state['clock']}",
+                            label_visibility="collapsed")
+            if st.button(f"Watch the {room}", type="primary", width="stretch"):
+                submit(room)
         show_whispers(None)
         return
     my_convo = next((c for c in state["convos"] if HUMAN_NAME in c["people"]), None)
@@ -1786,6 +1798,26 @@ def show_turn():
             st.caption("A free, private check-in before voting. You each get two lines, and you don't have to agree.")
             if st.button("Talk with my partner", type="primary", key="join_vote_huddle"):
                 submit(True)  # part of every round: no skip button
+    elif kind == "jury_listen":
+        stage = state.get("_pair_chat", {}).get("stage")
+        with st.container(key="panel_turn"):
+            if stage == "partner":
+                card_heading("You're on the jury", "Listen in on a strategy chat?")
+                st.caption("Every pair plans the round together before Island Time. Pick one to listen to. "
+                           "Nobody knows you're there, and you can't say anything.")
+            else:
+                card_heading("You're on the jury", "Listen in before the vote?")
+                st.caption("Every pair has a private check-in before voting. Pick one to listen to. "
+                           "Nobody knows you're there, and you can't say anything.")
+            names = st.session_state.services["names"]
+            options = list(range(len(state["pairs"]))) + [None]
+            choice = st.radio("Pair to listen to", options, key=f"jury_listen_{state['round']}_{stage}",
+                              format_func=lambda i: "Don't listen in" if i is None
+                              else human.format_pair(state["pairs"][i], names),
+                              label_visibility="collapsed")
+            if st.button("Listen in" if choice is not None else ("Skip to Island Time" if stage == "partner" else "Skip to the vote"), type="primary",
+                         width="stretch", key="jury_listen_go"):
+                submit(choice)
     elif kind in ("partner_line", "jury_line", "vote_huddle_line"):
         pair_chat_turn(kind)
     elif kind == "vote":
@@ -2028,7 +2060,7 @@ def missed_conversations(state, name_of=lambda role: role):
               and not c.get("visible_to_player", False)]
     fire_pit = {}
     for row in state.get("dialogue_log") or []:
-        if row.get("scope") == "room" and HUMAN_NAME not in (row.get("listeners") or []):
+        if row.get("scope") == "room" and HUMAN_NAME not in (row.get("listeners") or []) and not row.get("watched"):
             fire_pit.setdefault((row.get("round"), row.get("clock")), []).append(row)
     for (round_number, clock), said in fire_pit.items():
         missed.append({"people": list(dict.fromkeys(r["speaker"] for r in said)), "round": round_number,
