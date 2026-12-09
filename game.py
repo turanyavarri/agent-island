@@ -240,6 +240,9 @@ def show(name, names):
     return names.get(name, name)
 
 
+BALLOT_HEADING = "Tonight's ballot:"  # shown above the pairs right before a vote
+
+
 def format_pairs(pairs, names):
     # Player-facing, so pairs are numbered from 1 (the code still counts from 0)
     return "\n".join(
@@ -1127,6 +1130,7 @@ def _step(state, services, player_input=NO_INPUT):
             if next_phase == "vote":
                 state["votes"] = {}
 
+                state["events"].append(BALLOT_HEADING)
                 state["events"].append(
                     format_pairs(state["pairs"], names)
                 )

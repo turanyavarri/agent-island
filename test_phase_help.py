@@ -126,6 +126,46 @@ class GroundingTests(unittest.TestCase):
         self.assertTrue(all("No elimination vote has happened yet" in q for q in seen))
         self.assertEqual(len(seen), 2)
 
+    def test_contestants_decide_for_themselves_whether_to_walk_out(self):
+        from unittest.mock import patch
+        import llm
+        weights = {"listen": 1, "say": 1, "start": 1, "join": 1, "leave": 1, "move": 1}
+        convo = {"id": 2, "people": ["You", "Charmer"], "lines": [], "room": "Kitchen"}
+        game = {"convos": [convo], "rooms": {"Kitchen": ["You", "Charmer"]}, "opinions": {}}
+        legal = {"stay": True, "leave": True}
+        asked = []
+        with patch.object(llm, "FAKE_AI", False), patch.dict(agents.SHOW_NAMES, {"You": "Julia"}):
+            for reply, expected in (("LEAVE", "leave"), ("STAY", "listen"), ("hmm", "listen")):
+                with patch.object(agents, "ask_ai", side_effect=lambda i, q, **k: asked.append(q) or reply):
+                    self.assertEqual(agents.choose_from_options("Charmer", game, legal, weights)["action"], expected)
+        self.assertIn("Julia just pulled you aside", asked[0])
+
+    def test_nobody_talks_to_an_empty_fire_pit(self):
+        weights = {"listen": 1, "say": 50, "start": 1, "join": 1, "leave": 1, "move": 1}
+        alone = {"convos": [], "rooms": {"Fire Pit": ["Loyalist"]}, "opinions": {}}
+        speak = {"stay": True, "speak": True}
+        picks = {agents.choose_from_options("Loyalist", alone, speak, weights)["action"] for _ in range(40)}
+        self.assertNotIn("say", picks)
+        alone["rooms"]["Fire Pit"].append("Paranoid")
+        picks = {agents.choose_from_options("Loyalist", alone, speak, weights)["action"] for _ in range(40)}
+        self.assertIn("say", picks)
+
+    def test_only_the_last_line_is_told_nobody_can_answer(self):
+        from unittest.mock import patch
+        seen = []
+        lines = ["Abel: one.", "Justin: two.", "Abel: three."]
+        with patch.object(agents, "ask_ai", side_effect=lambda i, q, **k: seen.append(q) or "Hi."):
+            for so_far in (lines[:1], lines):
+                agents.agent_partner_line("Charmer", {"people": ["Charmer", "Loyalist"], "lines": so_far,
+                                                      "round": 1, "kind": "vote_huddle"}, {})
+            for left in (2, 1):
+                agents.agent_say("Charmer", {"people": ["Charmer", "Villain"], "room": "Hammocks",
+                                             "lines": lines[:4 - left], "lines_left": left}, {"round": 1, "pairs": []})
+            agents.agent_deliberation_line("Charmer", {"people": ["Charmer", "Loyalist"], "lines": lines},
+                                           {}, [], [], "pair")
+        told = ["THIS IS THE LAST LINE" in q for q in seen]
+        self.assertEqual(told, [False, True, False, True, True])
+
     def test_the_pre_vote_check_in_knows_the_vote_is_next(self):
         from unittest.mock import patch
         seen = []

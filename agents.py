@@ -1079,6 +1079,17 @@ def game_progress(game, heard=None):
             "events that really happened: if it isn't in the conversation above or your own notes, it didn't happen.")
 
 
+PAIR_CHAT_LINES = 4  # partner chats, pre-vote check-ins and jury chats: 4 lines, 2 each
+
+
+def last_line_note(remaining):
+    """Told only on the final line of a chat, so nobody ends on a question that can't be answered."""
+    if remaining != 1:
+        return ""
+    return ("\n\nTHIS IS THE LAST LINE OF THIS CHAT: nobody can reply after you. Don't ask a question or "
+            "wait for an answer. Close it out: a decision, a promise, a warning or a parting shot.")
+
+
 def agent_say(agent, convo, game):
     room = convo.get("room", PUBLIC_ROOM)
     others = [p for p in convo.get("people", []) if p != agent]
@@ -1105,6 +1116,8 @@ def agent_say(agent, convo, game):
         "Reply with only what you say out loud, without your name in front."
     )
     question += game_progress(game)
+    if len(others) == 1:  # a private 1-on-1 has a fixed number of lines
+        question += last_line_note(convo.get("lines_left"))
     question += partner_line(agent, game.get("pairs", []))
     question += opinion_text(agent, game.get("opinions", {}).get(agent), about=others or None)
     memory = game.get("memory") or {}
@@ -1389,6 +1402,31 @@ def was_called_out(agent, game):
     return False
 
 
+# Staying in a private chat or walking out is the contestant's own call (not a dice roll),
+# made in character from the chat so far and how they feel about the other person.
+def wants_to_leave(agent, convo, game):
+    others = [p for p in convo.get("people", []) if p != agent]
+    who = names_text(others)
+    lines = convo.get("lines", [])
+    if lines:
+        so_far = "The chat so far:\n" + "\n".join(lines[-8:])
+    elif convo.get("people", [agent])[0] != agent:
+        so_far = f"{who} just pulled you aside. Nobody has said anything yet."
+    else:
+        so_far = f"You just pulled {who} aside. Nobody has said anything yet."
+    instructions = f"Your name on the show is {SHOW_NAMES[agent]}. " + GAME_RULES + " " + PERSONALITIES[agent]
+    question = (
+        f"You're in a private chat with {who} at the {convo.get('room', 'island')}. {so_far}\n\n"
+        "Do you stay in this chat or walk away? Walking away is noticed and can be read as a snub, "
+        "but it frees you to go elsewhere. Decide the way your personality really would.\n"
+        "Reply with exactly one word: STAY or LEAVE."
+    )
+    question += opinion_text(agent, game.get("opinions", {}).get(agent), about=others or None)
+    question += notes_text(game.get("notes", {}).get(agent, [])[-2:])
+    reply = (ask_ai(instructions, question, max_tokens=40) or "").upper()
+    return "LEAVE" in reply and "STAY" not in reply  # anything unclear means they stay
+
+
 # Same idea as choose_action, but only from the engine's legal options:
 #   {"stay": bool, "move_to": [rooms], "start_with": [role keys], "leave": bool, "speak": bool}
 def choose_from_options(agent, game, legal, weights, rng=random):
@@ -1397,6 +1435,10 @@ def choose_from_options(agent, game, legal, weights, rng=random):
         options.append((weights["listen"], {"action": "listen"}))
 
     my_convo = convo_of(agent, game)
+    import llm  # simulated replies keep the old dice roll; a real game asks the contestant
+    if legal.get("leave") and my_convo and not llm.FAKE_AI:
+        return ({"action": "leave", "convo": my_convo.get("id")} if wants_to_leave(agent, my_convo, game)
+                else {"action": "listen"})
     if legal.get("leave") and my_convo:
         dislike = sum(
             1 for p in my_convo["people"]
@@ -1404,7 +1446,8 @@ def choose_from_options(agent, game, legal, weights, rng=random):
         )
         options.append((weights["leave"] * (1 + dislike), {"action": "leave", "convo": my_convo.get("id")}))
 
-    if legal.get("speak"):
+    company = [p for p in (game.get("rooms") or {}).get(PUBLIC_ROOM, []) if p != agent]
+    if legal.get("speak") and company:  # nobody talks to an empty Fire Pit
         # Much more likely to speak up if someone at the Fire Pit just said your name,
         # so people actually answer each other instead of talking past each other.
         say_weight = weights["say"] * (5 if was_called_out(agent, game) else 1)
@@ -1642,6 +1685,7 @@ def agent_partner_line(agent, convo, game):
     )
     question += (game_progress(game) if game.get("round") else  # the chat records its round
                  game_progress({"round": convo.get("round")}, heard=game.get("transcript", [])))
+    question += last_line_note(PAIR_CHAT_LINES - len(convo.get("lines", [])))
     question += opinion_text(agent, game.get("opinions", {}).get(agent))
     question += memory_text(game.get("transcript", []), game.get("notes", {}).get(agent, []),
                             exclude=convo.get("lines", []))
@@ -1681,6 +1725,7 @@ def agent_deliberation_line(agent, convo, game, finalists, pitches, stage="pair"
         "who treated you well, who betrayed you, who played the best game. "
         "Reply with only what you say out loud, without your name in front."
     )
+    question += last_line_note(PAIR_CHAT_LINES - len(convo.get("lines", [])))
     question += opinion_text(agent, game.get("opinions", {}).get(agent),
                              about=[p for pair in finalists for p in pair])
     question += memory_text(game.get("transcript", []), game.get("notes", {}).get(agent, []),

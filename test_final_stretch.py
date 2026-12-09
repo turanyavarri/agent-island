@@ -142,6 +142,15 @@ class FinalStretchTests(unittest.TestCase):
             firsts.update(row["people"][0] == "You" for row in with_human if row is not opening)
         self.assertEqual(firsts, {True, False})  # later chats: sometimes the human starts, sometimes not
 
+    def test_the_pairs_before_a_vote_have_a_ballot_heading(self):
+        seen = []
+        def spy(state):
+            if state["phase"] == "vote" and not seen:
+                seen.extend(state["events"])
+        drive("quick", spy=spy)
+        at = seen.index(game.BALLOT_HEADING)
+        self.assertTrue(seen[at + 1].startswith("Pair 1: "))  # the heading sits right above the pairs
+
     def test_partner_context_excludes_other_private_notes_guesses_and_coaching(self):
         state = game.new_game()
         state.update(notes={"Charmer": ["OWN"], "Villain": ["OTHER-SECRET"]},

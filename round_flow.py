@@ -83,6 +83,7 @@ def advance_chat(state, services, supplied, value):
         if stage == "vote_huddle":
             game.move_to(state, "vote")
             state["votes"] = {}
+            state["events"].append(game.BALLOT_HEADING)  # so the list doesn't read as part of the chat
             state["events"].append(game.format_pairs(state["pairs"], services["names"]))
             return
         if stage == "partner":
@@ -207,6 +208,7 @@ def confessionals(state, services):
         else:
             game.move_to(state, "vote")
             state["votes"] = {}
+            state["events"].append(game.BALLOT_HEADING)  # so the list doesn't read as part of the chat
             state["events"].append(game.format_pairs(state["pairs"], services["names"]))
 
 
