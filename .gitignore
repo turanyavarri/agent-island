@@ -29,3 +29,7 @@ logs/
 # Local development scripts
 apply_*_update.py
 check_hailey_dylan.py
+
+# Editor and local tool folders
+.vscode/
+.agents/
