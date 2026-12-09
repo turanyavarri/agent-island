@@ -138,7 +138,7 @@ class WebIntegrationTests(unittest.TestCase):
             text = " ".join(m.value for m in at.markdown)
             assert "What Caesar noticed" in text or "keeping" in text, "Caesar's notebook is empty"
             assert "Round 1" in text, "the player's notebook is empty"
-            overheard = [e.label for e in at.expander if "Fire Pit, 2 pm" in e.label]
+            overheard = [e.label for e in at.expander if e.label.startswith("Round 1 · Fire Pit, 2 pm")]
             assert overheard and overheard[0].endswith("mentions you"), [e.label for e in at.expander]
             assert "Bella won!" in " ".join(m.value for m in at.markdown) or not any(
                 "You" in pair for pair in [replay.load(mode)["winner"]])

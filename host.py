@@ -26,7 +26,7 @@ Functions other files use:
     host_predict(transcript, pairs, immune_pairs=None, memory=None)
                                                 -> Caesar's secret prediction (pair number), with retrieval
     host_interview_question(name, intro)        -> Caesar's question, built on their self-intro (str)
-    host_interview_close(name, lines, answers)  -> {"reaction": str, "entry": notebook entry or None}
+    host_interview_close(name, lines, answers, earlier=None) -> {"reaction": str, "entry": notebook entry or None}
 """
 
 import random
@@ -761,14 +761,17 @@ def host_interview_question(name, intro, rng=random):
     return reply
 
 
-def host_interview_close(name, lines, answers):
+def host_interview_close(name, lines, answers, earlier=None):
     """Caesar's public reaction plus his private notebook entry, in one AI call.
     lines: the whole interview so far, like ["Caesar: ...", "Selena: ..."]
     answers: just this contestant's own lines, self-intro included (the quote must come from these).
     Returns {"reaction": str, "entry": {observation, quote, storyline, aside} or None}."""
     who = host_name(name)
+    # The interviews he has actually heard tonight, so any callback is to something real.
+    # The first interview has none, so there is nothing to compare to.
+    heard = ("Earlier interviews tonight:\n" + "\n".join(earlier) + "\n\n") if earlier else ""
     question = (
-        "OPENING NIGHT. Your interview with " + who + ":\n" + "\n".join(lines)
+        "OPENING NIGHT. " + heard + "Your interview with " + who + ":\n" + "\n".join(lines)
         + "\n\nTwo things, in one JSON reply.\n"
         f"1. \"reaction\": your closing line to {who}, out loud, in front of everyone (1-2 short "
         "sentences): witty, warm or pointed, reacting to what they actually said.\n"
@@ -777,7 +780,8 @@ def host_interview_close(name, lines, answers):
         "   \"quote\": their most telling words, copied exactly from their answers\n"
         "   \"storyline\": a hunch about how this could play out once pairs form (a guess, not a fact)\n"
         "   \"aside\": one teasing line to the viewer at home about them, neutral, never advice\n"
-        "Only use what was said out loud. Never name a personality type, a secret, a strategy, "
+        "Only use what was said out loud, and only mention other contestants or interviews shown above. "
+        "Never name a personality type, a secret, a strategy, "
         "or speculate about who might be human. "
         'Reply as JSON: {"reaction": "...", "observation": "...", "quote": "...", '
         '"storyline": "...", "aside": "..."}'

@@ -878,8 +878,12 @@ def advance_interview(state, services, player_input):
     # Line 4: Caesar's reaction and his notebook card
     elif callable(close):
         own_lines = ([intros[name]] if name in intros else []) + answers
+        extra = {}  # the interviews already heard tonight, for closers that take them (Caesar's does)
+        if "earlier" in inspect.signature(close).parameters:
+            logs = state.get("interview_log") or {}
+            extra["earlier"] = [line for role in order[:state["turn_index"]] for line in logs.get(role, [])]
         with redirect_stdout(io.StringIO()):
-            result = close(name, log[:], own_lines)
+            result = close(name, log[:], own_lines, **extra)
         reaction = checked_text(result.get("reaction") or "Thank you, darling.")
         public_line(state, "Caesar", reaction)
         log.append(f"Caesar: {reaction}")

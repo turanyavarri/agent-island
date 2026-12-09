@@ -309,5 +309,40 @@ class LoadingWordsTests(unittest.TestCase):
         self.assertNotIn("island is talking", repr(show_words.LOADING).lower())
 
 
+
+class InterviewOrderTests(unittest.TestCase):
+    def test_caesar_sees_only_the_interviews_he_has_actually_heard(self):
+        from unittest.mock import patch
+        import llm
+        seen = []
+        reply = {"reaction": "Bold start.", "observation": "Confident.", "storyline": "Watch them.",
+                 "quote": "I run things.", "aside": "Hm."}
+        with patch.object(llm, "FAKE_AI", False), \
+                patch.object(host, "ask_ai_json", side_effect=lambda i, q, **k: seen.append(q) or reply):
+            host.host_interview_close("Villain", ["Caesar: Q?"], ["I run things."], earlier=[])
+            host.host_interview_close("Villain", ["Caesar: Q?"], ["I run things."],
+                                      earlier=["Abel: Hi, I'm Abel.", "Caesar: Welcome, Abel."])
+        self.assertNotIn("Earlier interviews", seen[0])  # the first one: nothing to compare to
+        self.assertIn("Earlier interviews tonight:\nAbel: Hi, I'm Abel.", seen[1])
+        self.assertTrue(all("only mention other contestants or interviews shown above" in q for q in seen))
+
+    def test_the_engine_hands_caesar_the_interviews_before_this_one(self):
+        heard = []
+        def close(person, lines, said, earlier=None):
+            heard.append((person, list(earlier)))
+            return {"reaction": "Thanks.", "entry": None}
+        state, services = services_with_caesar([])
+        services["interview_close"] = close
+        state["island_mode"] = "quick"
+        for _ in range(80):
+            if state["phase"] == "pairing":
+                break
+            game.step(state, services, "My human answer." if state["waiting_for"] == "intro" else game.NO_INPUT)
+        order = state["interview_order"]
+        self.assertEqual(heard[0], (order[0], []))  # the first interview: nothing heard yet
+        for n, (person, earlier) in enumerate(heard):
+            self.assertEqual(person, order[n])
+            self.assertEqual(earlier, [l for r in order[:n] for l in state["interview_log"][r]])
+
 if __name__ == "__main__":
     unittest.main()
