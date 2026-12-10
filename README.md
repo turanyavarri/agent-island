@@ -435,9 +435,9 @@ Agent Island was built collaboratively by three Rutgers IEEE ML/AI Fellows. The 
 
 | | **Primary areas** |
 |---|---|
-| **Turanya** | The initial Island Time concept, Streamlit interface, multi-provider model layer and core reveal views |
-| **Julia** | Game design and social mechanics, contestant AI and Caesar's RAG, personality and memory evaluations, playtest-driven redesigns, public release and replays |
-| **Bella** | Deterministic game engine, transactional AI steps, information boundaries, gameplay evaluator and much of the test suite |
+| **Turanya** | Island Time concept, Streamlit interface, model integration and core reveal views |
+| **Julia** | Game design, multi-agent AI, experimental evaluation, playtest redesigns and public release |
+| **Bella** | Game engine, state management, information boundaries, gameplay evaluation and automated testing |
 
 ### Turanya: Island Time concept, Streamlit interface and model integration
 
@@ -450,17 +450,14 @@ Agent Island was built collaboratively by three Rutgers IEEE ML/AI Fellows. The 
 
 ### Julia: Game design, multi-agent AI, research and public release
 
-- Expanded the shared game concept into a structured social strategy experience, developing its rules, phases and social mechanics, including Island Time's clock and per-round action limits, send-home voting, partner wishes, the jury, the final and the two complementary victory conditions.
-- Built the contestant AI (`agents.py`): seven psychological profiles with personality-weighted behaviors; information-scoped prompts with a bounded window of recent experience and a persistent personal notepad; evolving interpersonal opinions; reflection, voting and human-identification decisions with strictly validated outputs.
-- Built Caesar (`host.py`, `caesar_memory.py`): episodic RAG with plain-Python TF-IDF and cosine-similarity retrieval and code-checked evidence citations; personalized interviews; preference-weighted pairing; risk-ranked immunity; secret predictions and tie-break decisions.
-- Designed and ran the personality evaluation: a blind seven-way classification test (chance 14.3%, n = 126 lines per version) whose results drove iterative character rewrites (67% → 83% single-line accuracy), plus a traditional ML baseline (TF-IDF classifiers with leave-one-scenario-out splits). Designed and ran LLM-judged in-character and invented-event checks and a matched, judge-blinded ablation of Caesar's retrieval on identical game history.
-- Ran an information-leak audit and closed shortcuts that let agents identify the human without reasoning about behavior (positional ordering, bio writing style, giveaway names).
-- Ran playtests before and after Demo Day and implemented redesigns and fixes informed by both her own and Turanya's playtesting: one-hour private chats, the partner's private pitch suggestion, the pre-vote check-in, phase guidance, the word-only reveal and customizable pixel-art player avatars.
-- Extended gameplay after Demo Day with a jury box (eliminated players watch a room each hour and listen in on a pair's strategy chat and check-in), a freshly shuffled cast each game with introductions built from each contestant's casting picks, and AI-decided walkouts from private chats.
-- Developed the checkpoint-based replay system, reusing the existing game interface to reconstruct historical island maps, conversations and movements hour by hour, with progressively revealed transcripts and notebooks. Played, recorded and curated two complete live-AI games showcasing Quick and Standard modes.
-- Refined the public-facing interface and player experience with a welcome banner, casting-call opening, expressive stage headings, hour indicators, outcome-specific finale celebrations, accessible animations, individual secret-guess cards, expanded reveal sections and a closing experience.
-- Led the post-Demo Day public release, integrating the recorded replays and interactive simulated preview, adding safeguards against accidental paid API calls, improving session isolation, correcting gameplay and replay edge cases, and expanding regression and integration coverage.
-- Wrote the original AI-to-engine adapters, player-facing wording, demo and presenter modes, and project documentation. Redesigned the README for public accessibility with visual branding, gameplay screenshots, spoiler protection, research highlights and clearer evaluation and deployment documentation.
+- Expanded the shared game concept by developing its rules, phases and social mechanics, including Island Time's clock and per-round action limits, send-home voting, partner wishes, the jury, the final and the two complementary victory conditions.
+- Built the contestant AI (`agents.py`): seven psychological profiles, personality-weighted behaviors, information-scoped prompts, bounded conversational memory, persistent personal notepads, evolving interpersonal opinions and validated reflection, voting and human-identification decisions.
+- Built Caesar (`host.py`, `caesar_memory.py`): episodic RAG using plain-Python TF-IDF and cosine-similarity retrieval with code-checked evidence citations; personalized interviews, preference-weighted pairing, risk-ranked immunity, secret predictions and tie-break decisions.
+- Designed and ran the personality and memory evaluations: blind seven-way classification (chance 14.3%, n = 126 lines per version; 67% → 83% single-line accuracy after iterative rewrites), traditional ML baselines with leave-one-scenario-out splits, LLM-judged consistency and invented-event checks, and a matched, judge-blinded retrieval ablation. Audited and corrected information leaks involving positional ordering, bio writing style and giveaway names.
+- Ran playtests before and after Demo Day and implemented redesigns informed by both her own and Turanya's playtesting: one-hour private chats, partner pitch suggestions, pre-vote check-ins, phase guidance, descriptive reveal views and customizable pixel-art avatars.
+- Extended gameplay after Demo Day with an interactive jury box, randomized casting, personalized contestant introductions and AI-decided private chat walkouts. Refined the interface with expressive stage headings, hour indicators, outcome-specific celebrations, expanded reveal views and a cohesive welcome-to-finale experience.
+- Led the public release: developed chronological checkpoint replays with historical map reconstruction and paced transcripts and notebooks; recorded and curated two complete live-AI games; integrated the simulated preview; added API cost safeguards, improved session isolation, corrected edge cases and expanded regression and integration coverage.
+- Wrote the original AI-to-engine adapters, player-facing wording, demo and presenter modes, and project documentation. Redesigned the README with visual branding, gameplay screenshots, research highlights and clearer evaluation, reproducibility and deployment documentation.
 
 ### Bella: Game engine and system engineering
 
