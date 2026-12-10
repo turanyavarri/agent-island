@@ -431,17 +431,16 @@ Human playtesting finds experience problems; the automated suite keeps fixes fro
 
 ## Contributors
 
-Agent Island was built collaboratively by three Rutgers IEEE ML/AI Fellows. The three of us came up with Agent Island together, and work overlapped across design, implementation, integration and testing.
+Agent Island was built collaboratively by three Rutgers IEEE ML/AI Fellows. The three of us developed the concept together, with overlapping contributions across design, implementation, integration and testing.
 
-| | Primary areas |
+| | **Primary areas** |
 |---|---|
-| **Turanya** | The Island Time concept, the Streamlit interface, the multi-provider model layer, the reveal's core views |
-| **Julia** | The full game design, the contestant AI and Caesar's RAG, the personality and memory evaluations, playtest redesigns, the public preview and replays |
-| **Bella** | The deterministic game engine, transactional AI steps, information boundaries, the gameplay evaluator and much of the test suite |
+| **Turanya** | The initial Island Time concept, Streamlit interface, multi-provider model layer and core reveal views |
+| **Julia** | Game design and social mechanics, contestant AI and Caesar's RAG, personality and memory evaluations, playtest-driven redesigns, public release and replays |
+| **Bella** | Deterministic game engine, transactional AI steps, information boundaries, gameplay evaluator and much of the test suite |
 
-In more detail:
+### Turanya: Island Time concept, Streamlit interface and model integration
 
-**Turanya: Island Time concept, Streamlit interface and model integration**
 - Came up with the initial Island Time concept and contributed to the game design.
 - Built the Streamlit application on top of the engine's step-by-step game loop: session-state-driven screens for the island map, player and producer views, the welcome flow, How to Play, one-at-a-time interviews, result cards and jury rooms, with Click Next pacing that reveals the feed one line at a time.
 - Built the model layer (`llm.py`): one interface over Claude, Groq and Mistral (the live game runs on Claude); call timeouts and rate-limit backoff that honors provider retry hints; per-call-type output caps; recovery for empty or cut-off replies (retry with more room, then keep only whole sentences); per-function token logging; and an offline simulated-reply mode that runs the whole game with no API key.
@@ -449,17 +448,22 @@ In more detail:
 - Built the human player's actions and inputs (`human.py`) and saved game records (`save.py`).
 - Ran playtests, including the recorded demo game used for the final evaluation.
 
-**Julia: game design, multi-agent AI and research**
-- Developed the idea into the full game design: structure, rules, phases and social mechanics, including fleshing out Island Time (the clock and per-round action limits), send-home voting, partner wishes, the jury and the final.
-- Built the contestant AI (`agents.py`): seven psychological profiles; information-scoped prompts built only from what each agent witnessed, with a bounded window of recent experience and a persistent personal notepad; reflection, voting and human-identification decisions with strictly validated outputs.
+### Julia: Game design, multi-agent AI, research and public release
+
+- Expanded the shared game concept into a structured social strategy experience, developing its rules, phases and social mechanics, including Island Time's clock and per-round action limits, send-home voting, partner wishes, the jury, the final and the two complementary victory conditions.
+- Built the contestant AI (`agents.py`): seven psychological profiles with personality-weighted behaviors; information-scoped prompts with a bounded window of recent experience and a persistent personal notepad; evolving interpersonal opinions; reflection, voting and human-identification decisions with strictly validated outputs.
 - Built Caesar (`host.py`, `caesar_memory.py`): episodic RAG with plain-Python TF-IDF and cosine-similarity retrieval and code-checked evidence citations; personalized interviews; preference-weighted pairing; risk-ranked immunity; secret predictions and tie-break decisions.
 - Designed and ran the personality evaluation: a blind seven-way classification test (chance 14.3%, n = 126 lines per version) whose results drove iterative character rewrites (67% → 83% single-line accuracy), plus a traditional ML baseline (TF-IDF classifiers with leave-one-scenario-out splits). Designed and ran LLM-judged in-character and invented-event checks and a matched, judge-blinded ablation of Caesar's retrieval on identical game history.
 - Ran an information-leak audit and closed shortcuts that let agents identify the human without reasoning about behavior (positional ordering, bio writing style, giveaway names).
-- Ran playtests, before Demo Day and after it, and implemented the redesigns and fixes that came out of both her own and Turanya's playtesting: one-hour private chats, the partner's private pitch suggestion, the pre-vote check-in, phase guidance, the word-only reveal and player avatars.
-- After Demo Day, added a jury box (eliminated players watch a room each hour and listen in on a pair's strategy chat and check-in), a freshly shuffled cast each game with introductions built from each contestant's casting picks, AI-decided walkouts from private chats, and checkpoint replays that rebuild the island map hour by hour from recorded moves.
-- Wrote the original AI-to-engine adapters, player-facing wording, demo and presenter modes, the public preview with replays of real games, and the project documentation.
+- Ran playtests before and after Demo Day and implemented redesigns and fixes informed by both her own and Turanya's playtesting: one-hour private chats, the partner's private pitch suggestion, the pre-vote check-in, phase guidance, the word-only reveal and customizable pixel-art player avatars.
+- Extended gameplay after Demo Day with a jury box (eliminated players watch a room each hour and listen in on a pair's strategy chat and check-in), a freshly shuffled cast each game with introductions built from each contestant's casting picks, and AI-decided walkouts from private chats.
+- Developed the checkpoint-based replay system, reusing the existing game interface to reconstruct historical island maps, conversations and movements hour by hour, with progressively revealed transcripts and notebooks. Played, recorded and curated two complete live-AI games showcasing Quick and Standard modes.
+- Refined the public-facing interface and player experience with a welcome banner, casting-call opening, expressive stage headings, hour indicators, outcome-specific finale celebrations, accessible animations, individual secret-guess cards, expanded reveal sections and a closing experience.
+- Led the post-Demo Day public release, integrating the recorded replays and interactive simulated preview, adding safeguards against accidental paid API calls, improving session isolation, correcting gameplay and replay edge cases, and expanding regression and integration coverage.
+- Wrote the original AI-to-engine adapters, player-facing wording, demo and presenter modes, and project documentation. Redesigned the README for public accessibility with visual branding, gameplay screenshots, spoiler protection, research highlights and clearer evaluation and deployment documentation.
 
-**Bella: game engine and system engineering**
+### Bella: Game engine and system engineering
+
 - Built the deterministic game engine (`game.py`, `island.py`, `round_flow.py`, `island_engine.py`): game state, turn scheduling and phase progression as a resumable step loop that pauses for player input.
 - Made AI-dependent steps transactional: actions run on a staged copy of the state and commit only on success, so a failed or retried model call never leaves a partial result, and retries reuse decisions already made.
 - Implemented pairing, immunity, ballot validation, elimination, Caesar-decided ties and the jury final, plus partner wishes, human detection and per-round opinion snapshots that feed the reveal.
@@ -467,7 +471,7 @@ In more detail:
 - Enforced information boundaries in the engine: per-agent private views, participant-only private conversations and jury visibility rules; unified the AI adapters across terminal and Streamlit play.
 - Built the gameplay evaluator (`evaluate.py`) and much of the automated regression suite, including isolating offline tests from live model calls.
 
-All three of us shared integration, debugging, playtesting, testing and preparing the final demonstration; the project depends on each of these areas.
+All three of us shared integration, debugging, playtesting, testing and preparing the final demonstration. Agent Island is the result of these complementary and overlapping contributions, and the project depends on each of these areas.
 
 ## Project status
 
