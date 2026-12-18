@@ -40,7 +40,7 @@ class ClickNextTests(unittest.TestCase):
         assert at.session_state["pace"] == "Click Next"  # the default
         at.text_input[0].set_value("Bella")
         at.text_input[1].set_value("I once won a pie-eating contest.")
-        for radio in at.radio[:3]:
+        for radio in at.radio[:4]:  # pronouns, then the three casting picks
             radio.set_value(radio.options[0])
         next(b for b in at.button if b.label == "Join the island").click().run()
         assert not at.exception, str(at.exception)
@@ -86,7 +86,7 @@ class ClickNextTests(unittest.TestCase):
         ui_test_steps.start_from_welcome(at)
         at.text_input[0].set_value("Bella")
         at.text_input[1].set_value("I once won a pie-eating contest.")
-        for radio in at.radio[:3]:
+        for radio in at.radio[:4]:  # pronouns, then the three casting picks
             radio.set_value(radio.options[0])
         next(b for b in at.button if b.label == "Join the island").click().run()
         html = lambda: " ".join(m.value for m in at.markdown)
@@ -95,7 +95,7 @@ class ClickNextTests(unittest.TestCase):
             assert not at.exception, str(at.exception)
             state = at.session_state["state"]
             buttons = {b.key: b for b in at.button}
-            if "Interview 1 of" in html():
+            if "interview 1 of" in html().lower():
                 saw_interview = True
                 assert "ai-iv-door" in html()
             if "Saved to Caesar's casting board" in html():
@@ -110,7 +110,7 @@ class ClickNextTests(unittest.TestCase):
                 at.text_area[0].set_value("Trust matters to me.")
                 next(b for b in at.button if b.label == "Answer Caesar").click().run()
             elif state["waiting_for"] == "partner_wish":
-                next(b for b in at.button if b.label == "Send wish to Caesar").click().run()
+                next(b for b in at.button if b.label == "Send wish to Caesar ▸").click().run()
             else:
                 raise AssertionError(state["waiting_for"])
         assert saw_interview and saw_saved
@@ -132,7 +132,7 @@ class ClickNextTests(unittest.TestCase):
         ui_test_steps.start_from_welcome(at)
         at.text_input[0].set_value("Bella")
         at.text_input[1].set_value("I juggle.")
-        for radio in at.radio[:3]:
+        for radio in at.radio[:4]:  # pronouns, then the three casting picks
             radio.set_value(radio.options[0])
         next(b for b in at.button if b.label == "Join the island").click().run()
         html = lambda: " ".join(m.value for m in at.markdown)
@@ -150,16 +150,18 @@ class ClickNextTests(unittest.TestCase):
                 at.text_area[0].set_value("Trust matters to me.")
                 next(b for b in at.button if b.label == "Answer Caesar").click().run()
             elif state["waiting_for"] == "partner_wish":
-                next(b for b in at.button if b.label == "Send wish to Caesar").click().run()
+                next(b for b in at.button if b.label == "Send wish to Caesar ▸").click().run()
             else:
                 raise AssertionError(state["waiting_for"])
-        assert "Partner chat with" in html()          # the chat is on the stage
-        assert "Caesar's coaching" in html()          # coaching beside it
-        coach = next(b for b in at.button if b.key == "coach_0")
-        coach.click().run()
-        assert not at.exception, str(at.exception)
+        assert "Private chat with" in html()          # the chat is on the stage
+        assert any(b.key == "coach_0" for b in at.button)  # Caesar's coaching beside it
         import show_words
-        assert at.text_area[0].value == show_words.PARTNER_COACHING[0]  # one click fills your line
+        at.text_area[0].set_value("Hi partner!")  # typed but not sent yet
+        next(b for b in at.button if b.key == "coach_0").click().run()
+        assert not at.exception, str(at.exception)
+        # the suggestion is added after what you typed; your unsent words are kept
+        assert at.text_area[0].value == "Hi partner! " + show_words.PARTNER_COACHING[0], at.text_area[0].value
+        assert at.session_state["state"]["waiting_for"] == "partner_line"  # nothing was sent
         ''')
 
     def test_result_lines_become_cards(self):
@@ -200,7 +202,7 @@ class ClickNextTests(unittest.TestCase):
         ui_test_steps.start_from_welcome(at)
         at.text_input[0].set_value("Bella")
         at.text_input[1].set_value("I juggle.")
-        for radio in at.radio[:3]:
+        for radio in at.radio[:4]:  # pronouns, then the three casting picks
             radio.set_value(radio.options[0])
         next(b for b in at.button if b.label == "Join the island").click().run()
         gate = at.session_state["engine_gate"]
@@ -233,7 +235,12 @@ class ClickNextTests(unittest.TestCase):
         assert any("twice" in m.value for m in at.markdown)        # Standard's How to Play
         next(b for b in at.button if b.key == "welcome_page_done").click().run()
         assert at.session_state["mode"] == "standard" and at.session_state["state"]["waiting_for"] == "name"
-        next(b for b in at.button if b.label == "New game").click().run()   # mid-game: back to the choice
+        next(b for b in at.button if b.key == "top_new").click().run()   # mid-game: asks first
+        assert "state" in at.session_state                                # nothing lost yet
+        at.button(key="new_game_cancel").click().run()
+        assert "state" in at.session_state                                # "Keep playing" keeps the game
+        next(b for b in at.button if b.key == "top_new").click().run()
+        at.button(key="new_game_confirm").click().run()                   # back to the choice
         assert "state" not in at.session_state
         assert "pick_quick" in {b.key for b in at.button}
         ''')

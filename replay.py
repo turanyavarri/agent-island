@@ -14,7 +14,7 @@ import json
 import os
 
 from game import HUMAN_NAME
-from island import ROOMS
+from island import ROOMS, ALL_ROOM_NAMES, rooms_for
 
 REPLAY_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "replays")
 REPLAY_FILES = {"standard": "standard.json", "quick": "quick.json"}
@@ -148,7 +148,7 @@ def build_scenes(record, show_unheard=False):
                     label = f"Group talk at the {room}" if room else "Group talk"
                 else:
                     who = _people(entry.get("participants") or [], shown)
-                    label = f"Private chat: {who}" + (f" · {room}" if room in ROOMS else "")
+                    label = f"Private chat: {who}" + (f" · {room}" if room in ALL_ROOM_NAMES else "")
                 add({"kind": "label", "text": label + (" (the human never heard this)" if not heard else ""),
                      "unheard": not heard})
         else:
@@ -225,6 +225,18 @@ def heard(entry):
     return HUMAN_NAME in (entry.get("listeners") or []) or bool(entry.get("watched"))
 
 
+def record_rooms(record):
+    """The four rooms this recording used: older games had a Kitchen where the Hot Tub is now."""
+    names = set((record.get("rooms") or {}).keys())
+    for snap in record.get("room_snapshots") or []:
+        names |= set((snap.get("rooms") or {}).keys())
+    for row in (record.get("action_notices") or []):
+        names |= {row.get("room"), row.get("origin")}
+    for row in (record.get("dialogue_log") or []):
+        names.add(row.get("room"))
+    return rooms_for(names)
+
+
 def rooms_at(record, round_number, clock):
     """Where everyone was at the END of hour `clock` of a round, as recorded.
     Returns (rooms, unknown, convos): rooms {room: [people]}, unknown [people whose room in that
@@ -234,12 +246,13 @@ def rooms_at(record, round_number, clock):
     every move is recorded with where the person came from, and every Island Time line with the
     room it was said in. Someone who never moved or spoke in a round that wasn't the last has no
     recorded room: they're returned in `unknown`, never guessed."""
+    room_set = record_rooms(record)
     notices = [n for n in record.get("action_notices") or [] if n.get("round") == round_number]
     convos = [{"people": list(n["people"]), "room": n["room"]} for n in notices
               if n.get("kind") == "start" and n.get("clock") == clock]
     for snap in record.get("room_snapshots") or []:
         if snap.get("round") == round_number and snap.get("clock") == clock:
-            return {room: list(snap["rooms"].get(room, [])) for room in ROOMS}, [], convos
+            return {room: list(snap["rooms"].get(room, [])) for room in room_set}, [], convos
     roster = roster_for(record, round_number)
     beats = int((record.get("settings") or {}).get("beats") or 6)
     start = {}
@@ -251,12 +264,12 @@ def rooms_at(record, round_number, clock):
     for entry in record.get("dialogue_log") or []:  # non-movers: the room they spoke or chatted in
         if entry.get("round") != round_number or entry.get("clock") is None or entry["clock"] >= beats:
             continue
-        if entry.get("room") in ROOMS:
+        if entry.get("room") in room_set:
             for person in [entry.get("speaker")] + list(entry.get("participants") or []):
                 if person in roster and person not in moved:
                     start.setdefault(person, entry["room"])
     for notice in notices:
-        if notice.get("kind") in ("start", "finished") and notice.get("room") in ROOMS:
+        if notice.get("kind") in ("start", "finished") and notice.get("room") in room_set:
             for person in notice.get("people") or []:
                 if person not in moved:
                     start.setdefault(person, notice["room"])
@@ -271,8 +284,8 @@ def rooms_at(record, round_number, clock):
         if notice.get("kind") == "move" and notice.get("clock") is not None and notice["clock"] <= clock:
             for person in notice.get("people") or []:
                 where[person] = notice.get("room")
-    rooms = {room: [p for p in roster if where.get(p) == room] for room in ROOMS}
-    unknown = [p for p in roster if where.get(p) not in ROOMS]
+    rooms = {room: [p for p in roster if where.get(p) == room] for room in room_set}
+    unknown = [p for p in roster if where.get(p) not in room_set]
     return rooms, unknown, convos
 
 

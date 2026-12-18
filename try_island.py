@@ -22,7 +22,7 @@ game = {
     "rooms": {
         "Fire Pit": ["You", "Charmer", "Loyalist"],
         "Beach": ["Villain", "Chaos Agent"],
-        "Kitchen": ["Observer"],
+        "Hot Tub": ["Observer"],
         "Hammocks": [],
     },
     "convos": [],

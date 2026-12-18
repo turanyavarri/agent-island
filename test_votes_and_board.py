@@ -377,7 +377,7 @@ class NotebookPanelTests(unittest.TestCase):
         ui_test_steps.start_from_welcome(at)
         at.text_input[0].set_value("Bella")
         at.text_input[1].set_value("I juggle.")  # the fun fact and the three picks are required
-        for radio in at.radio[:3]:
+        for radio in at.radio[:4]:  # pronouns, then the three casting picks
             radio.set_value(radio.options[0])
         next(b for b in at.button if b.label == "Join the island").click().run()
         html = lambda: " ".join(m.value for m in at.markdown)
@@ -395,7 +395,7 @@ class NotebookPanelTests(unittest.TestCase):
                 at.text_area[0].set_value("Trust matters to me.")
                 next(b for b in at.button if b.label == "Answer Caesar").click().run()
             elif state["waiting_for"] == "partner_wish":
-                next(b for b in at.button if b.label == "Send wish to Caesar").click().run()
+                next(b for b in at.button if b.label == "Send wish to Caesar ▸").click().run()
             else:
                 raise AssertionError(state["waiting_for"])
         next(b for b in at.button if b.key == "top_caesar").click().run()

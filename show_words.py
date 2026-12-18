@@ -19,7 +19,7 @@ House rules for these words:
 # ---------- the Island Time clock ----------
 # Quick runs 12 to 4 pm (4 steps), Standard 12 to 6 pm (6 steps), one hour per step.
 # step = the engine's clock number (state["clock"]), starting at 0 for 12 pm.
-# The last playable hour is 3 pm in Quick and 5 pm in Standard: that's last call.
+# The last hour is 3 pm in Quick and 5 pm in Standard: that's last call (a normal hour, announced).
 
 def hour_text(hour):
     """13 -> '1 pm', 12 -> '12 pm'."""
@@ -32,48 +32,46 @@ def clock_label(step, total_steps):
 
 
 def is_last_call(step, total_steps):
-    """The final hour: nobody moves or starts a chat. Chats finish within their own hour now."""
+    """The final hour: Caesar announces it, and it plays like any other hour."""
     return step == total_steps - 1
 
 
 # ---------- turn notices (one line each, shown as the island moves) ----------
 TURN_NOTICES = {
-    "your_turn_in_chat": "You're talking with {other}. Keep talking, or walk away?",
-    "your_turn_last_call": "Last call, {name}. No moving and no new chats: Island Time ends after this hour.",
+    "your_turn_in_chat": "{other} invited you to a private chat. Stay in the conversation, or leave and do something else?",
+    "your_turn_last_call": "Last call, {name}: it's the final hour. Make your last conversations count.",
     "their_move": "{who}'s turn: {pronoun} walks to the {room}.",
     "their_stay": "{who}'s turn: {pronoun} stays at the {room}.",
     "their_start": "{who}'s turn: {pronoun} pulls {other} aside at the {room}.",
-    "their_speak": "{who}'s turn: {pronoun} speaks up at the Fire Pit.",
+    "their_invite": "{who}'s turn: {pronoun} invites {other} to a private chat at the {room}.",
+    "decline": "{who} turns down the private chat with {other}.",
     "walkout": "{who} walks away from {other}.",
     "chat_done": "{who} and {other} finish their chat at the {room}.",
-    "last_call": "Last call! Island Time is ending: no moving and no new chats. Then it's the vote.",
-    "time_up": "Island Time is over. Back to the bonfire, darlings.",
+    "last_call": "Last call! This is the final hour of Island Time. The vote is approaching.",
+    "time_up": "Island Time is over. Back to the bonfire, everyone.",
 }
 
 
 def your_turn_text(name, at_fire_pit, can_move, can_start_chat):
     """'Your turn' that only offers what the player can actually do right now.
-    at_fire_pit: True if they're at the Fire Pit (they can speak there; no private chats).
-    can_move: moves left and not last call. can_start_chat: private chats left, someone
-    free in the room, and not last call."""
+    at_fire_pit: no private chats start there. can_move: moves left (and somewhere to go).
+    can_start_chat: an invitation left and someone free in the room."""
     options = []
-    if at_fire_pit:
-        options.append("speak up")
     if can_move:
-        options.append("walk somewhere")
+        options.append("move")
     if can_start_chat and not at_fire_pit:
         options.append("start a private chat")
-    options.append("stay put")
+    options.append("stay")
     if len(options) == 1:
-        return f"Your turn, {name}! Nothing left to do this hour but stay put."
+        return f"Your turn, {name}! Nothing to spend this hour: stay, then talk with whoever's here."
     listed = ", ".join(options[:-1]) + ", or " + options[-1]
     return f"Your turn, {name}! Pick ONE: {listed}."
 
 
-# How many moves and private chats are left (the top bar).
+# How many moves and private chat invitations are left (for this whole Island Time).
 def allowance_text(moves_left, chats_left):
     moves = f"{moves_left} move{'s' if moves_left != 1 else ''} left"
-    chats = f"{chats_left} private chat{'s' if chats_left != 1 else ''} left"
+    chats = f"{chats_left} invitation{'s' if chats_left != 1 else ''} left"
     return f"{moves} · {chats}"
 
 
@@ -82,13 +80,13 @@ def allowance_text(moves_left, chats_left):
 OPENING_SPEECH = (
     "And we're live! It's noon on Agent Island, the cameras are rolling, and what a cast we have today! "
     "{cast}, come on down and wave to the lovely people at home. "
-    "Let's get to know each other, shall we? First impressions count, darlings."
+    "Let's get to know each other, shall we? First impressions count."
 )
 
 
 # ---------- Caesar's phase intros (one line as each phase begins) ----------
 PHASE_INTROS = {
-    "interviews": "First impressions, darlings. Let's see who's made an entrance worth remembering.",
+    "interviews": "First impressions, everyone. Let's see who's made an entrance worth remembering.",
     "pairing": "You came here alone. From this moment on, your fate belongs to someone else, too.",
     "partner_chat": "A little privacy before the madness begins. Use it wisely.",
     "island_time": "Mingle, charm, scheme. Just remember, everyone has something to lose.",
@@ -97,15 +95,15 @@ PHASE_INTROS = {
     "final_pitches": "One last chance to convince the people you left behind.",
     "deliberation": "The tables have turned. The people you voted out now hold your fate.",
     "jury_vote": "The jury has heard enough. One more pair goes home.",
-    "reveal": "And now, darlings, the part I've been waiting for. Shall we see what really happened?",
+    "reveal": "And now, the part I've been waiting for. Shall we see what really happened?",
     "immunity": "One lucky pair gets a little breathing room.",
-    "last_call": "Last call, darlings! Island Time is nearly over.",
+    "last_call": "Last call! Island Time is nearly over.",
     "notebook": "Any interesting discoveries? Jot them down while they're fresh.",
-    "jury_box": "Your island vacation isn't quite over yet, darling.",
-    "vote_results": "The votes are in, darlings.",
-    "jury_result": "The jury has made its choice. But there's one little secret we haven't settled yet, darlings.",
+    "jury_box": "Your island vacation isn't quite over yet.",
+    "vote_results": "The votes are in.",
+    "jury_result": "The jury has made its choice. But there's one little secret we haven't settled yet.",
     "final_guesses": "One last guess from everyone. Who's been hiding in plain sight?",
-    "partner_huddle": "Before you send anyone packing, darlings, have a little word with your other half.",
+    "partner_huddle": "Before you send anyone packing, have a little word with your other half.",
 }
 
 
@@ -115,12 +113,12 @@ PHASE_INTROS = {
 # Turanya: don't read these directly; call phase_guide() below, which picks the right key
 # for the engine's phase and the right wording for a finalist, a juror or a voted-out player.
 YOUR_JOB = {
-    "interviews": "Meet the cast one at a time. When it's your turn, answer Caesar's question in your own words.",
+    "interviews": "Get to know the contestants and think about who you'd want as your partner. When it's your turn, answer Caesar's questions in your own words.",
     "pairing": "Caesar announces every pair. Find your partner, and notice who's with whom.",
     "immunity": "This pair is safe from elimination for this round only.",
     "partner_chat": "Plan privately with your partner before Island Time starts.",
-    "island_time": "Each hour you get ONE turn, and on it you pick ONE action. Use them to learn who to trust and who to send home.",
-    "last_call": "Island Time is ending: no more moves or new chats. Next come your notebook, a check-in with your partner, and the vote.",
+    "island_time": "Each hour: take your turn, then socialize. Use it to learn who to trust and who to send home.",
+    "last_call": "The final hour plays like any other: take your turn, then talk. Next come your notebook, a check-in with your partner, and the vote.",
     "notebook": "Write down your impressions, only you can see them. Or skip to continue.",
     "confessionals": "The other contestants are recording private confessionals: who do they think the human is? The vote is next.",
     "vote": "Vote to SEND ONE PAIR HOME. They join the jury, which picks the winner at the final.",
@@ -131,7 +129,7 @@ YOUR_JOB = {
     "jury_vote": "Vote to SEND ONE LAST PAIR HOME. The remaining pair wins the jury's vote.",
     "final_guesses": "Every other contestant makes one last private guess about who the human is.",
     "jury_result": "The remaining pair wins the jury's vote. One secret is still left: did anyone ever name the human?",
-    "reveal": "See who was who, every guess about the human, the chats you missed and what Caesar was thinking.",
+    "reveal": "See who was who, every guess about the human, the chats you missed and what Caesar wrote in his notebook.",
     "partner_huddle": "Talk the vote over with your partner. You each vote on your own, and you don't have to agree.",
 }
 
@@ -159,23 +157,23 @@ PHASE_POINTS = {
         "Every other pair is competition. Look at who got paired with whom.",
     ],
     "partner_chat": [
-        "Private and free: it doesn't use any of your Island Time chats.",
+        "Private and free: it doesn't use your Island Time invitations or messages.",
         "Agree on who to trust and who to watch. Stuck? Caesar's helping hand has questions.",
         "Your partner is a contestant too, and they're also guessing who the human is.",
     ],
     "island_time": [
-        ("Round {round}: noon to {end}. Your moves and private chats are back.", {"round2": True}),
-        "A turn is ONE action: move, start a private chat, speak at the Fire Pit, or stay. Moving and chatting "
-        "are separate turns: move now, talk to someone there next hour.",
-        ("This round you have {moves} and {chats}, for the whole Island Time, not each hour. "
-         "Staying and talking at the Fire Pit are free.", {}),
-        "Private chats happen at the Beach, Kitchen or Hammocks: 4 lines, 2 each, all in the same hour. "
-        "Being pulled aside doesn't use your chats.",
+        ("Round {round}: noon to {end}. Your moves and invitations are back.", {"round2": True}),
+        "Each hour has two steps. 1 · Take your turn: stay, move, or invite someone in your room to a "
+        "private chat. 2 · Socialize: once everyone has taken their turn, the conversations happen.",
+        ("You have {moves} and {chats} for this whole Island Time, not each hour. Saying yes to "
+         "someone's invitation doesn't use yours. Everyone sends up to 2 messages each hour, and can pass.", {}),
+        "The Fire Pit is public and has limited seats: first come, first served. Private chats happen at "
+        "the Beach, Hot Tub or Hammocks.",
         "Whoever gets voted out joins the jury that picks the winner, so make friends, not just targets.",
-        "At {last} it's last call: no more moving or new chats. Then comes the vote.",
+        "At {last} it's last call: the final hour. The vote is approaching.",
     ],
     "last_call": [
-        "No moving and no new chats this hour.",
+        "The final hour plays like any other: take your turn, then talk.",
         "Next: your notebook, a private check-in with your partner, then the vote.",
     ],
     "notebook": [
@@ -250,7 +248,7 @@ def phase_points(key, status=None, *, standard=False, round_number=1, immunity=F
     moves = settings.get("max_moves", 2 if standard else 1)
     chats = settings.get("max_convos", 2 if standard else 1)
     fill = {"moves": f"{moves} move{'s' if moves != 1 else ''}",
-            "chats": f"{chats} private chat{'s' if chats != 1 else ''}",
+            "chats": f"{chats} private chat invitation{'s' if chats != 1 else ''}",
             "end": hour_text(12 + beats), "last": hour_text(12 + beats - 1), "round": round_number}
     lines = PHASE_POINTS_AS.get((key, status), PHASE_POINTS.get(key, []))
     out = []
@@ -324,9 +322,9 @@ CARD_TITLES = {
 TIPS = {
     "interviews": "First impressions count, and everyone's watching. Try to blend in.",
     "pairing": "Your fates are intertwined, darling. Survive together, impress the jury, and remember: you still have a secret of your own.",
-    "partner_chat": "A free private chat with your partner. It doesn't use up your private chats.",
-    "island_time": "Each hour, everyone takes a turn. The clock is at the top of the screen.",
-    "private_chats": "Private chats only start at the Beach, Kitchen or Hammocks. The Fire Pit is public: everyone there hears you.",
+    "partner_chat": "A free private chat with your partner. It doesn't use your Island Time invitations.",
+    "island_time": "Each hour: take your turn, then socialize. The clock is at the top of the screen.",
+    "private_chats": "Private chats only start at the Beach, Hot Tub or Hammocks. The Fire Pit is public: everyone sitting there hears you.",
     "blend_in": "The contestants are reading how you talk. Blend in.",
     "notebook": "Only you see your notebook. It comes back at the end.",
     "caesar_notebook": "A peek at Caesar's notebook, since you're outnumbered. His notes, not yours.",
@@ -357,12 +355,12 @@ INPUT_PLACEHOLDERS = {
 
 # ---------- when something isn't available ----------
 EMPTY_STATES = {
-    "no_moves_left": "You've used all your moves this round.",
-    "no_chats_left": "You've used all your private chats this round.",
+    "no_moves_left": "You've used all your moves this Island Time.",
+    "no_chats_left": "You've used all your private chat invitations this Island Time.",
     "nobody_here": "Nobody else is here right now.",
     "everyone_busy": "Everyone here is already in a private chat.",
     "fire_pit_no_private": "Private chats can't start at the Fire Pit. Walk somewhere quieter first.",
-    "last_call": "It's last call: no moving and no new chats.",
+    "last_call": "It's the final hour: make it count.",
     "nothing_heard": "You haven't heard anything yet. Give it a moment.",
     "notebook_empty": "Your notebook is empty. Your first notes come after Island Time.",
     "waiting": "The others are talking. You'll be up soon.",
@@ -371,12 +369,12 @@ EMPTY_STATES = {
 
 # ---------- while the contestants talk (rotate these) ----------
 WAITING_QUIPS = [
-    "Patience, darling. The best schemes are the ones nobody sees coming.",
+    "Patience. The best schemes are the ones nobody sees coming.",
     "Somewhere on this island, someone is making a promise they won't keep.",
     "Listen closely. People say the most interesting things when they think nobody important is listening.",
     "A quiet contestant is either harmless or dangerous. I never know which, and I adore it.",
     "The Fire Pit hears everything. The Hammocks hear secrets.",
-    "Take a breath, darling. You'll want it for the vote.",
+    "Take a breath. You'll want it for the vote.",
     "Every whisper on this island ends up somewhere. The question is where.",
     "Trust is the island's only currency, and everyone's spending it.",
 ]
@@ -417,6 +415,10 @@ def relationship_hint(who, score):
     return RELATIONSHIP_HINTS[relationship_word(score)].format(who=who)
 
 
+# The gold line above the map in the final hour (short: it shares the column with the map).
+LAST_CALL_BANNER = "🔔 Last call: the final hour. The vote is approaching."
+
+
 # ---------- vote results ----------
 def vote_line(pair_number, names, votes, send_home=False):
     """Pairs are numbered from 1 on screen: vote_line(1, 'Abel & Dylan', 2).
@@ -439,7 +441,7 @@ def immune_note(pair_names):
 
 # ---------- the reveal ----------
 REVEAL_HEADINGS = {
-    "fooled": "Did you fool the island?",
+    "fooled": "Who suspected you?",
     "named_count": "Contestants who named you",
     "first_named": "First named",
     "secret_win": "Secret win",
@@ -448,11 +450,11 @@ REVEAL_HEADINGS = {
     "secret_win_unknown": "Undecided",  # some guess never came back usable, so no secret win
     "guess_table": "Everyone's guess, round by round",
     "roles": "Secret roles",
-    "missed_chats": "Chats you missed",
-    "relationships": "How everyone felt",
+    "missed_chats": "Missed conversations",
+    "relationships": "Relationships",
     "popularity": "Popularity, round by round",
-    "vs_caesar": "You vs Caesar",
-    "wishes": "Who wanted whom",
+    "vs_caesar": "You vs. Caesar",
+    "wishes": "Partner wishes",
     "wishes_intro": "Before the pairing, each contestant privately told Caesar who they wanted as a partner. Here's whose wish he granted.",
     "wishes_none": "No partner wishes were recorded in this game.",
     "caesar_ranking": "Caesar thought {safe} were in the most danger, saved them, and bet on {bet} going home instead.",
@@ -463,12 +465,12 @@ REVEAL_HEADINGS = {
 CAESAR_LINES = {
     "starting_rooms": [
         "Places, everyone! I've arranged the island exactly how I like it: interesting.",
-        "Off you go, darlings. I've put everyone right where the drama is.",
+        "Off you go. I've put everyone right where the drama is.",
         "Everyone to your spots! Some of you will love your neighbors. Some of you won't.",
     ],
     "last_call": [
-        "Last call, darlings! No more wandering, no new secrets. The vote awaits.",
-        "Final hour! Stay where you are and wrap up your whispers. The bonfire is calling.",
+        "Last call, islanders! It's your final hour. Make those last conversations count.",
+        "Final hour, darlings! Move, whisper, scheme: whatever you do next, make it count. The vote awaits.",
     ],
     # Works for Quick and Standard: never names a number of contestants.
     "secret_win": (
@@ -477,7 +479,7 @@ CAESAR_LINES = {
     ),
     "secret_win_missed": "Somebody saw right through you, {name}. Shall we find out who?",
     # When human_ever_named() returns None: a guess failed, so the secret win can't be awarded.
-    "secret_win_unknown": "The island's verdict on our human is a mystery even to me, darling. No secret win tonight.",
+    "secret_win_unknown": "The island's verdict on our human is a mystery even to me. No secret win tonight.",
 }
 
 
@@ -515,15 +517,21 @@ HELPING_HAND_TIPS = {
     "interviews_yours": "When Caesar asks you something, answer like a contestant: short, natural, a little personal.",
     "pairing_unknown": "Watch for your name: whoever Caesar pairs you with goes home with you, or wins with you.",
     "partner_chat": "Ask {partner} something real. Try: \"{idea}\"",
-    "last_call": "Last call: Island Time is ending. Start thinking about the vote: which pair is the biggest threat to you and your partner?",
-    "in_chat": "You're talking with {other}. Ask what they've heard, or walk away if it's going nowhere. People notice both.",
-    "fire_pit_people": "You're at the Fire Pit with {people}. Talking here is free, and everyone here hears it.",
+    "last_call": "Last call: the final hour plays like any other, so take your turn, then talk. Which pair is the biggest threat to you and your partner?",
+    "in_chat": "You're talking with {other}. Ask what they've heard, or end the chat if it's going nowhere. People notice both.",
+    "fire_pit_people": "You're at the Fire Pit with {people}. Once everyone has taken their turn, you all talk, and everyone here hears it.",
     "fire_pit_alone": "Nobody's at the Fire Pit with you. {where}",
-    "fire_pit_quiet": ("You're at the Fire Pit with {people}, and nobody's said anything yet this hour. "
-                       "Break the ice: ask what they made of someone's interview, or who they'd trust with a secret."),
-    "can_chat": "{people} {verb} here with you. Start a private chat ({chats} left), or stay and see who turns up.",
+    "fire_pit_quiet": ("You're at the Fire Pit with {people}. Once everyone has taken their turn, you all talk: "
+                       "break the ice by asking who they'd trust with a secret."),
+    "can_chat": "{people} {verb} here with you. Invite one to a private chat ({chats} left), or stay and see who turns up.",
+    "invited": "{other} wants a private chat. Stay, and you'll talk after everyone's turn. Leaving is free unless you move or invite someone.",
+    "you_invited": "You've invited {other}. They answer on their turn, or when the talking starts. If they say no, you get the invitation back.",
     "alone_can_move": "You're alone at the {room}. {where}",
-    "nothing_left": "You've used your moves and chats this round. Stay put and listen: you still hear anything said near you.",
+    "here_busy": "{people} {verb} already in a private chat. Stay here, or look for company elsewhere. {where}",
+    "here_no_invites": "{people} {verb} here, but you've used your invitations. Stay and see if someone invites you. {where}",
+    "moves_left": "You have {moves} left if you want to look for company.",
+    "here_met": "{people} {verb} here, but you've already had your private chat with them this round. Stay and talk if they invite you, or move on. {where}",
+    "nothing_left": "You've used your moves and invitations this Island Time. Stay put: you still talk with anyone sitting at the Fire Pit, and anyone can still invite you.",
     "busiest": "The {room} has the most people right now ({count}). You have {moves} left.",
     "no_moves": "You're out of moves, so stay put and see who comes to you.",
     "partner_where": "Your partner {partner} is at the {room}.",
@@ -539,11 +547,11 @@ HELPING_HAND_TIPS = {
     "deliberation": "Talk about who played the best game, and who played you. You don't have to agree.",
     "deliberation_finalist": "Your pitch is in. Watch the jury: what they say hints at how they'll vote.",
     "jury_vote": "The pair you DON'T send home wins. Who played the weaker game?",
-    "jury_vote_finalist": "The jury is voting. Fingers crossed, darling.",
+    "jury_vote_finalist": "The jury is voting. Fingers crossed.",
     "end": "Watch for the guesses: if nobody ever named you as the human, you win anyway.",
 }
 
-PARTNER_COACHING_INTRO = "Darling, you're stuck with each other now. You might as well make it interesting."
+PARTNER_COACHING_INTRO = "You're stuck with each other now. You might as well make it interesting."
 PARTNER_COACHING = [
     "Who do you think we can trust?",
     "How should we play this together?",
@@ -556,7 +564,7 @@ PARTNER_COACHING = [
 
 
 # ---------- jury deliberation: Caesar's coaching (only the human sees these) ----------
-JURY_COACHING_INTRO = "You've been on the other side of their schemes, darling. Use what you know."
+JURY_COACHING_INTRO = "You've been on the other side of their schemes. Use what you know."
 JURY_COACHING = [
     "Who treated us fairly?",
     "Who played the smartest game?",
@@ -619,27 +627,34 @@ RULES = [
              "from noon to 4 pm.", {"quick": True}),
             ("Caesar places everyone around the island. Then the clock runs, one hour at a time, "
              "from noon to 6 pm.", {"standard": True}),
-            "Each hour, everyone gets ONE turn with ONE action: stay, move to another room, start a private "
-            "chat, or speak at the Fire Pit. Moving and chatting are separate turns.",
-            ("You get 1 move and 1 private chat for the whole Island Time, not each hour.", {"quick": True}),
-            ("You get 2 moves and 2 private chats each Island Time. They reset at the start of each one.",
+            "Each hour has two steps. 1 · Take your turn: everyone gets ONE turn: stay, move to another room "
+            "(uses a move), or invite someone in your room to a private chat (uses an invitation). "
+            "2 · Socialize: once everyone has taken their turn, the conversations happen.",
+            ("You get 1 move and 1 private chat invitation for the whole Island Time, not each hour.", {"quick": True}),
+            ("You get 2 moves and 2 private chat invitations each Island Time. They reset at the start of each one.",
              {"standard": True}),
-            "The last hour is last call: no moving and no new chats. Then comes the vote.",
+            "In the conversations, everyone sends up to 2 messages each hour. Passing is free. Messages reset every hour.",
+            "The last hour is last call: it plays like any other hour. The vote is approaching.",
         ],
     },
     {
         "key": "private_chats", "title": "Rooms and private chats", "unlocks": "private_chats",
         "lock_text": "Unlocks during Island Time",
         "lines": [
-            "The Fire Pit is public: everyone there hears you.",
-            "The Beach, Kitchen and Hammocks are private. Private chats only start there, "
-            "and only the two of you hear them.",
-            "A private chat is 4 lines, two each, and it all happens in the same hour. If someone "
-            "pulls you aside, it doesn't use your chats. You can walk away on your turn instead, and that "
-            "says just as much as staying.",
-            "Starting a private chat uses one of your chats immediately, even if the other person walks away.",
-            "You can only start one private chat with the same person each Island Time.",
-            "Group talk only happens at the Fire Pit. Anywhere else, staying just means waiting where you are.",
+            ("The Fire Pit is public: everyone sitting there talks together and hears everything. It seats 3: "
+             "first come, first served.", {"quick": True}),
+            ("The Fire Pit is public: everyone sitting there talks together and hears everything. It seats 4: "
+             "first come, first served.", {"standard": True}),
+            "At the Fire Pit everyone gets two chances to speak each hour, in turn order. Send a message or pass.",
+            "The Beach, Hot Tub and Hammocks are private. Private chats only start there, and only the two of "
+            "you hear them.",
+            "Inviting someone uses your turn and one invitation. If they turn it down, you get the invitation "
+            "back (not the turn). Being invited never uses yours.",
+            "Invited before your turn? On your turn you can stay in the conversation, or leave and stay, move, "
+            "or invite someone else. Invited after your turn? You say yes or no when the talking starts.",
+            "A private chat lasts the hour: the inviter opens, then you take turns, 2 messages each. Either of "
+            "you can end it early.",
+            "You can only have one private chat with the same person each Island Time.",
             "The map shows where everyone is and who's talking. Your casting board only keeps what you saw "
             "yourself. Nobody hears a private chat they weren't in.",
         ],
@@ -667,7 +682,7 @@ RULES = [
         "feature": "notebook", "lock_text": "Unlocks after your first Island Time",
         "lines": [
             "Record who you trust, who you don't, and which pair you think goes home.",
-            "Only you see it. At the end, your notes are compared with how everyone really felt.",
+            "Only you see it. At the end, your notes are compared with the relationship scores the game recorded.",
         ],
     },
     {
@@ -826,46 +841,47 @@ if __name__ == "__main__":
         print("-", t["title"], ("(" + t["lock_text"] + ")") if t["locked"] else t["lines"])
 
 # ---------- casting: name problems ----------
-NAME_TAKEN = "{name} is already part of our cast, darling. Pick another name for the show."
-NAME_RESERVED = "That name's taken by the show itself, darling. Pick another."
+NAME_TAKEN = "{name} is already part of our cast. Pick another name for the show."
+NAME_RESERVED = "That name's taken by the show itself. Pick another."
 NAME_INVALID = "Letters only (spaces, - and ' are fine), up to 15."
 NOTEBOOK_REFERENCED = "Referenced in Caesar's last announcement"
 
 
 # ---------- Island Time actions: what each one costs, shown BEFORE the player picks ----------
+# Every action uses your one turn this hour; moving and private chats also use up an allowance.
+TURN_ONLY = "Uses your turn only"
 ISLAND_ACTIONS = {
-    "chat": {"label": "Start a private chat", "cost": "Uses 1 chat",
-             "detail": "Talk one-on-one with someone in this room: 4 lines, 2 each, this hour. "
-                       "It's used even if they walk away."},
-    "move": {"label": "Move to another room", "cost": "Uses 1 move",
-             "detail": "Walk to another room. You can talk to people there on your next turn."},
-    "stay": {"label": "Stay here", "cost": "Free", "detail": "Wait here until your next turn."},
-    "listen": {"label": "Stay and listen", "cost": "Free",
-               "detail": "Stay at the Fire Pit and hear the group talk."},
-    "speak": {"label": "Speak to the group", "cost": "Free",
-              "detail": "Everyone at the Fire Pit hears you."},
-    "leave": {"label": "Walk away", "cost": "Free", "detail": "End this chat. Walking away says something too."},
+    "chat": {"label": "Start private chat", "cost": "Uses your turn + 1 invitation",
+             "detail": "Invite someone in this room. If they say yes, you talk privately this hour, 2 messages each. "
+                       "Turned down? You get the invitation back."},
+    "move": {"label": "Move", "cost": "Uses your turn + 1 move",
+             "detail": "Walk to another room. You talk with whoever's there once everyone has taken their turn."},
+    "stay": {"label": "Stay", "cost": TURN_ONLY, "detail": "Stay where you are this hour."},
+    "listen": {"label": "Stay", "cost": TURN_ONLY,
+               "detail": "Stay at the Fire Pit and talk with everyone sitting here this hour."},
+    "leave": {"label": "Leave & stay", "cost": TURN_ONLY,
+              "detail": "Turn the invitation down and stay here. Turning someone down says something too."},
 }
 
 
 # ---------- loading: what's happening, plus a Caesar quip, so a wait never looks broken ----------
 LOADING = {
-    "joining": ("Preparing your cast", "Every good show needs an entrance, darling."),
+    "joining": ("Preparing your cast", "Every good show needs an entrance."),
     "interview": ("Preparing the next interview", "Let's see who we have next..."),
     "notebook": ("Caesar is taking notes", "Oh, that's worth remembering."),
     "pairing": ("Choosing your pairs", "Now, who would make an interesting match?"),
     "island_time": ("Contestants are taking their turns", "Never a dull moment on this island."),
     "vote": ("Collecting votes", "The suspense is simply unbearable!"),
-    "final": ("The jury is getting ready", "Almost time to crown someone, darlings."),
-    "wishes": ("The contestants are telling Caesar who they want", "Everyone has a wish, darling. Not everyone gets one."),
+    "final": ("The jury is getting ready", "Almost time to crown someone."),
+    "wishes": ("The contestants are telling Caesar who they want", "Everyone has a wish. Not everyone gets one."),
     "immunity": ("Caesar is deciding who's safe", "Somebody's about to breathe a little easier."),
     "partner_chat": ("Partners are comparing notes", "A little privacy before the madness."),
     "confessionals": ("The contestants are confessing to the camera", "Oh, the things people say when they think no one's listening."),
     "elimination": ("Caesar is counting the votes", "Don't look at me like that. I don't make the rules. Well, I do."),
-    "pitches": ("The finalists are making their case", "One last chance to dazzle, darlings."),
+    "pitches": ("The finalists are making their case", "One last chance to dazzle."),
     "deliberation": ("The jury is talking it over", "Juries are like soufflés. Never rush them."),
     "final_guesses": ("Everyone is making a final guess about the human", "Who's been hiding in plain sight?"),
-    "reveal": ("Opening the vault", "All the secrets, darling. Every last one."),
+    "reveal": ("Opening the vault", "All the secrets. Every last one."),
     "jury_result": ("The jury is counting", "One more pair goes home. Who's still standing?"),
 }
 
@@ -888,26 +904,47 @@ def loading_for(phase):
 
 # ---------- what's happening on each screen (one bright line, live game and replays) ----------
 # Short and subject-free, so the same line works for "you" in a live game and "Julia" in a replay.
-STAGE_BANNERS = {  # (icon, a bit of show, then what actually happens here)
-    "picks": ("🎬", "Welcome to the island!", "Casting call: the human builds a contestant with a look, three picks and a fun fact."),
-    "casting": ("🎤", "Meet the competition", "Interviews: Caesar meets every contestant. Everyone is quietly trying to spot the human."),
-    "pairing": ("🤝", "Meet your other half", "The pairing: partners stay together for the whole game."),
-    "start": ("🛡️", "Safety is on the line", "Immunity: one pair can't be voted out this round."),
-    "strategy": ("🗺️", "Make a plan", "Strategy chat: partners talk in private before Island Time."),
-    "hour": ("🏝️", "Let the games begin", "Island Time: each hour, move, pull someone aside, or speak up at the Fire Pit."),
-    "last_hour": ("🔔", "Time is running out!", "Last call: the final hour of Island Time. The vote is next."),
-    "notebook": ("📓", "Dear diary", "The notebook: private reads on who to trust, who to meet, who's going home."),
-    "checkin": ("🗳️", "It's decision time", "Check-in and vote: one last private word with your partner, then a secret ballot."),
-    "vote": ("🔥", "The island has spoken", "Elimination: the votes are counted. One pair leaves and joins the jury."),
-    "pitches": ("🎙️", "One last chance", "Final pitches: two pairs, one jury, everything to play for."),
-    "jury": ("⚖️", "Gone, but not powerless", "The jury: the eliminated players pick the winners."),
-    "verdict": ("🏆", "And the winners are…", "The verdict: the jury has chosen. One secret is still left."),
+# Caesar hosting the show: one scripted line per scene, shown in his bubble when nobody has just
+# spoken there. Fixed words (no AI call), so they can never contradict what happened.
+HOST_LINES = {
+    "picks": "Welcome to Agent Island! Let's get you camera-ready.",
+    "casting": "Welcome to Agent Island! Let's meet the contestants.",
+    "wish": "First impressions are in. Now, who would you trust to keep you in the game?",
+    "pairing": "The moment you've all been waiting for: your partners!",
+    "start": "Before the island opens, one pair gets a little protection.",
+    "strategy": "A quiet word with your other half. Make it count.",
+    "hour": "The island is yours. Make friends, make plans, and mind your secrets.",
+    "last_hour": "Time is running out, contestants. Make this hour count.",
+    "notebook": "Just you and the camera. What have you noticed?",
+    "checkin": "One last word with your partner before the vote.",
+    "vote": "You've made your choices. It's time to face the results.",
+    "pitches": "Two pairs remain, but there's still one secret left to uncover.",
+    "jury": "Jurors, the island is in your hands now.",
+    "verdict": "After a season of strategy, alliances and deception… the winners of Agent Island are…",
+    "reveal": "The show's over. Ready to find out what really happened?",
+}
+
+STAGE_BANNERS = {  # (icon, a bit of show, one line on what happens here)
+    "picks": ("🎬", "Welcome to the island!", "Create your contestant and get ready to blend in."),
+    "casting": ("🎤", "Meet the competition", "Listen closely. Who would you want by your side?"),
+    "wish": ("💌", "Who's got your back?", "Privately tell Caesar who you'd like to team up with."),
+    "pairing": ("🤝", "Meet your other half", "Your fates are tied together from here on out."),
+    "start": ("🛡️", "Safety is on the line", "One pair will be protected from the next vote."),
+    "strategy": ("🗺️", "Get on the same page", "Make a plan before heading into Island Time."),
+    "hour": ("🏝️", "Let the games begin", "Build alliances, read the room and keep your secret safe."),
+    "last_hour": ("🔔", "Time is running out", "Make your final interaction count."),
+    "notebook": ("📓", "What have you learned?", "Record your impressions before the vote."),
+    "checkin": ("🗳️", "Decision time", "One last word with your partner, then choose which pair should leave the island."),
+    "vote": ("🔥", "The island has spoken", "See who stays and who joins the jury."),
+    "pitches": ("🎙️", "One last chance", "The finalists convince the jury that their pair deserves to win."),
+    "jury": ("⚖️", "Gone, but not powerless", "The jury's vote decides who wins."),
+    "verdict": ("🏆", "And the winners are…", "The jury has made its decision."),
 }
 
 # The reveal's opening: two ways to win, each with its own result
 REVEAL_RESULTS = {
-    "both": ("PERFECT GAME!", "{who} won the island AND fooled every single contestant."),
+    "both": ("PERFECT GAME!", "{Who} won the island AND fooled every single contestant."),
     "jury": ("WINNERS!", "The jury handed {who} the island."),
-    "secret": ("UNDETECTED!", "Not one contestant figured out {who} was the human."),
+    "secret": ("UNDETECTED!", "Not one contestant figured out {who} {was} the human."),
     "none": ("THAT'S THE GAME!", "What a season. Thanks for playing: here's everything that happened behind your back."),
 }

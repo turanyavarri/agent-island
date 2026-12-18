@@ -18,15 +18,15 @@ class ScreenWordsTests(unittest.TestCase):
         self.assertTrue(human.is_valid_player_name("Mary-Jo"))
         self.assertFalse(human.is_valid_player_name(contestant.lower()))
 
-    def test_stay_says_listen_only_at_the_fire_pit(self):
-        self.assertEqual(human.stay_label("Fire Pit"), "Stay and listen")
-        for room in ("Beach", "Kitchen", "Hammocks", None):
-            self.assertEqual(human.stay_label(room), "Stay here")
+    def test_stay_is_one_word_everywhere(self):
+        # The spec's three actions are Stay, Move and Start private chat.
+        for room in ("Fire Pit", "Beach", "Hot Tub", "Hammocks", None):
+            self.assertEqual(human.stay_label(room), "Stay")
         view = {"action_options": {"stay": True}, "rooms": {"Beach": ["You"]}, "convos": []}
-        self.assertIn(("Stay here", {"kind": "stay"}), human.island_menu(view))
+        self.assertIn(("Stay", {"kind": "stay"}), human.island_menu(view))
 
     def test_every_action_has_a_cost(self):
-        for kind in ("chat", "move", "stay", "listen", "speak", "leave"):
+        for kind in ("chat", "move", "stay", "listen", "leave"):
             self.assertTrue(show_words.ISLAND_ACTIONS[kind]["cost"])
 
 

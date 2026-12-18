@@ -1,215 +1,118 @@
-"""Regressions for the team's recorded freeze-beat decision."""
-from copy import deepcopy
+"""Island Time through the game bridge (island_engine.advance), the path the app uses.
+
+The human is asked for exactly three kinds of input: a turn, an answer to a late invitation,
+and messages (or PASS / END). The last hour is announced once and is a normal hour, and every
+conversation is finished before the end-of-Island-Time reflections.
+"""
 import unittest
 
 import island
 import island_engine
-from test_island import fixture, private_fixture, NAMES
+import show_words
+import test_engine
+import test_island
+from test_island import NAMES
 
 
-def late_conversation(mode, people=("Villain", "Loyalist")):
-    state = private_fixture(mode=mode)
-    state["clock"] = state["settings"]["beats"] - 2
-    convo = island.start(state, *people)
-    return state, convo
+def bridge(state, adapters, respond, limit=400):
+    """Drive Island Time through the bridge; respond(waiting_for, state) answers the human."""
+    asked = []
+    value, provided = None, False
+    for _ in range(limit):
+        island_engine.advance(state, adapters, value, provided)
+        assert not state.get("blocked_reason"), state["blocked_reason"]
+        if state["phase"] != "island_hour":
+            return asked
+        kind = state.get("waiting_for")
+        if kind:
+            asked.append((state["clock"], kind))
+            value, provided = respond(kind, state), True
+        else:
+            value, provided = None, False
+    raise AssertionError("Island Time never ended.")
 
 
-def finish_actions(state):
-    if not island.is_freeze_beat(state):
-        for person in state["players"]:
-            if person not in state["_island"]["actions"]:
-                island.stay(state, person)
+def setup(mode="quick", ai_action=None):
+    state = test_island.fixture(mode)
+    state.update(phase="island_hour", events=[], dialogue_log=[])
+    adapters = test_engine.full_island_services()
+    adapters["names"] = dict(NAMES)
+    adapters["island_action"] = ai_action or (lambda actor, view: {"kind": "stay"})
+    adapters["island_offscreen"] = lambda convo, shared: [  # a hidden chat, in the engine's speaking order
+        {"speaker": who, "text": "Hidden line."} for who in convo["slots"][convo["slot_index"]:]]
+    adapters["decode_island_offscreen"] = lambda value: value
+    return state, adapters
 
 
-def two_lines(state, convo):
-    for _ in range(2):
-        island.conversation_line(state, convo, island.next_speaker(convo), "A private line.", NAMES)
+class BridgeTests(unittest.TestCase):
+    def test_a_late_invitation_asks_the_human_to_answer_then_to_talk(self):
+        state, adapters = setup(ai_action=lambda actor, view: (
+            {"kind": "start", "target": "You"} if view["clock"] == 0 and actor == "Villain" else {"kind": "stay"}))
+        test_island.place(state, Hammocks=["You", "Villain"])
+        test_island.order(state, "You", "Villain")
+        replies = iter(["My first message.", "My second message."])
+        def respond(kind, state):
+            if kind == "island_action":
+                return {"kind": "stay"}
+            if kind == "island_answer":
+                return True
+            return next(replies)
+        asked = bridge(state, adapters, respond)
+        hour_zero = [kind for clock, kind in asked if clock == 0]
+        self.assertEqual(hour_zero, ["island_action", "island_answer", "island_line", "island_line"])
+        chat = state["private_log"][0]
+        self.assertEqual(chat["people"], ["Villain", "You"])
+        self.assertEqual(chat["lines"], ["Selena: Visible test line.", "You: My first message.",
+                                         "Selena: Visible test line.", "You: My second message."])
+        self.assertEqual(state["convos_left"]["You"], 1)  # saying yes never uses your own invitation
+        self.assertIn("You: My first message.", state["events"])  # the human saw the chat as it happened
+
+    def test_passing_and_walking_out_through_the_bridge(self):
+        state, adapters = setup(ai_action=lambda actor, view: (
+            {"kind": "start", "target": "You"} if view["clock"] == 0 and actor == "Villain" else {"kind": "stay"}))
+        test_island.place(state, Hammocks=["You", "Villain"])
+        test_island.order(state, "Villain", "You")
+        replies = iter([island.PASS, island.END])
+        def respond(kind, state):
+            if kind == "island_action":
+                return {"kind": "stay"}  # Stay in conversation
+            return next(replies) if kind == "island_line" else True
+        bridge(state, adapters, respond)
+        chat = state["private_log"][0]
+        self.assertEqual(chat["lines"], ["Selena: Visible test line.", "Selena: Visible test line."])
+        self.assertEqual(chat["sent"], {"Villain": 2, "You": 0})
+        self.assertTrue(any(n["kind"] == "leave" and n["people"][0] == "You" for n in state["action_notices"]))
+
+    def test_the_last_hour_is_announced_once_and_the_human_still_takes_a_turn(self):
+        for mode, last in (("quick", 3), ("standard", 5)):
+            state, adapters = setup(mode)
+            asked = bridge(state, adapters, lambda kind, state: {"kind": "stay"} if kind == "island_action" else "Hello.")
+            calls = [line for line in state["transcript"] if any(text in line for text in show_words.CAESAR_LINES["last_call"])]
+            self.assertEqual(len(calls), 1, mode)
+            self.assertIn((last, "island_action"), asked)
+            self.assertEqual(state["clock"], last + 1)
+            final_talk = [row for row in state["dialogue_log"] if row["clock"] == last and row["scope"] == "room"]
+            self.assertTrue(final_talk, mode)  # the Fire Pit still talks in the final hour
+            self.assertIn((last, "island_line"), asked)  # and the human can speak in it
+
+    def test_every_conversation_is_finished_before_the_reflections(self):
+        state, adapters = setup("standard", ai_action=lambda actor, view: (
+            {"kind": "start", "target": view["action_options"]["start_with"][0]}
+            if view["action_options"]["start_with"] else {"kind": "stay"}))
+        test_island.place(state, Hammocks=["Villain", "Loyalist", "Observer", "Chaos Agent"], Fire_Pit=["You", "Charmer"])
+        reflected = []
+        original = adapters["island_reflect"]
+        def reflect(actor, view):
+            reflected.append((actor, list(state["convos"])))
+            return original(actor, view)
+        adapters["island_reflect"] = reflect
+        bridge(state, adapters, lambda kind, state: {"kind": "stay"} if kind == "island_action" else "Hi.")
+        self.assertTrue(reflected)
+        self.assertTrue(all(convos == [] for _, convos in reflected))
+        self.assertTrue(state["private_log"])
+        self.assertTrue(all(len(c["lines"]) == 4 for c in state["private_log"]))
+        self.assertEqual(state["phase"], "confessionals")
 
 
-class WrapUpTests(unittest.TestCase):
-    def setUp(self):
-        # These pin the beat mechanics with the old two-lines-per-hour pacing, which the code
-        # still supports. Live games use island.LINES_PER_BEAT = 4 (see OneHourChatTests).
-        old = island.LINES_PER_BEAT
-        island.LINES_PER_BEAT = 2
-        self.addCleanup(setattr, island, "LINES_PER_BEAT", old)
-
-    def test_penultimate_start_finishes_four_lines_at_the_deadline(self):
-        for mode in ("quick", "standard"):
-            with self.subTest(mode=mode):
-                state, convo = late_conversation(mode)
-                two_lines(state, convo)
-                self.assertEqual(convo["lines_left"], 2)
-                finish_actions(state)
-                island.advance_beat(state)
-                self.assertTrue(island.is_freeze_beat(state))
-                self.assertEqual(state["_island"]["actions"], [])
-                two_lines(state, convo)
-                self.assertEqual(state["convos"], [])
-                self.assertEqual(len(state["private_log"][0]["lines"]), 4)
-                self.assertEqual(len(state["dialogue_log"]), 4)
-                island.advance_beat(state)
-                self.assertEqual(state["clock"], state["settings"]["beats"])
-                self.assertFalse(any(row["kind"] == "time_up" for row in state["action_notices"]))
-                self.assertNotIn("A private line.", "\n".join(state["transcript"]))
-
-    def test_freeze_rejects_every_direct_action_without_mutation(self):
-        for mode in ("quick", "standard"):
-            state, convo = late_conversation(mode, ("You", "Villain"))
-            two_lines(state, convo)
-            finish_actions(state)
-            island.advance_beat(state)
-            callbacks = [lambda: island.stay(state, "You"),
-                         lambda: island.submit_action(state, "You", {"kind": "move", "room": "Kitchen"}, NAMES),
-                         lambda: island.move(state, "You", "Kitchen"),
-                         lambda: island.leave(state, "You"),
-                         lambda: island.start(state, "Charmer", "Observer"),
-                         lambda: island.room_line(state, "You", "New speech.", NAMES)]
-            for callback in callbacks:
-                before = deepcopy(state)
-                with self.assertRaisesRegex(ValueError, "freeze beat"):
-                    callback()
-                self.assertEqual(state, before)
-            self.assertEqual(island.action_options(state, "You"),
-                             {"stay": False, "move_to": [], "start_with": [], "leave": False, "speak": False})
-
-    def test_both_ai_and_human_dialogue_obey_two_line_limit(self):
-        for people in (("Villain", "Loyalist"), ("You", "Villain"), ("Villain", "You")):
-            state, convo = late_conversation("quick", people)
-            island.conversation_line(state, convo, people[0], "First.", NAMES)
-            finish_actions(state)
-            with self.assertRaisesRegex(ValueError, "two lines"):
-                island.advance_beat(state)
-            with self.assertRaisesRegex(ValueError, "alternate"):
-                island.conversation_line(state, convo, people[0], "Wrong speaker.", NAMES)
-            island.conversation_line(state, convo, people[1], "Second.", NAMES)
-            before = deepcopy(state)
-            with self.assertRaisesRegex(ValueError, "two lines"):
-                island.conversation_line(state, convo, people[0], "Too early.", NAMES)
-            self.assertEqual(state, before)
-            island.advance_beat(state)
-            two_lines(state, convo)
-            self.assertEqual(len(convo["lines"]), 4)
-
-    def test_scheduler_never_requests_final_beat_actions(self):
-        for mode in ("quick", "standard"):
-            state = fixture(mode=mode)
-            action_clocks = []
-            for _ in range(100):
-                request = island.next_request(state)
-                if request["kind"] == "action":
-                    action_clocks.append(state["clock"])
-                    island.submit_action(state, request["actor"], {"kind": "stay"}, NAMES)
-                elif request["kind"] == "reflection":
-                    island.submit_reflection(state, request["actor"], {"opinions": {}, "note": "My memory."})
-                else:
-                    self.assertEqual(request["kind"], "done")
-                    break
-            else:
-                self.fail("Scheduler did not finish.")
-            beats = state["settings"]["beats"]
-            self.assertEqual(len(action_clocks), len(state["players"]) * (beats - 1))
-            self.assertEqual(max(action_clocks), beats - 2)
-            self.assertEqual(state["clock"], beats)
-            self.assertEqual(len(state["opinion_history"]), 1)
-
-    def test_freeze_scheduler_only_requests_remaining_lines_then_reflection(self):
-        state, convo = late_conversation("standard")
-        two_lines(state, convo)
-        finish_actions(state)
-        island.advance_beat(state)
-        for actor in ("Villain", "Loyalist"):
-            self.assertEqual(island.next_request(state), {"kind": "line", "actor": actor, "convo_id": convo["id"]})
-            island.submit_line(state, actor, "Finishing.", NAMES)
-        self.assertEqual(island.next_request(state)["kind"], "reflection")
-        self.assertEqual(state["clock"], state["settings"]["beats"])
-
-    def test_human_can_reply_in_freeze_without_receiving_an_action_prompt(self):
-        state, convo = late_conversation("quick", ("Villain", "You"))
-        two_lines(state, convo)
-        finish_actions(state)
-        island.advance_beat(state)
-        services = {"names": NAMES, "team_private_visibility": "participants",
-                    "island_line": lambda *args: "Final AI line."}
-        state["_island"]["quota_policy"] = "starter"
-        island_engine.advance(state, services, None, False)
-        self.assertEqual(state["events"][-1], "Selena: Final AI line.")
-        island_engine.advance(state, services, None, False)
-        self.assertEqual(state["waiting_for"], "island_line")
-        self.assertEqual(len(convo["lines"]), 3)
-        island_engine.advance(state, services, "My final reply.", True)
-        self.assertEqual(len(convo["lines"]), 4)
-        self.assertIsNone(state["waiting_for"])
-        self.assertEqual(state["convos"], [])
-
-    def test_all_simultaneous_conversations_finish_before_reflections(self):
-        state = private_fixture()
-        state["clock"] = state["settings"]["beats"] - 2
-        convos = [island.start(state, "You", "Charmer"),
-                  island.start(state, "Villain", "Loyalist"),
-                  island.start(state, "Observer", "Chaos Agent")]
-        for convo in convos:
-            two_lines(state, convo)
-        finish_actions(state)
-        island.advance_beat(state)
-        for convo in convos:
-            for _ in range(2):
-                request = island.next_request(state)
-                self.assertEqual(request["convo_id"], convo["id"])
-                island.submit_line(state, request["actor"], "Final exchange.", NAMES)
-        self.assertEqual(island.next_request(state)["kind"], "reflection")
-        self.assertEqual(len(state["private_log"]), 3)
-        self.assertTrue(all(len(convo["lines"]) == 4 for convo in state["private_log"]))
-
-    def test_fire_pit_still_allows_public_speech_before_freeze(self):
-        state = fixture()
-        self.assertEqual(island.action_options(state, "Villain")["start_with"], [])
-        self.assertTrue(island.action_options(state, "Villain")["speak"])
-        island.room_line(state, "Villain", "Public speech.", NAMES)
-        self.assertIn("Selena: Public speech.", state["transcript"])
-        self.assertTrue(all("Selena: Public speech." in state["_heard"][actor] for actor in state["players"]))
-
-
-class OneHourChatTests(unittest.TestCase):
-    """Sunday playtest: a private chat split over two hours felt cut off ("only one line with
-    Zayn"). Live games now play all four lines in the hour the chat starts."""
-
-    def test_live_pacing_is_four_lines_an_hour(self):
-        self.assertEqual(island.LINES_PER_BEAT, 4)
-
-    def test_whole_chat_happens_in_one_hour_and_the_hour_can_end(self):
-        for people in (("Villain", "Loyalist"), ("You", "Villain")):
-            state = private_fixture(mode="standard")
-            convo = island.start(state, *people)
-            clock = state["clock"]
-            finish_actions(state)
-            for _ in range(4):
-                island.conversation_line(state, convo, island.next_speaker(convo), "A private line.", NAMES)
-            self.assertEqual(state["convos"], [])  # finished and archived
-            self.assertEqual(len(state["private_log"][-1]["lines"]), 4)
-            island.advance_beat(state)
-            self.assertEqual(state["clock"], clock + 1)
-
-    def test_scheduler_asks_for_all_four_lines_before_the_next_hour(self):
-        state = private_fixture(mode="standard")
-        convo = island.start(state, "Villain", "Loyalist")
-        finish_actions(state)
-        state["_island"].update(stage="lines", line_ids=[convo["id"]], line_index=0)  # actions done
-        requests = []
-        while True:
-            request = island.next_request(state)
-            if request["kind"] != "line":
-                break
-            requests.append(request["actor"])
-            island.conversation_line(state, convo, request["actor"], "Line.", NAMES)
-        self.assertEqual(requests, ["Villain", "Loyalist", "Villain", "Loyalist"])
-        self.assertEqual(state["clock"], 1)
-
-    def test_last_call_has_no_chat_left_over(self):
-        state, convo = late_conversation("quick")
-        finish_actions(state)
-        for _ in range(4):
-            island.conversation_line(state, convo, island.next_speaker(convo), "A private line.", NAMES)
-        island.advance_beat(state)
-        self.assertTrue(island.is_freeze_beat(state))
-        self.assertEqual(state["convos"], [])
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

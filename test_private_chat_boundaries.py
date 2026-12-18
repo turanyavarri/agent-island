@@ -57,9 +57,13 @@ class PrivateChatBoundaryTests(unittest.TestCase):
         self.assertEqual(convo["lines"], [])
 
     def test_fire_pit_is_still_public_only_to_people_present(self):
-        state = test_island.fixture()
-        island.move(state, "You", "Beach")
-        island.room_line(state, "Charmer", "PUBLIC-FIRE-PIT-LINE", test_island.NAMES)
+        state = test_island.place(test_island.fixture(), Fire_Pit=["You", "Villain", "Charmer"])
+        test_island.order(state, "You")
+        test_island.turn(state, "You", {"kind": "move", "room": "Beach"})
+        fire = test_island.fire_pit_conversation(state)
+        self.assertEqual(fire["people"], [p for p in state["_island"]["action_order"] if p in ("Villain", "Charmer")])
+        speaker = island.next_speaker(fire)
+        island.conversation_line(state, fire, speaker, "PUBLIC-FIRE-PIT-LINE", test_island.NAMES)
         self.assertIn("PUBLIC-FIRE-PIT-LINE", repr(state["_heard"]["Villain"]))
         self.assertNotIn("PUBLIC-FIRE-PIT-LINE", repr(state["_heard"]["You"]))
 

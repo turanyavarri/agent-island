@@ -22,24 +22,31 @@ class TierOneTests(unittest.TestCase):
     def test_move_notices_follow_observation_without_remote_disclosure(self):
         state = rules.fixture()
         state["events"] = []
-        island.move(state, "Villain", "Kitchen")
+        rules.order(state, "Villain")
+        rules.turn(state, "Villain", {"kind": "move", "room": "Hot Tub"})
         island_engine.flush_notices(state, rules.NAMES)
-        self.assertIn("Island: Selena walks from the Fire Pit to the Kitchen.", state["events"])
+        self.assertIn("Island: Selena walks from the Fire Pit to the Hot Tub.", state["events"])
         rules.next_beat(state)
         state["events"] = []
-        island.move(state, "Villain", "Beach")
+        rules.order(state, "Villain")
+        rules.turn(state, "Villain", {"kind": "move", "room": "Beach"})
         island_engine.flush_notices(state, rules.NAMES)
         self.assertEqual(state["events"], [])
-        self.assertNotIn("Island: Selena walks from the Kitchen to the Beach.", state["_heard"]["You"])
-        self.assertIn("Island: Selena walks from the Kitchen to the Beach.", state["_heard"]["Villain"])
+        self.assertNotIn("Island: Selena walks from the Hot Tub to the Beach.", state["_heard"]["You"])
+        self.assertIn("Island: Selena walks from the Hot Tub to the Beach.", state["_heard"]["Villain"])
 
     def test_pull_aside_and_walk_out_notices_do_not_include_private_lines(self):
-        state, convo = rules.beach_conversation()
+        state = rules.place(rules.fixture(), Beach=["You", "Villain", "Loyalist"], Hot_Tub=["Observer"])
+        rules.order(state, "Villain")
+        rules.turn(state, "Villain", {"kind": "start", "target": "Loyalist"})
+        rules.finish_turns(state)
+        convo = island.private_of(state, "Villain")
         state["events"] = []
         island_engine.flush_notices(state, rules.NAMES)
+        self.assertIn("Island: Selena invites Dylan to a private chat at the Beach.", state["events"])
         self.assertIn("Island: Selena pulls Dylan aside at the Beach.", state["events"])
-        self.assertNotIn("Island: Selena pulls Dylan aside at the Beach.", state["_heard"]["Observer"])
-        island.leave(state, "Loyalist")
+        island.conversation_line(state, convo, "Villain", island.PASS, rules.NAMES)
+        island.conversation_line(state, convo, "Loyalist", island.END, rules.NAMES)
         island_engine.flush_notices(state, rules.NAMES)
         self.assertIn("Island: Dylan leaves the conversation with Selena at the Beach.", state["events"])
         self.assertEqual(convo["lines"], [])
@@ -48,7 +55,8 @@ class TierOneTests(unittest.TestCase):
     def test_notice_delivery_is_exactly_once(self):
         state = rules.fixture()
         state["events"] = []
-        island.move(state, "Villain", "Beach")
+        rules.order(state, "Villain")
+        rules.turn(state, "Villain", {"kind": "move", "room": "Beach"})
         island_engine.flush_notices(state, rules.NAMES)
         before = deepcopy((state["events"], state["_heard"]))
         island_engine.flush_notices(state, rules.NAMES)
@@ -70,10 +78,13 @@ class TierOneTests(unittest.TestCase):
         self.assertEqual(state["dialogue_log"], before)
 
     def test_fire_pit_and_host_audiences_are_recorded_without_broadcasting_private_data(self):
-        state = rules.fixture()
+        state = rules.place(rules.fixture(), Fire_Pit=["You", "Villain", "Charmer"])
         state["events"] = []
-        island.move(state, "Villain", "Beach")
-        island.room_line(state, "You", "A public greeting.", rules.NAMES)
+        rules.order(state, "Villain", "You")
+        rules.turn(state, "Villain", {"kind": "move", "room": "Beach"})
+        fire = rules.fire_pit_conversation(state)
+        island.conversation_line(state, fire, island.next_speaker(fire), "A public greeting.", rules.NAMES)
+        self.assertEqual(state["dialogue_log"][-1]["scope"], "room")
         self.assertNotIn("Villain", state["dialogue_log"][-1]["listeners"])
         game.public_line(state, "Caesar", "The next round begins.")
         self.assertEqual(state["dialogue_log"][-1]["scope"], "public")
@@ -110,7 +121,7 @@ class TierOneTests(unittest.TestCase):
         import evaluate
         from pathlib import Path
         services = game.load_services()
-        services["human_speak"] = lambda prompt: "skip" if ("private partner wish" in prompt or "before voting?" in prompt) else "2" if "pair home" in prompt else "I will support my partner."
+        services["human_speak"] = lambda prompt: "skip" if ("private partner wish" in prompt or "before voting?" in prompt) else "yes" if "Go? [yes/no]" in prompt else "2" if "pair home" in prompt else "I will support my partner."
         services["human_vote"] = lambda options, own, pairs=None: next(i for i in options if i != own)
         services["human_island_action"] = lambda view: {"kind": "stay"}
         options = game.startup_config()

@@ -69,8 +69,13 @@ def notice_line(notice, names):
     if kind == "start":
         return f"You pull {other} aside at the {room}." if mine else words["their_start"].format(
             who=who, pronoun=_pronoun(people[0], names), other=other, room=room)
+    if kind == "invite":
+        return f"You invite {other} to a private chat at the {room}." if mine else words["their_invite"].format(
+            who=who, pronoun=_pronoun(people[0], names), other=other, room=room)
+    if kind == "decline":
+        return f"You turn down the private chat with {other}." if mine else words["decline"].format(who=who, other=other)
     if kind == "leave":
-        return f"You walk away from {other}." if mine else words["walkout"].format(who=who, other=other)
+        return f"You end the chat with {other}." if mine else words["walkout"].format(who=who, other=other)
     if kind == "finished":
         return words["chat_done"].format(who=who, other=other, room=room)
     if kind == "time_up":
@@ -79,15 +84,17 @@ def notice_line(notice, names):
 
 
 def last_call_now(state):
-    """True during the last hour of Island Time (no moving, no new chats)."""
+    """True during the last hour of Island Time (a normal hour, announced as last call)."""
     beats = state.get("settings", {}).get("beats") or 1
     return state.get("phase") == "island_hour" and show_words.is_last_call(min(state.get("clock", 0), beats - 1), beats)
 
 
 def render_last_call(state):
     import streamlit as st
-    if last_call_now(state):
-        st.markdown(_banner(show_words.TURN_NOTICES["last_call"], GOLD), unsafe_allow_html=True)
+    if last_call_now(state):  # one compact line above the map, so the map keeps its room
+        st.markdown(f"<div style='background:{GOLD};color:{INK};border:3px solid {LINE};box-shadow:3px 3px 0 #142a25;"
+                    f"padding:3px 10px;margin:0 0 8px;font-family:\"Pixelify Sans\",sans-serif;font-size:.9rem'>"
+                    f"{_esc(show_words.LAST_CALL_BANNER)}</div>", unsafe_allow_html=True)
 
 
 # ---------- 2. "Your turn!" banner ----------
@@ -164,7 +171,7 @@ def render_hints(state, names):
         items = "".join(f"<li style='margin-bottom:4px'>{_esc(h)}</li>" for h in hints)
         st.markdown(f"<div style='background:{PAPER};border:2px solid {LINE};padding:8px 12px;margin-top:10px'>"
                     f"<div style='font-size:.72rem;letter-spacing:1.5px;text-transform:uppercase;color:{NOTE}'>"
-                    f"Your read on the room</div><ul style='margin:4px 0 0;padding-left:18px;font-size:.85rem;"
+                    f"The Island's Read on You</div><ul style='margin:4px 0 0;padding-left:18px;font-size:.85rem;"
                     f"color:{INK}'>{items}</ul></div>", unsafe_allow_html=True)
 
 

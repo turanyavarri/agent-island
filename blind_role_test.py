@@ -67,7 +67,7 @@ SITUATIONS = [
     ("Private 1-on-1, asked about the vote", "Beach",
      ["{a}: So... who are you actually planning to vote for tonight?"]),
     ("Fire Pit, accused", "Fire Pit",
-     ["{a}: I saw you whispering by the Kitchen earlier. What are you hiding?",
+     ["{a}: I saw you whispering by the Hot Tub earlier. What are you hiding?",
       "{b}: Ooh. Yeah, what was that about?"]),
     ("Fire Pit, small talk", "Fire Pit",
      ["{a}: Okay, who's cooking tonight? I'm starving.",

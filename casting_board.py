@@ -431,11 +431,15 @@ def _island_help(state, names, partner, TIPS, is_last_call):
     me = HUMAN_NAME
     nm = lambda role: show(role, names)
     beats = (state.get("settings") or {}).get("beats", 4)
-    if is_last_call(min(state.get("clock", 0), beats - 1), beats):
-        return TIPS["last_call"]
     rooms = state.get("rooms") or {}
     room = next((r for r, people in rooms.items() if me in people), None)
     convo = next((c for c in state.get("convos") or [] if me in (c.get("people") or [])), None)
+    if convo and convo.get("status") == "pending":  # an invitation, not a chat yet (even in the final hour)
+        if convo["people"][0] == me:
+            return TIPS["you_invited"].format(other=nm(convo["people"][1]))
+        return TIPS["invited"].format(other=nm(convo["people"][0]))
+    if is_last_call(min(state.get("clock", 0), beats - 1), beats):
+        return TIPS["last_call"]
     if convo:
         others = [nm(p) for p in convo["people"] if p != me]
         return TIPS["in_chat"].format(other=_names_list(others))
@@ -446,9 +450,17 @@ def _island_help(state, names, partner, TIPS, is_last_call):
     partner_room = next((r for r, people in rooms.items() if partner in people), None) if partner else None
     after = (" " + TIPS["partner_where"].format(partner=nm(partner), room=partner_room)
              if partner_room and partner_room != room else "")
-    busiest = max(((r, len(p)) for r, p in rooms.items() if r != room), key=lambda x: x[1], default=(None, 0))
-    where = (TIPS["busiest"].format(room=busiest[0], count=busiest[1], moves=move_text)
-             if moves and busiest[1] else TIPS["no_moves"])
+    seats = (state.get("settings") or {}).get("fire_pit_seats")
+    # only rooms you could actually walk to now: not here, and not a full Fire Pit
+    open_rooms = [(r, len(p)) for r, p in rooms.items() if r != room
+                  and not (r == "Fire Pit" and seats is not None and len(p) >= seats)]
+    busiest = max(open_rooms, key=lambda x: x[1], default=(None, 0))
+    if not moves:
+        where = TIPS["no_moves"]
+    elif busiest[1]:
+        where = TIPS["busiest"].format(room=busiest[0], count=busiest[1], moves=move_text)
+    else:
+        where = TIPS["moves_left"].format(moves=move_text)
     if room == "Fire Pit":
         quiet = not any(row.get("room") == "Fire Pit" and row.get("round") == state.get("round")
                         and row.get("clock") == state.get("clock") for row in state.get("dialogue_log") or [])
@@ -457,12 +469,29 @@ def _island_help(state, names, partner, TIPS, is_last_call):
         if here:
             return TIPS["fire_pit_people"].format(people=_names_list(nm(p) for p in here)) + after
         return TIPS["fire_pit_alone"].format(where=where) + after
-    busy = {p for c in state.get("convos") or [] for p in c.get("people") or []}
+    busy = {p for c in state.get("convos") or [] for p in c.get("people") or [] if me not in (c.get("people") or [])}
     free = [p for p in here if p not in busy]
-    if free and chats:
-        return TIPS["can_chat"].format(people=_names_list(nm(p) for p in free),
-                                       verb="is" if len(free) == 1 else "are",
-                                       chats=f"{chats} private chat{'s' if chats != 1 else ''}") + after
+    taken = [p for p in here if p in busy]
+    # who you could invite: the engine's own rule (island.can_invite), the same one behind the buttons,
+    # so the tip and the Your Turn box can't disagree (one chat per pair per round, reservations...)
+    if "_island" in state and "players" in state:
+        import island
+        invitable = [p for p in here if island.can_invite(state, me, p, leaving=True)]
+    else:  # a bare test state with no engine schedule
+        invitable = free if chats else []
+    if invitable:
+        return TIPS["can_chat"].format(people=_names_list(nm(p) for p in invitable),
+                                       verb="is" if len(invitable) == 1 else "are",
+                                       chats=f"{chats} invitation{'s' if chats != 1 else ''}") + after
     if not moves and not chats:
         return TIPS["nothing_left"]
+    if free and not chats:  # company, but no invitations left
+        return TIPS["here_no_invites"].format(people=_names_list(nm(p) for p in free),
+                                              verb="is" if len(free) == 1 else "are", where=where) + after
+    if free:  # company you can't invite (you've had your chat with them this round)
+        return TIPS["here_met"].format(people=_names_list(nm(p) for p in free),
+                                       verb="is" if len(free) == 1 else "are", where=where) + after
+    if taken:  # company, but they're already paired up
+        return TIPS["here_busy"].format(people=_names_list(nm(p) for p in taken),
+                                        verb="is" if len(taken) == 1 else "are", where=where) + after
     return TIPS["alone_can_move"].format(room=room, where=where) + after

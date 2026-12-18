@@ -1,0 +1,173 @@
+"""Screen-level checks for features that once existed in helper code but had dropped off the screen:
+THE ISLAND'S READ ON YOU, Caesar's helping hand in Island Time, Room history, the talking line on the
+map, and who you're talking to (pronouns, your partner) in a private chat. A helper passing its unit
+tests doesn't prove the player can see it; these tests look at what the app actually draws."""
+import html
+import os
+import re
+import unittest
+from pathlib import Path
+
+os.environ.setdefault("FAKE_AI", "1")
+
+
+def markdown(at):
+    return "\n".join(m.value for m in at.markdown)
+
+
+class RestoredFeaturesTests(unittest.TestCase):
+    def setUp(self):
+        try:
+            from streamlit.testing.v1 import AppTest
+        except ImportError:
+            self.skipTest("Streamlit isn't installed")
+        import agents  # the app names the player in the shared cast: put it back afterwards
+        saved = dict(agents.SHOW_NAMES), dict(agents.PRONOUNS)
+
+        def restore():
+            agents.SHOW_NAMES.clear(); agents.SHOW_NAMES.update(saved[0])
+            agents.PRONOUNS.clear(); agents.PRONOUNS.update(saved[1])
+        self.addCleanup(restore)
+        import ui_test_steps
+        self.at = AppTest.from_file(str(Path(__file__).with_name("app.py")), default_timeout=30).run()
+        ui_test_steps.start_from_welcome(self.at, "quick")
+
+    def play_until(self, wanted, steps=900):
+        """Click through a Quick game as a player would until wanted(at, state) is true."""
+        at = self.at
+        for _ in range(steps):
+            state = at.session_state["state"]
+            if wanted(at, state):
+                return state
+            card = next((b for b in at.button if b.key == "phase_card_continue"), None)
+            if card:
+                card.click().run(); continue
+            nb = next((b for b in at.button if b.key == "feed_next"), None)
+            if nb:
+                nb.click().run(); continue
+            kind = state["waiting_for"]
+            if kind == "name":
+                at.text_input[0].set_value("Bella"); at.text_input[1].set_value("I once won a pie-eating contest.")
+                for r in at.radio[:4]:
+                    r.set_value(r.options[0])
+                next(b for b in at.button if b.label == "Join the island").click().run()
+            elif kind == "intro":
+                at.text_area[0].set_value("I love a bonfire."); next(b for b in at.button if b.label == "Answer Caesar").click().run()
+            elif kind == "partner_wish":
+                at.button(key="wish_" + [p for p in state["players"] if p != "You"][0]).click().run()
+                next(b for b in at.button if b.label == "Send wish to Caesar ▸").click().run()
+            elif kind in ("partner_line", "island_line"):
+                at.text_area[0].set_value("Who do you trust?"); next(b for b in at.button if b.label == "Send").click().run()
+            elif kind == "island_answer":
+                at.button(key="answer_yes").click().run()
+            elif kind == "island_action":  # look for company: chat if someone's here, else walk to the busiest room
+                bs = list(at.button)
+                talk = next((b for b in bs if (b.key or "").startswith("talk_")), None)
+                stay = next(b for b in bs if b.key == "act_stay")
+                walks = {b.key: b for b in bs if (b.key or "").startswith("walk_")}
+                busiest = sorted(((len(p), r) for r, p in state["rooms"].items() if "You" not in p), reverse=True)
+                walk = next((walks[k] for _, r in busiest for k in walks
+                             if k == "walk_" + r.lower().replace(" ", "")), None)
+                (talk or walk or stay).click().run()
+            else:
+                self.fail("the game left Island Time before the check: " + str(kind))
+        self.fail("never reached the state to check")
+
+    def test_your_turn_shows_the_islands_read_on_you_and_caesars_help(self):
+        import screen_extras, casting_board, show_words
+        at = self.at
+
+        def my_turn_with_company(at, state):
+            if state["waiting_for"] != "island_action":
+                return False
+            room = next(r for r, people in state["rooms"].items() if "You" in people)
+            return len(state["rooms"][room]) > 1
+
+        state = self.play_until(my_turn_with_company)
+        names = at.session_state["services"]["names"]
+        hints = screen_extras.relationship_hints(state, names)
+        self.assertTrue(hints)  # someone is here with you, so there's a read
+        shown = markdown(at)
+        self.assertIn("The Island's Read on You", shown)
+        read = re.search(r"<div class='ai-read'>.*?</div>", shown, re.S).group(0)
+        for hint in hints[:2]:
+            self.assertIn(hint.replace("'", "&#x27;"), read)
+        self.assertLessEqual(read.count("ai-read-hint'"), 2)
+        self.assertNotRegex(re.sub(r"<[^>]+>", "", read), r"\d")  # words only, never a score
+        tip = casting_board.helping_hand(state, names)
+        self.assertIn(show_words.HELPING_HAND, shown)
+        self.assertIn(tip.replace("'", "&#x27;"), shown)
+        self.assertNotIn("nobody's said anything yet", shown)  # the old pre-turns wording is gone
+
+    def test_room_history_is_free_and_only_holds_what_you_saw_there(self):
+        at = self.at
+        state = self.play_until(lambda at, s: s["waiting_for"] == "island_action" and s["clock"] >= 1)
+        before = (state["waiting_for"], dict(state["moves_left"]), dict(state["convos_left"]),
+                  len(at.session_state["feed"]), at.session_state["shown"])
+        at.button(key="here_history").click().run()
+        state = at.session_state["state"]
+        self.assertEqual((state["waiting_for"], dict(state["moves_left"]), dict(state["convos_left"]),
+                          len(at.session_state["feed"]), at.session_state["shown"]), before)
+        room = next(r for r, people in state["rooms"].items() if "You" in people)
+        drawn = markdown(at)
+        self.assertIn(f"seen and heard at the {room}", " ".join(c.value for c in at.caption) + drawn)
+        history = re.search(r"ai-room-history'.*", drawn, re.S)
+        text = html.unescape(re.sub(r"<[^>]+>", " ", history.group(0))) if history else ""
+        here = {row.get("text") for row in state.get("dialogue_log") or [] if row.get("room") == room}
+        for row in state.get("dialogue_log") or []:  # nothing said in another room (simulated lines repeat: skip those)
+            if row.get("room") != room and len(row.get("text", "")) > 12 and row["text"] not in here:
+                self.assertNotIn(row["text"], text)
+        for kind, line in at.session_state["feed"][at.session_state["shown"]:]:
+            if kind == "line" and len(line) > 20:
+                self.assertNotIn(line.partition(": ")[2], text)
+
+    def test_the_feed_is_a_free_structured_record_of_only_what_you_saw(self):
+        at = self.at
+        state = self.play_until(lambda at, s: s["waiting_for"] == "island_action" and s["clock"] >= 2)
+        before = (state["waiting_for"], dict(state["moves_left"]), dict(state["convos_left"]),
+                  len(at.session_state["feed"]), at.session_state["shown"])
+        at.button(key="top_feed").click().run()
+        state = at.session_state["state"]
+        self.assertEqual((state["waiting_for"], dict(state["moves_left"]), dict(state["convos_left"]),
+                          len(at.session_state["feed"]), at.session_state["shown"]), before)
+        drawn = markdown(at)
+        record = re.search(r"ai-feed-record'.*", drawn, re.S)
+        self.assertIsNotNone(record)
+        text = html.unescape(re.sub(r"<[^>]+>", " ", record.group(0)))
+        self.assertIn("🕐", text)  # Island Time is split into its hours
+        for kind, line in at.session_state["feed"][at.session_state["shown"]:]:  # nothing you haven't been shown
+            if kind == "line" and len(line) > 20:
+                self.assertNotIn(line.partition(": ")[2], text)
+        hidden = [row for row in state.get("dialogue_log") or [] if "You" not in (row.get("listeners") or [])
+                  and row.get("scope") != "public"]
+        here = {row.get("text") for row in state.get("dialogue_log") or [] if "You" in (row.get("listeners") or [])}
+        for row in hidden:  # nobody else's private words (simulated lines repeat: skip those you also heard)
+            if len(row.get("text", "")) > 12 and row["text"] not in here:
+                self.assertNotIn(row["text"], text)
+
+    def test_the_map_says_who_is_talking_and_the_chat_header_says_who_you_are_with(self):
+        at = self.at
+
+        def in_a_private_chat(at, state):
+            return any(c.get("status") == "active" and c["kind"] == "private" and "You" in c["people"]
+                       for c in state.get("convos") or [])
+
+        state = self.play_until(in_a_private_chat)
+        convo = next(c for c in state["convos"] if c.get("status") == "active" and "You" in c["people"])
+        other = next(p for p in convo["people"] if p != "You")
+        names = at.session_state["services"]["names"]
+        import agents
+        shown = markdown(at)
+        here = [c for c in state["convos"] if c.get("status") == "active" and c["room"] == convo["room"]]
+        expected = f"You &amp; {names[other]} talking" if len(here) == 1 else f"{len(here)} conversations"
+        self.assertIn(expected, shown)  # the map's one line about it
+        pron = agents.pronoun_label(agents.NAME_PRONOUNS.get(names[other]))
+        self.assertIn(f"Private chat with {names[other]} <span class='ai-pron'>({pron})</span>", shown)
+        partner = next(b if a == "You" else a for a, b in state["pairs"] if "You" in (a, b))
+        self.assertEqual("Your partner</span>" in shown.split("Private chat with", 1)[1].split("</div>", 1)[0],
+                         other == partner)
+        self.assertNotIn("🔒 Everyone sitting", shown)  # the lock is for private chats only
+
+
+if __name__ == "__main__":
+    unittest.main()

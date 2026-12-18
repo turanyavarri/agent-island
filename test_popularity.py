@@ -62,6 +62,9 @@ class PopularityTests(unittest.TestCase):
                 self.assertEqual(island.next_request(state)["actor"], actor)
                 island.submit_action(state, actor, {"kind": "stay"}, {})
             self.assertEqual(sampler.call_count, 1)
+            while island.next_request(state)["kind"] == "line":  # everyone at the Fire Pit talks first
+                request = island.next_request(state)
+                island.submit_line(state, request["actor"], island.PASS, {})
             self.assertEqual(island.next_request(state)["actor"], second[0])
             self.assertEqual(sampler.call_count, 2)
         self.assertEqual(state["players"], original)
@@ -70,17 +73,18 @@ class PopularityTests(unittest.TestCase):
         self.assertNotIn("popularity_policy", view)
         self.assertNotIn("popularity", view)
 
-    def test_at_the_fire_pit_the_human_hears_the_room_before_acting(self):
+    def test_the_turn_order_is_followed_and_all_talk_waits_for_everyones_turn(self):
+        # Nobody talks during the turns any more, so the human's place in the order is never
+        # special: everyone keeps their sampled place, and the Fire Pit talks afterwards.
         state = fixture()
         players = state["players"][:]
         human_first = ["You"] + [p for p in players if p != "You"]
         with patch("island.action_order", return_value=human_first):
-            if island.room_of(state, "You") != "Fire Pit":
-                self.skipTest("fixture does not start at the Fire Pit")
             order = []
             while len(order) < len(players):  # one hour: everyone acts once
                 request = island.next_request(state)
                 order.append(request["actor"])
                 island.submit_action(state, request["actor"], {"kind": "stay"}, {})
-        self.assertEqual(order[-1], "You")
-        self.assertEqual(order[:-1], human_first[1:])  # everyone else keeps their place
+        self.assertEqual(order, human_first)
+        self.assertEqual(island.next_request(state)["kind"], "line")
+        self.assertEqual(state["transcript"], [])  # not a word before the last turn was taken

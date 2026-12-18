@@ -68,7 +68,7 @@ class PlayTests(unittest.TestCase):
 
     def test_hints_only_for_people_near_you(self):
         state = {"players": ["You", "Charmer", "Villain"], "convos": [],
-                 "rooms": {"Beach": ["You", "Charmer"], "Kitchen": ["Villain"]},
+                 "rooms": {"Beach": ["You", "Charmer"], "Hot Tub": ["Villain"]},
                  "opinions": {"Charmer": {"You": 4}, "Villain": {"You": -5}}}
         hints = extras.relationship_hints(state, NAMES)
         self.assertEqual(hints, [show_words.relationship_hint("Abel", 4)])

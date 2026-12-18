@@ -56,6 +56,7 @@ def future_hooks():
         "island_action": None,
         "decode_island_action": None,
         "island_line": None,
+        "island_answer": None,
         "island_offscreen": None,
         "decode_island_offscreen": None,
         "island_reflect": None,
@@ -82,14 +83,21 @@ def game_cast(services):
     """with game_cast(services): one game's names in every prompt, then the table is put back.
     Held under CAST_LOCK, so no other game can step (or swap names) in between."""
     import agents
+    import host
     with CAST_LOCK:
         before = dict(agents.SHOW_NAMES)
+        rules = (agents.GAME_RULES, agents.SCENE_RULES, host.HOST_PERSONALITY)
         agents.use_cast({role: name for role, name in services["names"].items() if role in agents.DEFAULT_CAST})
         if HUMAN_NAME in services["names"]:
             agents.SHOW_NAMES[HUMAN_NAME] = services["names"][HUMAN_NAME]
+        # This game's pronouns (everyone's, the player's own pick included), only while it steps
+        line = agents.game_pronouns_line(services.get("pronouns"))
+        if line:
+            agents.GAME_RULES, agents.SCENE_RULES, host.HOST_PERSONALITY = (text + line for text in rules)
         try:
             yield
         finally:
+            agents.GAME_RULES, agents.SCENE_RULES, host.HOST_PERSONALITY = rules
             agents.use_cast({role: name for role, name in before.items() if role in agents.DEFAULT_CAST})
             if HUMAN_NAME in before:
                 agents.SHOW_NAMES[HUMAN_NAME] = before[HUMAN_NAME]
@@ -898,7 +906,7 @@ def advance_interview(state, services, player_input):
             extra["earlier"] = [line for role in order[:state["turn_index"]] for line in logs.get(role, [])]
         with redirect_stdout(io.StringIO()):
             result = close(name, log[:], own_lines, **extra)
-        reaction = checked_text(result.get("reaction") or "Thank you, darling.")
+        reaction = checked_text(result.get("reaction") or "Thank you.")
         public_line(state, "Caesar", reaction)
         log.append(f"Caesar: {reaction}")
         entry = result.get("entry")
@@ -995,6 +1003,7 @@ def _step(state, services, player_input=NO_INPUT):
     The full state contains private information.
     """
     state["events"] = []
+    state["event_meta"] = []  # island.tag_event's description of each event, by its place in events
     state["blocked_reason"] = None
     if state.get("ai_mode", "unknown") == "unknown":
         state["ai_mode"] = services.get("ai_mode", "unknown")
@@ -1682,8 +1691,15 @@ def read_player_input(state, services):
         from island import agent_view
         return callback(agent_view(state, HUMAN_NAME))
 
+    if kind == "island_answer":
+        for _ in range(3):  # three unclear answers count as no, so a script can never loop forever
+            choice = services["human_speak"]("Someone invited you to a private chat. Go? [yes/no]: ").strip().lower()
+            if choice in ("yes", "y", "no", "n"):
+                return choice.startswith("y")
+        return False
     if kind == "island_line":
-        return services["human_speak"]("Your line in this conversation: ")
+        text = services["human_speak"]("Your message (or PASS to stay quiet, END to leave a private chat): ")
+        return text.strip().upper() if text.strip().upper() in ("PASS", "END") else text
 
     if kind == "jury_vote":
         print(

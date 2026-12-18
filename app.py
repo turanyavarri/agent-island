@@ -30,6 +30,7 @@ import island
 import llm
 import screen_extras
 import casting_board
+import scenes
 import island_engine
 import pixel_avatars
 import replay
@@ -37,7 +38,8 @@ import show_words
 from game import HUMAN_NAME, NO_INPUT
 
 
-st.set_page_config(page_title="Agent Island", page_icon="🏝️", layout="wide")
+st.set_page_config(page_title="Agent Island", page_icon="🏝️", layout="wide", initial_sidebar_state="collapsed")
+st.session_state["_typing_slot"] = None  # made again by this run's screen (typing_slot); never a stale one
 
 MAX_STEPS_PER_CLICK = 3000  # safety net so a bug can't spin forever
 
@@ -78,7 +80,8 @@ PHASE_TABS = [
 ROOM_STYLE = {  # room -> (css key, background)
     "Fire Pit": ("firepit", "#f6cfa6"),
     "Beach": ("beach", "#f3e0a8"),
-    "Kitchen": ("kitchen", "#ead3b4"),
+    "Hot Tub": ("hottub", "#d5e6ea"),
+    "Kitchen": ("kitchen", "#ead3b4"),  # recordings from before the Hot Tub
     "Hammocks": ("hammocks", "#d8e6c3"),
 }
 AVATAR_COLORS = ["#8e4686", "#9c4244", "#25825b", "#495e8d", "#af451b", "#756021", "#3d7d7a", "#6b4f9e"]
@@ -104,7 +107,12 @@ def inject_css():
 
 .stApp {{ background: var(--teal); }}
 [data-testid="stHeader"] {{ background: transparent; }}
-.block-container {{ padding-top: 2.2rem; max-width: 1280px; }}
+/* Streamlit's own top bar is see-through and lies over the game's top buttons: let clicks pass
+   through it, except on its own menu */
+[data-testid="stHeader"], [data-testid="stToolbar"] {{ pointer-events: none; }}
+[data-testid="stHeader"] button, [data-testid="stHeader"] a, [data-testid="stToolbar"] button,
+[data-testid="stToolbar"] a, [data-testid="stHeader"] [data-testid="stMainMenu"] {{ pointer-events: auto; }}
+.block-container {{ padding-top: 1rem; padding-bottom: .5rem; max-width: 1360px; }}
 
 .stApp p, .stApp li, .stApp label, .stApp input, .stApp textarea,
 .stApp [data-testid="stMarkdownContainer"] {{ font-family: 'Space Mono', monospace; }}
@@ -160,12 +168,12 @@ def inject_css():
 
 /* header */
 .ai-head {{ display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-bottom: 6px; }}
-.ai-title {{ font-family: 'Silkscreen', monospace; font-weight: 700; font-size: 2.3rem; color: #f6e8c6;
+.ai-title {{ font-family: 'Silkscreen', monospace; font-weight: 700; font-size: 1.7rem; color: #f6e8c6; white-space: nowrap;
   text-shadow: 3px 3px 0 var(--teal-deep); line-height: 1; }}
 .ai-sub {{ font-family: 'Space Mono', monospace; color: #e8dcbc; font-size: .9rem; }}
 .ai-tabs {{ display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }}
-.ai-strip {{ margin: 2px 0 12px; }}
-[class*="st-key-panel_mode_"] {{ min-height: 230px; }}
+.ai-strip {{ margin: 0 0 6px; }}
+[class*="st-key-panel_mode_"] {{ min-height: 250px; }}
 .st-key-change_mode button {{ background: transparent !important; border: none !important; box-shadow: none !important;
   color: #f8ebcb !important; padding: 0 !important; }}
 .ai-event-card {{ background: var(--paper); border: 2.5px solid var(--line); box-shadow: 3px 3px 0 var(--line);
@@ -201,7 +209,7 @@ def inject_css():
 .ai-interview {{ padding: 2px 2px 4px; }}
 .ai-iv-head {{ display: flex; align-items: center; gap: 12px; margin: 6px 0 10px; }}
 .ai-iv-head .ai-nm {{ display: none; }}
-.ai-iv-door {{ border-left: 4px solid var(--gold); padding: 2px 0 2px 14px; transform-origin: left; }}
+.ai-iv-door {{ border-left: 4px solid var(--gold); padding: 2px 10px 2px 14px; transform-origin: left; }}
 .ai-iv-door.open {{ animation: ai-door .45s ease-out; }}
 @keyframes ai-door {{ from {{ transform: perspective(600px) rotateY(-70deg); opacity: 0; }} to {{ transform: none; opacity: 1; }} }}
 .ai-iv-line {{ margin: 0 0 10px; font-size: .9rem; line-height: 1.45; color: var(--ink); }}
@@ -259,7 +267,7 @@ def inject_css():
 [class*="st-key-dark"] .ai-kicker {{ color: var(--gold); }}
 .ai-h {{ font-family: 'Pixelify Sans', sans-serif; font-weight: 700; font-size: 1.35rem; color: var(--ink); margin: 0 0 6px; }}
 [class*="st-key-dark"] .ai-h {{ color: var(--gold); }}
-.ai-tip {{ font-size: .82rem; color: #6f5435; margin: 4px 0 6px; }}
+.ai-tip {{ font-size: .82rem; color: #5e4428; margin: 4px 0 6px; }}
 [class*="st-key-dark"] .ai-tip {{ color: #d9c39b; }}
 .ai-room-head {{ display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 8px; }}
 .ai-room-name {{ font-family: 'Pixelify Sans', sans-serif; font-weight: 700; font-size: 1.1rem; color: var(--ink); }}
@@ -276,6 +284,91 @@ def inject_css():
 .ai-skin-strip {{ display: flex; height: 14px; border: 2px solid var(--line); margin: 2px 0 -4px; }}
 .ai-skin-strip span {{ flex: 1; }}
 .ai-tile.me {{ outline: 2px solid var(--gold); outline-offset: 1px; }}
+/* your partner: a small dark-teal star badge on the corner of the face (yours has the gold box); the name stays centred */
+.ai-partner-mark {{ position: relative; width: fit-content; margin: 0 auto; }}
+.ai-star {{ position: absolute; top: -6px; right: -6px; width: 13px; height: 13px; z-index: 2; display: flex;
+  align-items: center; justify-content: center; background: var(--teal); color: var(--gold); border: 1px solid #fbf1dc;
+  box-shadow: 0 0 0 1px var(--line); font: 11px/1 'DejaVu Sans', 'Segoe UI Symbol', sans-serif; pointer-events: none; }}
+/* on the map the star sits on the face's corner (in a crowded card, just inside it), clear of names and the room title */
+.ai-people .ai-star {{ top: 0; right: -4px; width: 11px; height: 11px; font-size: 10px; }}
+.ai-people.crowd .ai-star {{ top: 0; right: 0; width: 10px; height: 10px; font-size: 9px; }}
+/* Island Time: the Fire Pit's seats on the map, the Round Rules board, the Your Turn box, the speaking order */
+.ai-seats {{ font-family: 'Space Mono', monospace; font-size: .6rem; color: #5a3d1c; background: var(--paper);
+  border: 1px solid #c9ad7b; padding: 0 3px; margin: 0 auto 0 4px; white-space: nowrap; }}
+.ai-seats.full {{ background: #f3d2c4; border-color: var(--rust); color: var(--rust-dark); font-weight: 700; }}
+.ai-room-head .ai-seats + .ai-here {{ margin-left: 0; }}
+.ai-rules-title {{ font-family: 'Pixelify Sans', sans-serif; font-size: .9rem; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--rust-dark); margin: 0 0 1px; }}
+.ai-rules-sub {{ font-size: .62rem; text-transform: uppercase; letter-spacing: .06em; color: #8a6d45; margin: 5px 0 2px; }}
+.ai-allowbars {{ display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin: 2px 0 1px; }}
+.ai-allowbar {{ display: flex; align-items: center; gap: 5px; font-size: .72rem; color: var(--ink); white-space: nowrap; }}
+.ai-allowbar-label {{ flex: 0 0 auto; }}
+.ai-segs {{ display: inline-flex; gap: 3px; flex: 1 1 auto; }}
+.ai-seg {{ display: inline-block; flex: 0 0 18px; height: 9px; background: var(--teal); border: 1.5px solid var(--line); }}
+.ai-seg.spent {{ background: transparent; border-style: dashed; border-color: #b39a70; }}
+.ai-allowbar-count {{ font-family: 'Space Mono', monospace; font-weight: 700; font-size: .7rem; }}
+.ai-rules-step {{ font-size: .72rem; color: #5a3d1c; line-height: 1.3; margin-top: 4px; }}
+.ai-rules-cols {{ display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 14px; margin-top: 4px; }}
+.ai-rules-col b {{ display: block; font-family: 'Pixelify Sans', sans-serif; font-size: .88rem; color: var(--ink); }}
+.ai-rules-intro {{ font-size: .74rem; color: #5a3d1c; margin: 0 0 2px; }}
+.ai-rrow {{ display: flex; justify-content: space-between; gap: 0 3px; font-size: .72rem; color: var(--ink);
+  border-top: 1px dotted #c9ad7b; padding: 1px 0; line-height: 1.3; white-space: nowrap; }}
+.ai-rrow em {{ font-style: normal; color: #6b4a22; font-size: .68rem; margin-left: auto; }}
+.st-key-panel_allowance .ai-rules-foot {{ margin-top: 4px; font-size: .7rem; color: #6b4a22; }}
+.ai-rules-head {{ display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }}
+.ai-rules-head .ai-legend {{ margin: 0; }}
+.ai-rules-step b {{ color: var(--ink); font-family: 'Pixelify Sans', sans-serif; font-size: .8rem; margin-right: 3px; }}
+.ai-hour-note {{ font-size: .76rem; color: var(--ink); background: #fdf3dc; border: 1.5px dashed #c9ad7b; padding: 4px 8px; margin: 4px 0 2px; }}
+.ai-turnbox-title {{ font-family: 'Pixelify Sans', sans-serif; font-size: .95rem; color: var(--rust-dark); margin: 2px 0 4px; }}
+.ai-turnbox-head {{ font-size: .72rem; color: #7a5d35; margin: 2px 0 2px; line-height: 1.25; }}
+.ai-turnbox-head .ai-group {{ font-family: 'Pixelify Sans', sans-serif; font-size: .82rem; color: var(--ink); letter-spacing: .02em; }}
+[data-testid="stMarkdownContainer"]:has(> .ai-turnbox-head), [data-testid="stMarkdownContainer"]:has(> .ai-turnbox-title) {{ margin-bottom: 0 !important; }}
+[data-testid="stElementContainer"]:has(.ai-rows3) {{ display: none; }}
+/* short laptop screens (768 px and below): the turn box and the whole map stay in view */
+@media (max-height: 780px) {{
+  .st-key-stage_island .st-key-panel_room:has(.st-key-acts_here) .ai-scene.ai-scene {{ min-height: 76px !important; max-height: 88px !important; }}
+  .st-key-stage_island .st-key-panel_room:has(.st-key-acts_here) .ai-scene-person .ai-bub-tile {{ width: 28px !important; height: 28px !important; flex-basis: 28px !important; }}
+  .st-key-stage_island .st-key-panel_room:not(:has(.st-key-acts_here)) .ai-scene.ai-scene {{ min-height: 96px !important; max-height: 124px !important; }}
+  .st-key-stage_island .st-key-panel_room .ai-scroll {{ max-height: calc((100vh - var(--ai-chrome)) * .17) !important; }}
+  .st-key-stage_island .st-key-panel_room:has(.st-key-acts_here) .ai-scroll {{ max-height: calc((100vh - var(--ai-chrome)) * .11) !important; }}
+  /* a compact room picture: smaller faces, so the "Your partner" tag above a head stays inside it */
+  .st-key-stage_island .st-key-panel_room .ai-scene-person .ai-bub-tile {{ width: 32px !important; height: 32px !important; flex-basis: 32px !important; }}
+  .st-key-stage_island .st-key-panel_room .ai-scene-person:has(.ai-partner-mark) .ai-scene-tag {{ bottom: calc(100% + 4px) !important; }}
+  /* three rows of choices (invited, in a crowd): the room's picture steps aside; the map shows who's here */
+  .st-key-stage_island .st-key-panel_room:has(.ai-rows3) .ai-scene.ai-scene {{ display: none !important; }}
+  .st-key-acts_here button p {{ font-size: .88rem !important; }}
+  /* a card with a "talking" line: slightly smaller faces so the line fits under them */
+  .st-key-stage_island .st-key-panel_island .ai-people:not(.crowd):has(+ .ai-whisper) .ai-tile {{ width: 28px !important; height: 28px !important; }}
+  .st-key-stage_island .st-key-panel_island .ai-people.crowd:has(+ .ai-whisper) .ai-tile {{ width: 16px !important; height: 16px !important; }}
+  .st-key-stage_island .st-key-panel_island [class*="st-key-room_"][class*="st-key-room_"] {{ min-height: 92px !important; }}
+  .st-key-stage_island .st-key-panel_island [data-testid="stElementContainer"]:has(.ai-nav-here) {{ display: none; }}
+  .st-key-stage_island .st-key-panel_island .ai-people.crowd .ai-tile {{ width: 19px !important; height: 19px !important; }}
+  .st-key-stage_island .st-key-panel_island .ai-people.crowd > div {{ font-size: .54rem !important; line-height: 1 !important; }}
+  .st-key-stage_island .st-key-panel_island .ai-people.crowd .ai-nm {{ margin-top: 1px; }}
+}}
+.st-key-acts_here [data-testid="stColumn"] [data-testid="stVerticalBlock"] {{ gap: .25rem; }}
+.st-key-acts_here [data-testid="stColumn"] button {{ min-height: 2rem !important; padding-top: 2px !important; padding-bottom: 2px !important; }}
+.st-key-acts_here {{ border-top: 2px solid #d9bf8f; padding-top: 4px; gap: .3rem !important; }}
+.st-key-acts_here [data-testid="stHorizontalBlock"] {{ gap: .5rem !important; }}
+.ai-order {{ display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0 2px; }}
+.ai-order-label {{ font-family: 'Pixelify Sans', sans-serif; font-size: .72rem; color: var(--rust-dark); margin-right: 2px; }}
+.ai-order-chip {{ display: inline-flex; align-items: center; gap: 4px; font-size: .7rem; padding: 1px 6px 1px 2px;
+  border: 1.5px solid #d9bf8f; background: var(--paper); }}
+.ai-order-chip .ai-tile {{ width: 18px !important; height: 18px !important; box-shadow: none; }}
+.ai-order-chip em {{ font-style: normal; font-size: .6rem; color: #8a6d45; }}
+.ai-order-chip.speaking {{ border-color: var(--rust); background: #fbe3c8; }}
+.ai-order-chip.speaking em {{ color: var(--rust-dark); font-weight: 700; }}
+.ai-order-chip.done {{ opacity: .6; }}
+/* the phase strip is a progress line, not a row of buttons (nothing there is clickable) */
+.ai-tab {{ border: none !important; box-shadow: none !important; background: none !important; padding: 2px 2px !important; }}
+.ai-tab + .ai-tab::before {{ content: "›"; margin: 0 6px 0 2px; color: #8fa89c; }}
+.ai-tab.done {{ color: #f6e8c6 !important; }}
+.ai-tab.now {{ color: var(--gold) !important; text-decoration: underline; text-underline-offset: 3px; }}
+.ai-tab.next {{ color: #9db3a7 !important; }}
+.ai-scale {{ display: flex; justify-content: space-between; font-size: .64rem; color: #8a6d45; margin: -6px 2px 4px; }}
+.ai-key-partner {{ display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px;
+  background: var(--teal); color: var(--gold); border: 1px solid #fbf1dc; box-shadow: 0 0 0 1px var(--line);
+  font: 10px/1 'DejaVu Sans', 'Segoe UI Symbol', sans-serif; vertical-align: -2px; }}
 .ai-nm {{ font-size: .7rem; margin-top: 3px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
 .ai-empty {{ font-size: .82rem; color: #7d6446; }}
 .ai-whisper {{ display: flex; gap: 8px; align-items: center; font-size: .78rem; color: var(--ink); margin: 2px 0 8px; }}
@@ -330,6 +423,8 @@ def inject_css():
 
 /* feed + chat (column-reverse keeps the newest line in view) */
 .ai-scroll {{ display: flex; flex-direction: column-reverse; overflow-y: auto; }}
+/* short conversations start at the top; long ones still open at the newest line (column-reverse) */
+.ai-scroll > div {{ margin-bottom: auto; }}
 .ai-feed-line {{ font-size: .86rem; margin: 0 0 6px; color: var(--ink); line-height: 1.45; }}
 .ai-feed-line b {{ font-family: 'Pixelify Sans', sans-serif; font-size: .95rem; }}
 .ai-feed-line.host b {{ color: var(--rust); }}
@@ -340,8 +435,361 @@ def inject_css():
   background: #fffaf0; color: var(--ink); }}
 .ai-msg.mine {{ margin-left: auto; background: var(--gold); }}
 .ai-chat-head {{ display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }}
+/* ---------- the game window ----------
+   One rectangle: a compact header, the phase tabs, one stage strip, then the stage, whose columns
+   scroll on their own so the page itself doesn't have to. On short or narrow screens it falls back
+   to a normal scrolling page (stacked), rather than squeezing text. */
+:root {{ --ai-chrome: 234px; }}
+.st-key-stage_replay {{ --ai-chrome: 270px; }}
+.ai-replay-line {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.st-key-panel_replay_head {{ padding: 4px 12px 6px !important; height: 78px; box-sizing: border-box; margin: 4px 0 10px; }}
+.st-key-panel_replay_head [data-testid="stVerticalBlock"] {{ gap: .15rem; }}
+.st-key-panel_replay_head button {{ min-height: 2.2rem; padding: 2px 8px; }}
+.st-key-panel_replay_head button p {{ white-space: nowrap; font-size: .88rem; }}
+.st-key-stage_reveal {{ --ai-chrome: 244px; }}
+.ai-phase {{ font-size: .84rem; }}
+/* where you are sits on its own line under the title, so it's never cut short */
+.st-key-topbar .ai-head {{ flex-direction: column; align-items: flex-start; gap: 0; margin-bottom: 0; }}
+.st-key-topbar .ai-phase {{ white-space: normal; font-size: .86rem; line-height: 1.25; }}
+.ai-sim {{ background: #f6d9a8; color: var(--ink); border: 1.5px solid var(--line); padding: 0 5px; font-size: .72rem; margin-left: 4px; }}
+.ai-now {{ display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 12px; margin: 4px 0 10px;
+  font-size: .84rem; }}
+.ai-now b {{ font-size: 1rem; margin-right: 2px; }}
+.ai-strip-icon {{ font-size: 1.15rem; line-height: 1; }}
+.ai-strip-job {{ flex: 1 1 260px; }}
+.ai-now .ai-pips {{ margin: 0 0 0 auto; }}
+/* your standing on the right of the strip: Hours, Moves left, Invitations left */
+.ai-status {{ display: grid; grid-template-columns: auto auto auto; gap: 1px 6px; align-items: center; margin-left: auto;
+  flex: 0 0 auto; font-size: .72rem; color: var(--ink); white-space: nowrap; }}
+.ai-status-row {{ display: contents; }}
+.ai-status-label {{ font-family: 'Pixelify Sans', sans-serif; font-size: .72rem; color: #3d5a32; text-align: right; }}
+.ai-status .ai-segs {{ gap: 2px; }}
+.ai-status .ai-seg {{ flex: 0 0 14px; width: 14px; height: 8px; border-width: 1.5px; }}
+.ai-status .ai-seg.done {{ background: #3d7f78; }}
+.ai-status .ai-seg.now {{ background: var(--rust); }}
+.ai-status .ai-seg.todo {{ background: var(--paper); }}
+.ai-status-count {{ font-family: 'Space Mono', monospace; font-weight: 700; font-size: .72rem; }}
+/* Island Time's turn tracker, inside the strip: who acts this hour, in the engine's order */
+.ai-now.ai-tracking {{ flex-wrap: nowrap; align-items: center; }}
+.ai-now.ai-tracking > b {{ white-space: nowrap; }}
+.ai-now .ai-pips, .ai-now .ai-pips em {{ white-space: nowrap; flex-wrap: nowrap; }}
+.ai-tracker {{ overflow: hidden; }}
+.ai-turn-status {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.ai-tracker {{ display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }}
+.ai-turns {{ display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }}
+.ai-turn-label {{ font-family: 'Pixelify Sans', sans-serif; font-size: .68rem; letter-spacing: 1px; text-transform: uppercase; color: #3d5a32; }}
+.ai-turn {{ display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 2px; border: 2px solid transparent;
+  background: rgba(255,250,240,.55); font-size: .74rem; }}
+.ai-turn .ai-bub-tile {{ width: 22px; height: 22px; flex-basis: 22px; border-width: 1.5px; }}
+.ai-turn-name {{ font-family: 'Pixelify Sans', sans-serif; color: var(--ink); }}
+.ai-turn-state {{ font-size: .66rem; color: #3d5a32; }}
+.ai-turn.done {{ opacity: .55; }}
+.ai-turn.now {{ background: #ffe9a8; border-color: var(--rust); box-shadow: 0 0 0 2px #f1c26a; }}
+.ai-turn.now .ai-turn-state {{ color: var(--rust); font-weight: 700; }}
+.ai-turn.me .ai-turn-name {{ text-decoration: underline; text-decoration-thickness: 2px; }}
+.ai-turn.me.now {{ background: var(--rust); }}
+.ai-turn.me.now .ai-turn-name, .ai-turn.me.now .ai-turn-state {{ color: #fff6e6; }}
+.ai-turn-status {{ font-size: .8rem; color: var(--ink); font-weight: 700; }}
+.ai-now.ai-stage-hour {{ background: #cfe3c4; }}
+.ai-now.ai-stage-last_hour, .ai-now.ai-stage-vote {{ background: #f2b48f; }}
+@media (min-width: 920px) and (min-height: 600px) {{
+  /* ONE GAME WINDOW. The page is ~95% of the browser wide; the strip under the phase tabs always has the
+     same height; and every phase's stage fills exactly what's left of the window. Each column is as
+     tall as the stage, and the last panel in a column stretches to its bottom, so the columns end
+     together whatever is in them. Content scrolls inside its panel; the page itself doesn't. */
+  .block-container {{ max-width: min(95vw, 1820px) !important; padding-left: 2vw !important; padding-right: 2vw !important; }}
+  .ai-now {{ height: 78px; box-sizing: border-box; overflow: hidden; }}
+  [class*="st-key-stage"] {{ height: calc(100vh - var(--ai-chrome)) !important; flex: 0 0 auto !important; }}
+  [class*="st-key-stage"] > [data-testid="stLayoutWrapper"]:has(> [data-testid="stHorizontalBlock"]) {{
+    flex: 1 1 0 !important; min-height: 0 !important; height: 100%; }}
+  [class*="st-key-stage"] > div > [data-testid="stHorizontalBlock"] {{ height: 100%; min-height: 0; align-items: stretch !important; }}
+  [class*="st-key-stage"] > div > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {{
+    height: 100%; max-height: none; overflow-y: auto; overflow-x: hidden; padding: 0 6px 6px 2px;
+    display: flex; flex-direction: column;
+    scrollbar-width: thin; scrollbar-color: #c9b083 transparent; }}
+  [class*="st-key-stage"] > div > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] > [data-testid="stVerticalBlock"] {{
+    flex: 1 0 auto; }}
+  [class*="st-key-stage"] > div > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] > [data-testid="stVerticalBlock"]
+    > [data-testid="stLayoutWrapper"]:last-child {{ flex: 1 0 auto; display: flex; flex-direction: column; }}
+  [class*="st-key-stage"] > div > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] > [data-testid="stVerticalBlock"]
+    > [data-testid="stLayoutWrapper"]:last-child > [data-testid="stVerticalBlock"] {{ flex: 1 0 auto; }}
+  /* a stage with a single column (the verdict) fills the same rectangle */
+  [class*="st-key-stage"] > [data-testid="stLayoutWrapper"]:last-child {{ flex: 1 0 auto; display: flex; flex-direction: column; }}
+  [class*="st-key-stage"] > [data-testid="stLayoutWrapper"]:last-child > [data-testid="stVerticalBlock"] {{ flex: 1 0 auto; }}
+  .st-key-stage .st-key-panel_feed .ai-scroll {{ max-height: calc(100vh - var(--ai-chrome) - 190px) !important; }}
+  .st-key-stage_island .st-key-panel_feed .ai-scroll {{ max-height: calc(100vh - var(--ai-chrome) - 290px) !important;
+    min-height: 120px; }}
+}}
+@media (max-width: 919px) {{
+  /* phones: your room (and what you can do there) first, then the map */
+  .st-key-panel_allowance .ai-room-head {{ flex-wrap: wrap !important; }}
+}}
+{scenes.SCENE_CSS}
+.st-key-panel_room {{ padding: 10px 14px 12px !important; }}
+.st-key-panel_room .ai-scroll {{ max-height: calc(100vh - var(--ai-chrome) - 380px) !important; min-height: 70px; }}
+.st-key-panel_allowance {{ padding: 8px 12px 18px !important; }}
+.st-key-panel_allowance .ai-legend {{ line-height: 1.3; }}
+.st-key-panel_allowance .ai-room-head {{ flex-wrap: wrap; gap: 4px 8px; margin-bottom: 4px; }}
+.st-key-panel_allowance .ai-pill {{ font-size: .8rem; white-space: nowrap; }}
+.st-key-panel_allowance .ai-allow {{ font-size: .68rem; white-space: nowrap; }}
+:is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island [class*="st-key-room_"] {{ height: 132px !important; min-height: 132px !important;
+  padding: 5px 8px 6px !important; display: flex; flex-direction: column; justify-content: space-between; }}
+:is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island [class*="st-key-room_"] .ai-people {{ flex-wrap: wrap; overflow: visible;
+  padding-bottom: 2px; scrollbar-width: thin; align-content: flex-start; }}
+:is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island [class*="st-key-room_"] .ai-people {{ gap: 2px !important; }}
+:is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island [class*="st-key-room_"] .ai-people > div {{ flex: 0 0 auto; white-space: nowrap; line-height: 1.2;
+  font-size: .62rem; min-width: 0; text-align: center; }}
+:is(.st-key-stage_island, .st-key-stage_replay) [class*="st-key-room_"] .ai-people:has(.ai-tile) {{ display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)); justify-items: center; row-gap: 2px; }}
+:is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-whisper ~ .ai-whisper {{ display: none; }}
+:is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-whisper {{ font-size: .66rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+:is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-room-head {{ margin-bottom: 2px; flex-wrap: nowrap; }}
+:is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-people {{ gap: 4px; margin-bottom: 2px; }}
+:is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-tile {{ width: clamp(22px, 3vh, 36px) !important; height: clamp(22px, 3vh, 36px) !important; }}
+:is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-people > div {{ font-size: .66rem; }}
+:is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island button {{ min-height: 1.7rem !important; padding: 0 6px !important; }}
+:is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island button p {{ font-size: .8rem !important; }}
+:is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-room-name {{ font-size: .92rem; white-space: nowrap; }}
+.st-key-stage_island .st-key-dark_whispers {{ padding: 6px 12px 10px !important; }}
+.st-key-stage_island .ai-whispers {{ max-height: 3.2em; }}
+@media (min-width: 920px) and (min-height: 600px) {{
+  .st-key-stage .st-key-panel_feed:has(.ai-scene) .ai-scroll {{ max-height: calc((100vh - var(--ai-chrome)) * .66 - 200px) !important; min-height: 90px; }}
+}}
+.ai-host-line {{ font-size: .78rem; font-style: italic; color: var(--rust-dark); margin: -2px 0 6px; }}
+.ai-flag {{ display: inline-block; font-family: 'Pixelify Sans', sans-serif; font-size: .74rem; padding: 0 6px;
+  border: 1.5px solid var(--line); background: #dcebd6; color: var(--ink); }}
+.ai-flag.official {{ background: #f2b48f; }}
+/* conversation layout: chat + helping hand, the reply box under both */
+[data-testid="stForm"] [data-testid="stLayoutWrapper"]:has(> .st-key-panel_reply), .st-key-panel_reply {{ order: 2; }}
+.st-key-panel_coaching::after {{ content: "Scroll for more ↓"; position: sticky; bottom: -16px; margin: 0 -16px -16px;
+  padding: 14px 0 4px; text-align: center; font-size: .72rem; color: #5a3d1c; align-self: stretch; display: block;
+  background: linear-gradient(rgba(248,235,203,0), var(--cream) 60%); pointer-events: none; }}
+.st-key-panel_coaching button {{ min-height: 0 !important; padding: 3px 8px !important; justify-content: flex-start !important; }}
+.st-key-panel_coaching button p {{ font-size: .78rem !important; text-align: left !important; }}
+@media (min-width: 920px) and (min-height: 600px) {{
+  .st-key-convo_stage .st-key-panel_convo, .st-key-convo_stage .st-key-panel_coaching {{
+    height: calc(100vh - var(--ai-chrome) - 124px) !important; flex: 0 0 auto !important; overflow-y: auto; scrollbar-width: thin; }}
+  .st-key-convo_stage .st-key-panel_convo .ai-convo {{ height: calc(100vh - var(--ai-chrome) - 350px); max-height: none !important; }}
+}}
+.st-key-panel_reply {{ background: var(--cream); border: 3px solid var(--line); box-shadow: 6px 6px 0 var(--teal-deep);
+  padding: 8px 10px !important; margin-top: 4px; }}
+.st-key-panel_reply textarea {{ min-height: 52px !important; }}
+.st-key-panel_coaching button p {{ white-space: normal !important; text-align: left; font-size: .86rem; }}
+/* Island Time: one panel of actions, compact equal rooms, a short activity list */
+.ai-allow {{ font-family: 'Space Mono', monospace; font-size: .74rem; color: #5a3d1c; background: var(--paper);
+  border: 1.5px solid var(--line); padding: 1px 7px; }}
+.ai-why {{ font-size: .7rem; color: #5a3d1c; margin: -4px 0 0; text-align: center; }}
+.ai-legend {{ font-size: .72rem; color: #5a3d1c; margin: 2px 0 0; line-height: 1.35; }}
+.st-key-panel_actions [data-testid="stHorizontalBlock"] {{ gap: .6rem; }}
+.st-key-panel_actions [data-testid="stVerticalBlock"] {{ gap: .5rem; }}
+[data-testid="stMain"] [data-testid="stPopover"] > div > button, [data-testid="stMain"] [data-testid="stPopoverButton"] {{
+  font-family: 'Pixelify Sans', sans-serif; border-radius: 0; border: 2.5px solid var(--line);
+  box-shadow: 3px 3px 0 var(--line); background: #fff8e8; }}
+[data-testid="stMain"] button:disabled, [data-testid="stMain"] button[disabled] {{
+  border-style: dashed !important; box-shadow: none !important; opacity: .6; background: transparent !important;
+  color: var(--ink) !important; }}
+[data-testid="stMain"] button:disabled p {{ color: var(--ink) !important; }}
+.ai-hand-line {{ font-size: .72rem; color: #6b4a26; margin: 2px 0 6px; border-top: 1.5px dashed #d9bf8f; padding-top: 4px; }}
+.ai-feed-sub {{ font-size: .76rem; color: #6b4a26; margin: -4px 0 6px; }}
+.st-key-panel_actions .ai-cost {{ margin: 2px 0 4px; font-size: .66rem; }}
+.st-key-panel_actions [data-testid="stPopover"] button p, .st-key-panel_actions button p {{ white-space: nowrap; }}
+.st-key-panel_island {{ padding: 10px 12px 12px !important; }}
+.st-key-panel_island [data-testid="stHorizontalBlock"] {{ gap: .6rem; }}
+.st-key-panel_island [data-testid="stColumn"] > div {{ height: 100%; }}
+.st-key-panel_island [class*="st-key-room_"] {{ height: 100%; min-height: 94px !important; padding: 6px 10px 8px !important; }}
+.st-key-panel_island .ai-room-name {{ font-size: 1rem; }}
+.st-key-panel_island .ai-tile {{ width: 30px !important; height: 30px !important; }}
+.st-key-panel_island .ai-here {{ font-size: .62rem; padding: 1px 5px; }}
+.st-key-panel_actions {{ padding: 10px 14px 18px !important; }}
+.st-key-dark_whispers {{ padding: 8px 14px 14px !important; }}
+.st-key-dark_whispers [data-testid="stMarkdownContainer"] {{ margin-bottom: 0; }}
+.ai-whispers {{ padding-left: 18px; margin: 0; font-size: .78rem; max-height: 4.6em; overflow-y: auto; }}
+/* compact rooms on the island map */
+[class*="st-key-room_"] {{ min-height: 0 !important; padding: 8px 10px 10px !important; }}
+[class*="st-key-room_"] .ai-people {{ min-height: 0; margin-bottom: 4px; gap: 6px; }}
+[class*="st-key-room_"] .ai-tile {{ width: 34px; height: 34px; }}
+[class*="st-key-room_"] .ai-room-head {{ margin-bottom: 4px; }}
+
+.ai-pill {{ display: inline-block; font-family: 'Pixelify Sans', sans-serif; font-size: .9rem; padding: 2px 10px;
+  border: 2px solid var(--line); box-shadow: 2px 2px 0 var(--line); vertical-align: middle; }}
+.ai-pill.mine {{ background: var(--rust); color: #fff6e6; animation: ai-pulse 1.6s ease-in-out 2; }}
+.ai-pill.others {{ background: #cfe3c4; color: var(--ink); }}
+.ai-pill.reply {{ background: #f6e2cf; color: var(--ink); }}
+.ai-pill.done {{ background: #efe3c6; color: var(--ink); }}
+.ai-chat-head .ai-pill {{ font-size: .78rem; margin-left: 8px; }}
+@keyframes ai-pulse {{ 50% {{ transform: scale(1.06); }} }}
+@media (prefers-reduced-motion: reduce) {{ .ai-pill.mine {{ animation: none; }} }}
+.st-key-stage .st-key-panel_turn [data-testid="stForm"] [data-testid="stElementContainer"]:has([data-testid="stBaseButton-primaryFormSubmit"]),
+.st-key-stage .st-key-panel_turn [data-testid="stForm"] [data-testid="stLayoutWrapper"]:has(> [data-testid="stHorizontalBlock"] [data-testid="stBaseButton-primaryFormSubmit"]):last-child {{
+  position: sticky; bottom: 0; z-index: 3; background: var(--cream); padding-top: 4px; }}
+.st-key-panel_turn [data-testid="stButtonGroup"], .st-key-panel_turn [data-testid="stButtonGroup"] > div {{ flex-wrap: wrap !important; }}
+@media (min-width: 920px) and (min-height: 600px) {{
+}}
+:is(.st-key-stage_island, .st-key-stage_replay) [class*="st-key-room_"] > [data-testid="stElementContainer"]:last-child:not(:first-child) {{ margin-top: auto; }}
+.ai-q {{ display: flex; align-items: center; justify-content: center; font-family: 'Silkscreen', monospace; font-size: 1.4rem;
+  color: var(--ink); }}
+[data-testid="stMarkdownContainer"]:has(> .ai-nav-here) {{ margin-bottom: 0 !important; }}
+.ai-nav-here {{ text-align: center; font-family: 'Pixelify Sans', sans-serif; font-size: .8rem; color: #fff6e6;
+  background: var(--rust); border: 2px solid var(--line); padding: 2px 0; }}
+@media (min-width: 920px) and (min-height: 600px) {{
+  /* Island Time: the room (or chat) on the left and map + status on the right end at the same line */
+  /* a crowded room scrolls its faces inside the card instead of growing the card */
+  :is(.st-key-stage_island, .st-key-stage_replay) [class*="st-key-room_"] {{ overflow: hidden; }}
+  .st-key-panel_room .ai-scroll {{ max-height: calc((100vh - var(--ai-chrome)) * .2) !important; }}
+  .st-key-panel_room > [data-testid="stLayoutWrapper"]:has(> .st-key-acts_here),
+  .st-key-panel_chat > [data-testid="stLayoutWrapper"]:has(> .st-key-chat_bottom) {{ margin-top: auto; }}
+  /* live map: who's talking is listed under "Around the island", so cards keep their room for faces */
+  .st-key-stage_island [class*="st-key-room_"] .ai-whisper {{ display: none !important; }}
+}}
+@media (min-width: 920px) and (min-height: 600px) {{
+  /* FILL, DON'T PAD: on each screen the main picture (or chat log) takes whatever height its panel has
+     left, so the window is full of the scene instead of empty space. Each wrapper between the panel and
+     the picture becomes a stretchy column so the extra height can reach it. */
+  :is(.st-key-panel_room, .st-key-panel_scene, .st-key-stage .st-key-panel_feed, .st-key-panel_chat, .st-key-panel_convo, .st-key-reveal_head)
+    > [data-testid="stElementContainer"]:has(:is(.ai-scene, .ai-chat, .ai-convo, .ai-finale)),
+  :is(.st-key-panel_room, .st-key-panel_scene, .st-key-stage .st-key-panel_feed, .st-key-panel_chat, .st-key-panel_convo, .st-key-reveal_head)
+    > [data-testid="stElementContainer"]:has(:is(.ai-scene, .ai-chat, .ai-convo, .ai-finale)) :is([data-testid="stMarkdown"], [data-testid="stMarkdown"] > div, [data-testid="stMarkdownContainer"]) {{
+    display: flex !important; flex-direction: column; flex: 1 1 auto; min-height: 0; }}
+  :is(.st-key-panel_room, .st-key-panel_scene, .st-key-stage .st-key-panel_feed) .ai-scene {{
+    flex: 1 1 auto; height: auto !important; min-height: 150px; }}
+  :is(.st-key-panel_chat .ai-chat, .st-key-panel_convo .ai-convo) {{ flex: 1 1 auto; height: auto !important; max-height: none !important; min-height: 90px; }}
+  .st-key-convo_stage .st-key-panel_convo {{ display: flex; flex-direction: column; }}
+  /* the verdict: the stage and its result cards take the window; the buttons sit under them */
+  .st-key-stage_verdict [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:has(> .st-key-reveal_head) {{
+    flex: 1 1 auto; display: flex; flex-direction: column; }}
+  .st-key-stage_verdict .st-key-reveal_head {{ flex: 1 1 auto; }}
+  .st-key-stage_verdict [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:last-child {{ flex: 0 0 auto !important; }}
+  .st-key-reveal_head .ai-finale {{ flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }}
+  .st-key-reveal_head .ai-winners .ai-tile {{ width: clamp(42px, 7vh, 72px); height: clamp(42px, 7vh, 72px); }}
+  .st-key-reveal_head .ai-host-tile .ai-bub-tile {{ width: clamp(42px, 7vh, 72px); height: clamp(42px, 7vh, 72px); flex-basis: auto; }}
+  /* Island Time map: it takes the column's spare height; the status panel under it just fits its text;
+     the two rows of rooms share the map equally, so the four cards stay the same size */
+  :is(.st-key-stage_island, .st-key-stage_replay) [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:has(> .st-key-panel_island) {{
+    flex: 1 1 auto !important; display: flex; flex-direction: column; }}
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island {{ flex: 1 1 auto; }}
+  :is(.st-key-stage_island, .st-key-stage_replay) [data-testid="stColumn"]:has(.st-key-panel_island) > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:last-child:not(:has(> .st-key-panel_island)) {{
+    flex: 0 0 auto !important; }}
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island > [data-testid="stLayoutWrapper"] {{
+    flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }}
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] {{
+    flex: 1 1 auto; align-items: stretch; }}
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island [data-testid="stColumn"] {{ display: flex; flex-direction: column; }}
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island [data-testid="stColumn"] > [data-testid="stVerticalBlock"],
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"] {{
+    flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }}
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island [class*="st-key-room_"] {{
+    flex: 1 1 auto; height: auto !important; min-height: 130px !important; overflow: hidden; }}
+  :is(.st-key-stage_island, .st-key-stage_replay) [class*="st-key-room_"] > [data-testid="stElementContainer"]:first-child {{
+    flex: 1 1 auto; min-height: 0; }}
+  /* up to 3 people: big faces, three to a row; 4 or more: four to a row and a bit smaller, so even all
+     eight contestants in one room show at once, names and all, without scrolling */
+  :is(.st-key-stage_island, .st-key-stage_replay) [class*="st-key-room_"] .ai-people.crowd {{
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }}
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-people.crowd .ai-tile {{
+    width: clamp(22px, 2.9vh, 36px) !important; height: clamp(22px, 2.9vh, 36px) !important; margin: 0 auto 1px !important; }}
+  :is(.st-key-stage_island, .st-key-stage_replay) [class*="st-key-room_"] .ai-people.crowd > div {{ font-size: .62rem !important; line-height: 1.05; }}
+  :is(.st-key-stage_island, .st-key-stage_replay) [class*="st-key-room_"] .ai-people.crowd {{ row-gap: 1px !important; margin-bottom: 0 !important; }}
+  /* bigger faces on the map, growing with the window */
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-tile {{ width: clamp(30px, 5vh, 56px) !important; height: clamp(30px, 5vh, 56px) !important; }}
+  :is(.st-key-stage_island, .st-key-stage_replay) [class*="st-key-room_"] .ai-people > div {{ font-size: .72rem !important; }}
+  /* the reveal's list spreads down its column */
+  .st-key-panel_reveal_nav {{ justify-content: space-between; }}
+  .st-key-panel_reveal_nav button {{ min-height: 2.3rem !important; }}
+}}
+@media (min-width: 920px) and (min-height: 600px) {{
+  /* the notebook fills its panel: questions spread out, Save and Skip on the bottom line */
+  .st-key-panel_turn:has(> [data-testid="stLayoutWrapper"] > .st-key-notebook_box) > [data-testid="stLayoutWrapper"]:has(> .st-key-notebook_box),
+  .st-key-notebook_box, .st-key-notebook_box > [data-testid="stLayoutWrapper"]:has([data-testid="stForm"]),
+  .st-key-notebook_box [data-testid="stForm"], .st-key-notebook_box [data-testid="stForm"] > [data-testid="stVerticalBlock"] {{
+    flex: 1 1 auto; display: flex; flex-direction: column; }}
+  .st-key-notebook_box [data-testid="stForm"] > [data-testid="stVerticalBlock"] {{ justify-content: space-between; }}
+  /* questions above, Save and Skip below: on a short screen the questions scroll and the buttons sit under them */
+  .st-key-panel_turn:has(.st-key-notebook_box), .st-key-notebook_box, .st-key-notebook_box [data-testid="stLayoutWrapper"]:has([data-testid="stForm"]),
+  .st-key-notebook_box [data-testid="stForm"], .st-key-notebook_box [data-testid="stForm"] > [data-testid="stVerticalBlock"] {{ min-height: 0; }}
+  .st-key-notebook_box [data-testid="stLayoutWrapper"]:has(> .st-key-notebook_questions) {{ flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }}
+  .st-key-notebook_questions {{ flex: 1 1 0; min-height: 0; overflow-y: auto; justify-content: space-between; padding-bottom: 10px; }}
+  /* the room's typing spot: a soft box where the "…" bubble appears */
+  .st-key-acts_here button {{ min-height: 2.8rem !important; }}
+  .st-key-acts_here button p {{ white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }}
+  .ai-typing-spot {{ height: 40px; border: 2px dashed #d9bf8f; background: rgba(217,191,143,.18); margin: 2px 0 6px;
+    display: flex; align-items: center; padding: 0 10px; font-size: .72rem; color: #8a6d45; }}
+}}
+/* a clear keyboard focus ring everywhere */
+[data-testid="stMain"] button:focus-visible, [role="dialog"] button:focus-visible, [data-testid="stMain"] summary:focus-visible {{
+  outline: 3px solid var(--gold) !important; outline-offset: 2px; }}
+/* scroll areas show a scrollbar, so nothing looks silently cut off */
+[class*="st-key-stage"] [data-testid="stColumn"], .st-key-panel_coaching, .st-key-panel_convo, .ai-scroll,
+[class*="st-key-panel_tab_"], .st-key-panel_wish_board {{ scrollbar-width: auto !important; scrollbar-color: #b08a55 #efe3c6 !important; }}
+/* the ballot: pair cards */
+[class*="st-key-ballot_"] {{ background: var(--paper); border: 2px solid #d9bf8f; padding: 10px 10px 16px; color: var(--ink); }}
+[class*="st-key-ballot_chosen"] {{ border: 3px solid var(--rust); background: #fbe7d3; box-shadow: 3px 3px 0 var(--line); }}
+[class*="st-key-ballot_closed"] {{ border-style: dashed; background: #efe3c6; }}
+[class*="st-key-ballot_closed"] .ai-ballot-faces {{ filter: grayscale(.6); opacity: .7; }}
+.ai-ballot-head {{ display: flex; justify-content: space-between; align-items: center; }}
+.ai-ballot-faces {{ display: flex; gap: 8px; margin: 8px 0 4px; }}
+.ai-ballot-faces .ai-bub-tile {{ width: 44px; height: 44px; flex-basis: 44px; }}
+.ai-ballot-names {{ font-family: 'Pixelify Sans', sans-serif; font-size: 1.05rem; color: var(--ink); }}
+.ai-ballot-note {{ font-size: .74rem; color: #5a3d1c; margin-top: 4px; }}
+[class*="st-key-dark"] .ai-ballot-names {{ color: var(--ink); }}
+/* partner wish: choose on the casting cards */
+[class*="st-key-wish_card_"] {{ background: var(--paper); border: 2px solid #d9bf8f; padding: 10px; margin-bottom: 4px; }}
+[class*="st-key-wish_card_"][class*="_chosen"] {{ border: 3px solid var(--rust); background: #fbe7d3; box-shadow: 3px 3px 0 var(--line); }}
+.ai-wish-head {{ display: flex; gap: 8px; align-items: center; }}
+.ai-wish-head .ai-check {{ margin-left: auto; background: var(--rust); color: #fff; border: 2px solid var(--line);
+  width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }}
+.ai-wish-pair {{ display: flex; align-items: center; justify-content: center; gap: 10px; margin: 10px 0 6px; }}
+.ai-wish-pair .ai-bub-tile {{ width: 52px; height: 52px; flex-basis: 52px; }}
+.ai-wish-pair span {{ color: #d0465c; font-size: 1.4rem; }}
+.st-key-panel_wish_board [data-testid="stExpander"] summary {{ padding: 4px 10px; }}
+.st-key-panel_wish_board [data-testid="stExpander"] {{ margin: 0; }}
+.ai-wish-quote {{ font-size: .78rem; line-height: 1.4; margin: 8px 0 4px; color: var(--ink);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }}
+.ai-wish-read {{ font-size: .75rem; color: #5a3d1c; margin-bottom: 4px; }}
+.ai-met {{ display: flex; gap: 8px; align-items: flex-start; margin: 0 0 8px; font-size: .84rem; }}
+.ai-met-list {{ display: flex; flex-direction: column; gap: 4px; }}
+.ai-met {{ padding: 6px 8px; border: 2px solid transparent; }}
+.ai-met.met {{ background: var(--paper); border-color: #d9bf8f; }}
+.ai-met.now {{ background: #fbe7d3; border-color: var(--rust); }}
+.ai-met.next {{ opacity: .55; }}
+.ai-met.next .ai-bub-tile {{ filter: grayscale(.8); }}
+.ai-met .ai-bub-tile {{ width: 40px; height: 40px; flex-basis: 40px; }}
+.ai-met-line {{ font-size: .76rem; color: #5a3d1c; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden; }}
+/* speech bubbles: faces on the left, yours on the right */
+.ai-bub-pro {{ font-weight: 400; opacity: .7; font-size: .9em; }}
+.ai-bub-row {{ display: flex; gap: 8px; align-items: flex-end; margin: 0 0 8px; }}
+.ai-bub-row.mine, .ai-bub-row.right {{ flex-direction: row-reverse; }}
+.ai-bub-row.new, .ai-bub-row.typing {{ animation: ai-in .3s ease-out; }}
+.ai-bub-tile {{ width: 30px; height: 30px; flex: 0 0 30px; margin: 0; border-width: 2px; }}
+.ai-bub-tile.host {{ background: var(--rust); }}
+.ai-bub-tile.blank {{ background: #d9bf8f; }}
+.ai-bub {{ position: relative; max-width: 80%; background: #fffaf0; border: 2px solid var(--line); padding: 5px 10px 6px;
+  box-shadow: 2px 2px 0 rgba(42,26,12,.25); }}
+.ai-bub::before {{ content: ""; position: absolute; left: -7px; bottom: 6px; width: 10px; height: 10px; background: inherit;
+  border-left: 2px solid var(--line); border-bottom: 2px solid var(--line); transform: rotate(45deg); }}
+.ai-bub-row.mine .ai-bub {{ background: var(--gold); }}
+.ai-bub-row.right:not(.mine) .ai-bub {{ background: #eaf3e2; }}
+.ai-bub-row.mine .ai-bub::before, .ai-bub-row.right .ai-bub::before {{ left: auto; right: -7px; border-left: none; border-bottom: none;
+  border-right: 2px solid var(--line); border-top: 2px solid var(--line); }}
+.ai-bub-row.host .ai-bub {{ background: #f6e2cf; border-color: var(--rust); }}
+.ai-bub-row.host .ai-bub::before {{ border-color: var(--rust); }}
+.ai-bub-name {{ font-family: 'Pixelify Sans', sans-serif; font-size: .78rem; color: #6b4a22; }}
+.ai-bub-row.host .ai-bub-name {{ color: var(--rust); }}
+.ai-bub-row.mine .ai-bub-name, .ai-bub-row.right .ai-bub-name {{ text-align: right; }}
+.ai-bub-text {{ font-size: .86rem; line-height: 1.42; color: var(--ink); }}
+.ai-bub-row.host .ai-bub-text {{ font-style: italic; }}
+.ai-bub-note {{ font-size: .7rem; opacity: .75; margin-top: 3px; }}
+.ai-sys {{ text-align: center; margin: 2px 0 8px; }}
+.ai-sys span {{ display: inline-block; font-size: .74rem; color: #6b4a22; background: #efe0bd; padding: 2px 10px;
+  border-radius: 10px; }}
+.ai-dots {{ display: flex; gap: 4px; padding: 6px 2px; }}
+.ai-dots i {{ width: 7px; height: 7px; background: #6b4a22; border-radius: 50%; animation: ai-dot 1s infinite ease-in-out; }}
+.ai-dots i:nth-child(2) {{ animation-delay: .15s; }}
+.ai-dots i:nth-child(3) {{ animation-delay: .3s; }}
+@keyframes ai-dot {{ 0%, 80%, 100% {{ opacity: .25; transform: translateY(0); }} 40% {{ opacity: 1; transform: translateY(-3px); }} }}
+@media (prefers-reduced-motion: reduce) {{ .ai-dots i, .ai-bub-row.new, .ai-bub-row.typing {{ animation: none; }} }}
 .ai-whispers li {{ font-size: .82rem; margin-bottom: 6px; }}
-.ai-note {{ font-size: .75rem; opacity: .75; }}
+.ai-note {{ font-size: .75rem; opacity: .9; }}
 
 .ai-chip {{ display: inline-block; background: var(--gold); border: 2px solid var(--line); padding: 2px 8px; margin: 4px 6px 0 0;
   font-family: 'Pixelify Sans', sans-serif; font-size: .85rem; }}
@@ -392,6 +840,33 @@ def inject_css():
 .ai-finale-line {{ font-size: .95rem; color: #e8dcbc; }}
 .ai-finale .ai-nm {{ color: #f7ead2; }}
 @keyframes ai-pop {{ 0% {{ transform: scale(.6); opacity: 0; }} 70% {{ transform: scale(1.06); opacity: 1; }} 100% {{ transform: none; }} }}
+.ai-finale-bg {{ position: absolute; inset: 0; opacity: .38; pointer-events: none; }}
+.ai-finale-bg svg {{ position: absolute; inset: 0; width: 100%; height: 100%; }}
+.ai-finale-bg::after {{ content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(20,42,37,.55), rgba(20,42,37,.8)); }}
+.ai-host-tile .ai-bub-tile {{ width: 42px; height: 42px; flex-basis: 42px; }}
+.ai-winners-tag.host {{ background: #f6e2cf; }}
+.ai-finale.won {{ border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold), 6px 6px 0 var(--teal-deep); }}
+.ai-winners-row {{ display: flex; justify-content: center; gap: 22px; flex-wrap: wrap; margin: 12px 0 2px; }}
+.ai-winners {{ display: flex; align-items: center; gap: 10px; text-align: left; }}
+.ai-winners .ai-people {{ margin: 0; }}
+.ai-winners-names {{ font-family: 'Pixelify Sans', sans-serif; font-size: 1.15rem; color: #f7ead2; }}
+.ai-winners-tag {{ display: inline-block; font-family: 'Pixelify Sans', sans-serif; font-size: .72rem; letter-spacing: 1px;
+  text-transform: uppercase; background: var(--gold); color: var(--ink); border: 2px solid var(--line); padding: 1px 6px; }}
+.ai-finale.compact {{ padding: 10px 16px; margin-bottom: 12px; }}
+.ai-finale.compact .ai-finale-row {{ display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }}
+.ai-finale.compact .ai-finale-title {{ font-size: 1.7rem; animation: none; }}
+.ai-finale.compact .ai-finale-line {{ font-size: .82rem; }}
+.ai-finale-cup {{ font-size: 2rem; }}
+.ai-finale-side {{ display: flex; gap: 16px; flex-wrap: wrap; }}
+.ai-finale.compact .ai-tile {{ width: 38px; height: 38px; }}
+.ai-source {{ font-size: .72rem; color: #6b4a26; border-left: 3px solid var(--gold); padding-left: 8px; margin: 4px 0 10px; }}
+.st-key-panel_reveal_nav button {{ justify-content: flex-start !important; min-height: 0 !important; padding: 2px 10px !important; }}
+.st-key-panel_reveal_nav {{ padding: 10px 12px !important; }}
+.st-key-panel_reveal_nav button p {{ font-size: .84rem !important; text-align: left; }}
+.st-key-panel_reveal_nav [data-testid="stVerticalBlock"] {{ gap: .35rem; }}
+@media (min-width: 920px) and (min-height: 600px) {{
+  .st-key-stage_reveal [class*="st-key-panel_tab_"] {{ max-height: calc(100vh - var(--ai-chrome) - 66px); overflow-y: auto; scrollbar-width: thin; }}
+}}
 .ai-results {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; position: relative; z-index: 1; }}
 .ai-result {{ border: 2.5px solid var(--line); box-shadow: 3px 3px 0 #142a25; padding: 10px 12px; background: #f7ead2; color: var(--ink); }}
 .ai-result.won {{ background: var(--gold); }}
@@ -404,11 +879,76 @@ def inject_css():
 @media (prefers-reduced-motion: reduce) {{ .ai-confetti, .ai-finale-title, .ai-stage {{ animation: none !important; }} .ai-confetti {{ display: none; }} }}
 @keyframes ai-fall {{ 0% {{ transform: translateY(0) rotate(0); }} 100% {{ transform: translateY(420px) rotate(360deg); }} }}
 @media (max-width: 760px) {{ .ai-results {{ grid-template-columns: 1fr; }} .ai-finale-title {{ font-size: 1.9rem; }} }}
+.ai-pron {{ font-family: 'Space Mono', monospace; font-size: .72rem; font-weight: 400; color: #8a6d45; }}
+.ai-partner-tag {{ font-family: 'Space Mono', monospace; font-size: .72rem; font-weight: 700; color: var(--teal); white-space: nowrap; margin-left: 4px; }}
+/* Your turn: Caesar's helping hand (in place of the "who's here" line) and THE ISLAND'S READ ON YOU */
+.ai-help-line {{ font-size: .72rem; color: #5e4428; line-height: 1.28; background: #fbf1dc; border: 1.5px dashed #c9ad7b;
+  padding: 2px 8px; margin: 2px 0 5px; }}
+.ai-help-badge {{ display: inline-flex; align-items: center; gap: 4px; font-size: .66rem; font-weight: 700; letter-spacing: .06em;
+  text-transform: uppercase; color: #a64f2c; margin-right: 4px; vertical-align: 1px; }}
+.ai-read {{ background: #fdf3dc; border: 1.5px solid #c9ad7b; border-left: 4px solid var(--teal); padding: 2px 8px;
+  margin: 5px 0 0; font-size: .72rem; color: var(--ink); line-height: 1.28; }}
+.ai-read-title {{ font-family: 'Pixelify Sans', sans-serif; font-size: .74rem; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--teal); margin-right: 6px; }}
+.ai-read-hint + .ai-read-hint::before {{ content: "·"; margin: 0 6px; color: #8a6d45; }}
+[data-testid="stMain"] .st-key-here_head button[data-testid^="stBaseButton"] {{ border: none !important; box-shadow: none !important;
+  background: transparent !important; min-height: 0 !important; height: auto !important; padding: 0 2px !important; }}
+.st-key-here_head button p {{ font-size: .74rem !important; text-decoration: underline; color: var(--rust-dark); }}
+.st-key-here_head {{ gap: 6px !important; margin: 0; }}
+.st-key-here_head button p {{ line-height: 1.1 !important; }}
+/* the room's "This hour here" list: the round header is already in the top bar */
+.st-key-panel_room div:has(> .ai-feed-phase) {{ display: none; }}
+/* on your turn the room's list takes only what it holds, leaving the space to the Your Turn box */
+.st-key-panel_room:has(.st-key-acts_here) .ai-scroll {{ min-height: 0 !important; }}
+/* MAP FIT: every face, name, star, seat count, YOU tag and "talking" line stays inside its card,
+   even with all eight contestants in one room */
+@media (min-width: 920px) and (min-height: 600px) {{
+  /* a row of rooms grows with its fullest card; the other row gives up the space */
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island > [data-testid="stLayoutWrapper"] {{ flex: 1 1 auto !important; min-height: auto !important; }}
+  /* ...and a card never squeezes its faces: its content keeps its height, empty cards give way */
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island [class*="st-key-room_"] > [data-testid="stElementContainer"]:first-child {{ min-height: auto !important; flex-shrink: 0 !important; }}
+  @media (max-height: 780px) {{
+    .st-key-stage_island .st-key-panel_island [class*="st-key-room_"][class*="st-key-room_"] {{ min-height: 72px !important; padding: 4px 8px 4px !important; }}
+    .st-key-stage_island .st-key-panel_island .ai-people:not(.crowd) .ai-tile {{ width: 32px !important; height: 32px !important; }}
+    .st-key-stage_island .st-key-panel_island .ai-people.crowd .ai-tile {{ width: 18px !important; height: 18px !important; }}
+  }}
+  /* the header wraps its tags under the room name rather than cutting them off */
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-room-head {{ flex-wrap: wrap !important; row-gap: 2px !important; column-gap: 4px !important; }}
+  @media (max-height: 800px) {{ .st-key-panel_allowance .ai-rules-step {{ font-size: .7rem; line-height: 1.25; margin-top: 2px; }} }}
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-room-head .ai-here {{ margin-left: auto; }}
+  /* crowded rooms: each face keeps to its own column, names a size smaller so all six letters fit */
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-people.crowd > div {{
+    width: 100% !important; min-width: 0 !important; font-size: .56rem !important; }}
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-people.crowd .ai-nm {{ font-size: .56rem !important; }}
+  /* the room header stays on one line: smaller tags, tighter gaps */
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-room-head .ai-seats {{ font-size: .56rem !important; padding: 0 3px !important; }}
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-room-head .ai-here {{ font-size: .56rem !important; padding: 1px 4px !important; }}
+  :is(.st-key-stage_island, .st-key-stage_replay) .st-key-panel_island .ai-room-name {{ font-size: .88rem !important; }}
+  /* who's talking: one short line in the card */
+  .st-key-stage_island .st-key-panel_island [class*="st-key-room_"] .ai-whisper {{ display: flex !important;
+    font-size: .62rem !important; margin: 1px 0 0 !important; gap: 4px; white-space: nowrap; }}
+  .st-key-stage_island .st-key-panel_island [class*="st-key-room_"] .ai-whisper .ai-bubble {{ font-size: .55rem; padding: 0 4px; }}
+}}
 </style>
 """, unsafe_allow_html=True)
 
 
 # ---------- game setup + engine loop ----------
+
+# The first sentence of six roles as the AIs were given it before the role wording became gender-neutral
+# (December 2026). Games recorded before then (no "role_wording" in the record) show these in the reveal,
+# so a replay quotes the role each AI was actually given.
+ROLE_OPENERS_BEFORE_NEUTRAL = {
+    "Charmer": "You are an effortlessly sociable, goofy, easygoing guy who wants to be everyone's buddy",
+    "Villain": "You are a magnetic, polished queen bee who treats social influence as both an art and a source of pleasure",
+    "Loyalist": "You are a passionate, dependable and fiercely loyal man who believes that standing by your people is a matter of honor",
+    "Observer": "You are a quietly rebellious, effortlessly charismatic guy with a dry wit and a stubborn independent streak",
+    "Chaos Agent": ("You are a bubbly, girly, theatrical agent of chaos with infectious energy, mischievous intelligence "
+                    "and an outrageous sense of humor"),
+    "Strategist": "You are an intense, competitive Type A overachiever with eldest-sister energy",
+}
+ROLE_WORDING = 2  # saved in every new game; records without it were played with the wording above
+
 
 def start_game(mode, fake, demo_first=False):
     """Use the same confirmed configuration and adapter set as the terminal.
@@ -424,10 +964,11 @@ def start_game(mode, fake, demo_first=False):
     services = game.load_services()
     game.deal_cast(services)  # a new random cast each game: no knowing who's who from last time
     state = game.new_game(**options)
+    state["role_wording"] = 2  # = ROLE_WORDING: the reveal quotes the role text this game's AIs were given
     if demo_first:
         state["demo_interview_first"] = True
     st.session_state.update(
-        state=state, services=services, feed=[], last_phase=None,
+        state=state, services=services, feed=[], feed_meta={}, last_phase=None,
         error=None, saved=False, mode=mode, moves=[], notice_cursor=0, shown=0, show_reveal=False, seen_tips=set(),
         phase_at={}, cards_done=set(), last_call_headers=set(), engine_delivery={"revision": 0, "done": True}, seen_notice_ids=set(), seen_notice_lines=[], pace="Click Next",
     )
@@ -454,6 +995,7 @@ def drain_engine_events(state):
     feed = st.session_state.feed
     phase_at = st.session_state.phase_at
     headers = st.session_state.last_call_headers
+    meta = st.session_state.setdefault("feed_meta", {})  # (before any change: a rerun can only stop us here)
     before = len(feed)
     if delivery["revision"] != revision:
         delivery.update(revision=revision, done=False)
@@ -466,7 +1008,13 @@ def drain_engine_events(state):
         phase_at[len(feed)] = "last_call"
         feed.append(("phase", "Last call"))
         headers.add(last_call_key)
+    start = len(feed)
     feed.extend(("line", event) for event in state["events"])
+    # each line's description (island.tag_event), filed by its place in the feed: written once per
+    # engine step, so a rerun files the same keys again instead of adding copies
+    for row in state.get("event_meta") or []:
+        if 0 <= row.get("at", -1) < len(state["events"]):
+            meta[start + row["at"]] = {k: v for k, v in row.items() if k != "at"}
     delivery["done"] = True
     return len(feed) - before
 
@@ -577,8 +1125,12 @@ def submit(answer):
     if card_pending():
         return
     wait_for_engine()
-    with st.spinner(WAITING_TEXT):
+    if show_typing(replying_now(), answer if isinstance(answer, str) else
+                   (answer.get("text") if isinstance(answer, dict) else None)):
         advance_one_line(answer)
+    else:
+        with st.spinner(WAITING_TEXT):
+            advance_one_line(answer)
     reveal_next()
     st.rerun()
 
@@ -623,7 +1175,8 @@ def avatar_color(person):
     return AVATAR_COLORS[index % len(AVATAR_COLORS)]
 
 
-def avatar(person):
+def avatar(person, partner=False):
+    """A face and a name. partner=True: a small star badge on the face (the name stays as it is)."""
     name = name_of(person)
     me = " me" if person == HUMAN_NAME else ""
     shown = "You" if person == HUMAN_NAME and not st.session_state.get("replay_mode") else name
@@ -636,16 +1189,142 @@ def avatar(person):
             drawn = pixel_avatars.contestant_svg(person, name)
     except Exception:
         drawn = None
-    return (f"<div class='ai-av'><div class='ai-tile{me}' style='background:{avatar_color(person)}'>"
-            f"{drawn or esc(name[:1].upper())}</div><div class='ai-nm'>{esc(shown)}</div></div>")
+    face = (f"<div class='ai-tile{me}' style='background:{avatar_color(person)}'>"
+            f"{drawn or esc(name[:1].upper())}</div>")
+    if partner:
+        face = scenes.mark_partner(face)
+    return f"<div class='ai-av'>{face}<div class='ai-nm'>{esc(shown)}</div></div>"
 
 
-def stage_banner_html(kind, hour=None, hours=None):
+# ---------- dialogue as speech bubbles ----------
+# Every line comes out of a bubble beside the speaker's face: theirs on the left, yours on the right,
+# Caesar in his own colours. Narration ("Island: Zayn walks to the Beach") is a small centred note.
+
+SYSTEM_SPEAKERS = ("Island", "Island Time", "Game", "ELIMINATED", "The jury's vote")
+
+
+def bubble_face(person):
+    """A small face for a bubble: Caesar, the player, or a contestant (a role key or None)."""
+    try:
+        import pixel_avatars
+        if person == "Caesar":
+            return f"<div class='ai-tile ai-bub-tile host'>{pixel_avatars.caesar_svg()}</div>"
+        if person == HUMAN_NAME:
+            return (f"<div class='ai-tile ai-bub-tile me' style='background:{YOU_COLOR}'>"
+                    f"{pixel_avatars.player_svg(st.session_state.state.get('player_look'))}</div>")
+        if person:
+            return (f"<div class='ai-tile ai-bub-tile' style='background:{avatar_color(person)}'>"
+                    f"{pixel_avatars.contestant_svg(person, name_of(person))}</div>")
+    except Exception:  # a face must never break a screen
+        pass
+    return "<div class='ai-tile ai-bub-tile blank'></div>"
+
+
+def speaker_key(shown_name):
+    """"Caesar", the human's role key, a contestant's role key, or None, for a name on screen."""
+    shown_name = str(shown_name).strip()
+    if shown_name == "Caesar":
+        return "Caesar"
+    names = st.session_state.services["names"]
+    if shown_name == names.get(HUMAN_NAME):
+        return HUMAN_NAME
+    return role_of_name(shown_name)
+
+
+def bubble_row(speaker, words, new=False, note="", dim=False, right=False):
+    """One line as a speech bubble. speaker: the name as shown ("Caesar", "Selena", your name).
+    right: put it on the right (an interview: Caesar on one side, the contestant on the other)."""
+    who = speaker_key(speaker)
+    kind = (" host" if who == "Caesar" else " mine" if who == HUMAN_NAME else "") + (" right" if right else "")
+    label = speaker if who != HUMAN_NAME or st.session_state.get("replay_mode") else "You"
+    extra = (" new" if new else "") + (" ai-replay-unheard" if dim else "")
+    return (f"<div class='ai-bub-row{kind}{extra}'>{bubble_face(who)}<div class='ai-bub'>"
+            f"<div class='ai-bub-name'>{esc(label)}{bubble_pronouns(who, speaker)}</div>"
+            f"<div class='ai-bub-text'>{esc(words)}</div>{note}</div></div>")
+
+
+def bubble_pronouns(who, speaker):
+    """A contestant's pronouns, small, after their name in a bubble (not Caesar's)."""
+    if who in (None, "Caesar"):
+        return ""
+    try:
+        label = card_pronouns(name_of(who))
+    except Exception:
+        return ""
+    return f" <span class='ai-bub-pro'>({esc(label)})</span>" if label else ""
+
+
+def system_row(text):
+    return f"<div class='ai-sys'><span>{esc(text)}</span></div>"
+
+
+def line_html(line, new=False, note="", dim=False, right_speaker=None):
+    """Any feed line: a bubble for speech, a small centred note for narration.
+    right_speaker: a name whose lines go on the right (the contestant being interviewed)."""
+    speaker, sep, words = str(line).partition(": ")
+    speaker = speaker.strip()
+    if sep and len(speaker) <= 24 and "Pair" not in speaker and speaker not in SYSTEM_SPEAKERS:
+        return bubble_row(speaker, words, new=new, note=note, dim=dim,
+                          right=bool(right_speaker) and speaker == right_speaker)
+    return system_row(line)
+
+
+def typing_html(person=None):
+    """The "…" bubble shown while the next line is being written (person: who's replying, if known)."""
+    kind = " host" if person == "Caesar" else ""
+    return (f"<div class='ai-bub-row typing{kind}'>{bubble_face(person)}<div class='ai-bub'>"
+            "<div class='ai-dots'><i></i><i></i><i></i></div></div></div>")
+
+
+def typing_slot(spot=False):
+    """Make the spot for the "…" bubble, right under the lines just drawn. It's kept in this
+    browser session only (never shared between visitors) and reset at the top of every run.
+    spot: show a soft empty box there until someone is typing (the room view)."""
+    st.session_state["_typing_slot"] = st.empty()
+    if spot:
+        st.session_state["_typing_slot"].markdown("<div class='ai-typing-spot'>Replies appear here as people talk</div>", unsafe_allow_html=True)
+    return st.session_state["_typing_slot"]
+
+
+def show_typing(person=None, my_line=None):
+    """Before a slow AI call: show your own line straight away (if you just sent one), then the "…"
+    bubble of whoever replies. False if this screen has no spot for it."""
+    slot = st.session_state.get("_typing_slot")
+    if slot is None:
+        return False
+    mine = bubble_row(name_of(HUMAN_NAME), my_line) if isinstance(my_line, str) and my_line.strip() else ""
+    slot.markdown(mine + typing_html(person), unsafe_allow_html=True)
+    return True
+
+
+def replying_now():
+    """Who will speak next, when the game knows: the other person in your chat, if you're in one."""
+    state = st.session_state.state
+    for convo in state.get("convos") or []:  # Island Time: whoever's turn it is to speak in your conversation
+        if HUMAN_NAME in (convo.get("people") or []) and convo.get("status") == "active":
+            who = island.speaking_order(convo)["current"]
+            return who if who and who != HUMAN_NAME else None
+    convo = my_partner_chat()
+    if convo and HUMAN_NAME in (convo.get("people") or []):
+        others = [p for p in convo["people"] if p != HUMAN_NAME]
+        if len(others) == 1:
+            return others[0]
+    return None
+
+
+REPLAY_STAGE_LINES = {  # where a live game's line speaks to the player, a replay describes the human instead
+    "picks": "Meet the human player: their look, casting picks and fun fact.",
+    "casting": "Caesar meets every contestant. Who would make a good partner?",
+}
+
+
+def stage_banner_html(kind, line=None, hour=None, hours=None):
     """One bright strip saying what this screen is (show_words.STAGE_BANNERS). hour/hours (0-based,
     Island Time only) add a row of pips: which hour of the afternoon this is."""
-    icon, title, line = show_words.STAGE_BANNERS.get(kind, ("", "", ""))
+    icon, title, default = show_words.STAGE_BANNERS.get(kind, ("", "", ""))
     if not title:
         return ""
+    line = line or default
     pips = ""
     if hour is not None and hours:
         pips = ("<div class='ai-pips'>" + "".join(
@@ -680,15 +1359,9 @@ def show_header():
     bits = []
     if state:
         bits.append(stage_title())
-        if shown_phase() == "island_hour" and state.get("rooms"):
-            bits.append(island.clock_text(state))
-            room = next((r for r, people in state["rooms"].items() if HUMAN_NAME in people), None)
-            if room:
-                bits.append(f"You're at the {room}")
-            moves = state.get("moves_left", {}).get(HUMAN_NAME)
-            chats = state.get("convos_left", {}).get(HUMAN_NAME)
-            if moves is not None and chats is not None:
-                bits.append(f"{moves} move{'s' if moves != 1 else ''}, {chats} chat{'s' if chats != 1 else ''} left")
+        # Island Time's hour is in the strip's pips; where you are and what you have left are on the
+        # map and in Your actions, so the top bar stays one short line
+            # where you are and what you have left are on the map and in Your actions, not up here
         partner = next((b if a == HUMAN_NAME else a for a, b in state.get("pairs", [])
                         if HUMAN_NAME in (a, b)), None)
         if partner:
@@ -696,20 +1369,27 @@ def show_header():
 
     with st.container(key="topbar"):
         welcome = not state and not st.session_state.get("chosen_mode")  # the banner has its own big title
-        title, *buttons = st.columns([7.1, 0.9] if welcome else [3.3, 0.9, 1.9, 1.6, 1.3], vertical_alignment="center")
+        widths = [7.1, 0.9] if welcome else ([3.6, 0.8, 0.8, 1.0, 0.8, 1.1] if state else [7.1, 0.9])
+        title, *buttons = st.columns(widths, vertical_alignment="center")
         if not welcome:
             title.markdown(
                 f"<div class='ai-head'><span class='ai-title'>AGENT ISLAND</span>"
-                f"<span class='ai-phase'>{esc(' · '.join(bits))}</span></div>", unsafe_allow_html=True)
+                f"<span class='ai-phase'>{esc(' · '.join(bits))}"
+                + ("<span class='ai-sim' title='Simulated replies: no AI wrote these lines'>Simulated replies</span>"
+                   if state and st.session_state.get("game_fake") else "")
+                + "</span></div>", unsafe_allow_html=True)
         if buttons[0].button("Rules", key="top_rules", width="stretch"):
             open_rules()
         if state:
-            if buttons[1].button("Casting board", key="top_caesar", width="stretch"):
+            if buttons[1].button("Cast", key="top_caesar", width="stretch", help="The casting board: everyone you've met"):
                 casting_board_dialog()
-            if buttons[2].button("My notebook", key="top_mine", width="stretch"):
+            if buttons[2].button("Notebook", key="top_mine", width="stretch", help="Your private notebook"):
                 my_notebook_dialog()
-            if buttons[3].button("Full feed", key="top_feed", width="stretch"):
+            if buttons[3].button("Feed", key="top_feed", width="stretch", help="Everything you've seen and heard so far"):
                 full_feed_dialog()
+            if buttons[4].button("New game", key="top_new", width="stretch",
+                                 disabled=bool(st.session_state.get("engine_gate") and st.session_state.engine_gate.locked())):
+                new_game_dialog()
 
     if state:  # the phase strip
         phase = shown_phase() if state["waiting_for"] != "name" else "name"
@@ -724,6 +1404,18 @@ def show_header():
 
 # ---------- the top bar's side panels ----------
 
+@st.dialog("Leave this game?")
+def new_game_dialog():
+    st.markdown("This game ends here and can't be picked up again. Start a new one?")
+    stay, leave = st.columns(2)
+    if stay.button("Keep playing", key="new_game_cancel", width="stretch"):
+        st.rerun()
+    if leave.button("Start a new game", key="new_game_confirm", type="primary", width="stretch"):
+        del st.session_state["state"]  # back to the welcome screen: pick Quick or Standard again
+        st.session_state.chosen_mode = None
+        st.rerun()
+
+
 def board_shown():
     return revealed_lines() + list(st.session_state.get("seen_notice_lines", []))
 
@@ -731,6 +1423,14 @@ def board_shown():
 @st.dialog("Casting board", width="large")
 def casting_board_dialog():
     show_casting_board(board_shown())
+
+
+def card_pronouns(name):
+    """"she/her" for a name on the board: the contestants' fixed ones, the player's own pick."""
+    state, names = st.session_state.state, st.session_state.services["names"]
+    if name and name == names.get(HUMAN_NAME):
+        return agents.pronoun_label(state.get("player_pronouns"))
+    return agents.pronoun_label(agents.NAME_PRONOUNS.get(name))
 
 
 def show_casting_board(shown):
@@ -741,13 +1441,19 @@ def show_casting_board(shown):
     columns = st.columns(2)
     for index, card in enumerate(cards):
         with columns[index % 2], st.container(border=True):
-            st.markdown("**" + (card.get("name") or "Coming up") + "**")
-            st.caption(card["status_text"])
+            pronoun = card_pronouns(card.get("name"))
+            who = speaker_key(card["name"]) if card.get("name") else None
+            st.markdown(f"<div class='ai-wish-head'>{bubble_face(who) if who else ''}<div><b>{esc(card.get('name') or 'Coming up')}</b>"
+                        + (f" <span class='ai-note'>· {esc(pronoun)}</span>" if card.get("name") and pronoun else "")
+                        + "</div></div>", unsafe_allow_html=True)
+            started = bool(st.session_state.state.get("round"))  # before Island Time, "Still in" says nothing
+            if started or card["status_text"] != "Still in":
+                st.caption(card["status_text"])
             if card.get("partner"):
                 st.write("Partner: " + card["partner"])
             if card.get("read"):
                 st.write(card["read"])
-            if card.get("latest"):
+            if card.get("latest") and (started or card["latest"] != "No recent sightings"):
                 st.caption(card["latest"])
             profile = card.get("profile")
             if profile:
@@ -795,8 +1501,196 @@ def show_player_notebook(empty="Nothing yet. You'll fill it in after each Island
 
 @st.dialog("Full feed", width="large")
 def full_feed_dialog():
-    st.caption("Everything said in public so far.")
-    st.markdown(feed_html(560, 0), unsafe_allow_html=True)
+    st.caption("Your own record of the game: everything you've seen and heard so far, by round, phase and "
+               "hour. What was said out loud, your own private chats, who you saw on the move and, once you're "
+               "on the jury, what you watched unseen. Nothing you weren't there for.")
+    sections = feed_sections()
+    if not sections:
+        st.markdown("<div class='ai-empty'>Nothing yet.</div>", unsafe_allow_html=True)
+        return
+    labels = [title for title, _ in sections]
+    pick = st.selectbox("Jump to", list(range(len(sections))), index=len(sections) - 1,
+                        format_func=lambda i: f"{i + 1}. {labels[i]}", key="feed_jump")
+    title, start = sections[pick]
+    end = sections[pick + 1][1] if pick + 1 < len(sections) else st.session_state.shown
+    events = seen_events(start)[:max(0, end - (start or 0))]
+    hours = feed_hours(events)
+    hour = None
+    if len(hours) > 1:  # Island Time: one hour at a time, or all of them
+        options = [None] + hours
+        hour = st.pills("Hour", options, default=None, key=f"feed_hour_{pick}", label_visibility="collapsed",
+                        format_func=lambda h: "All hours" if h is None else feed_hour_label(h))
+    st.markdown(REPLAY_CSS + f"<div class='ai-scroll ai-feed-record' style='max-height:520px'><div>"
+                f"{feed_record_html(events, hour)}</div></div>", unsafe_allow_html=True)
+
+
+def feed_hours(events):
+    """The Island Time hours (clock numbers) these events happened in, in order: only hours that
+    really have something in them (no made-up noon)."""
+    return sorted({meta["clock"] for _, kind, _, meta in events
+                   if meta and meta.get("kind") in ("line", "notice", "clock") and meta.get("clock") is not None})
+
+
+def feed_hour_label(clock):
+    return human.island_clock({"clock": clock, "settings": st.session_state.state.get("settings") or {}})
+
+
+def feed_convo_label(meta):
+    """The heading over one conversation in the Feed, like the replay's: where it was and who heard it."""
+    scope, room = meta.get("scope"), meta.get("room")
+    others = [name_of(p) for p in meta.get("people") or [] if p != HUMAN_NAME]
+    icon = ROOM_ICON.get(room, "")
+    if scope == "public":
+        return f"🔥 Fire Pit · public conversation"
+    if scope == "private":
+        return f"🔒 Private chat with {' & '.join(others)} · {icon} {room}"
+    if scope == "watched":
+        place = f"{icon} {room}" if room else {"partner": "strategy chat", "vote_huddle": "check-in"}.get(meta.get("convo_kind"), "")
+        return f"👁 You watched, unseen · {' & '.join(name_of(p) for p in meta.get('people') or [])} · {place}"
+    if scope == "partner":
+        return f"🔒 Strategy chat with your partner {' & '.join(others)}"
+    if scope == "vote_huddle":
+        return f"🔒 Check-in with your partner {' & '.join(others)}"
+    if scope == "jury":
+        return "⚖️ Jury room"
+    return ""
+
+
+def feed_record_html(events, hour=None):
+    """The Feed's body: what the player saw, in order, in the replay's style. Each conversation gets a
+    heading (where, public or private, who), each Island Time hour a time heading, comings and goings
+    are small notes, and Caesar and the game keep their cards. hour: one Island Time hour, or all."""
+    rows, convo, current = [], None, 0
+    citations = notebook_tags()
+    island_lines = {line.strip() for line in (st.session_state.state.get("island_citations") or {})}
+    for _, kind, text, meta in events:
+        if meta and meta.get("clock") is not None and meta.get("kind") in ("line", "notice", "clock"):
+            current = meta["clock"]
+        if hour is not None and current != hour:
+            continue
+        if kind == "phase" and text == "Last call":  # an announcement inside Island Time, not a new part
+            rows.append("<div class='ai-replay-banner'>🔔 Last call: the final hour of Island Time</div>")
+            convo = None
+            continue
+        if kind == "phase":
+            rows.append(f"<div class='ai-replay-scene'>{esc(str(text).title() if str(text).isupper() else text)}</div>")
+            convo = None
+            continue
+        if meta and meta.get("kind") == "clock":
+            rows.append(f"<div class='ai-replay-scene' style='font-size:.85rem;margin-top:12px'>🕐 {esc(feed_hour_label(meta['clock']))}</div>")
+            convo = None
+            continue
+        if meta and meta.get("kind") == "notice":
+            rows.append(f"<div class='ai-replay-notice'>{esc(text.removeprefix('Island: '))}</div>")
+            convo = None
+            continue
+        key = (meta.get("convo"), meta.get("scope")) if meta and meta.get("kind") == "line" and meta.get("scope") else None
+        if key and key != convo:
+            label = feed_convo_label(meta)
+            if label:
+                rows.append(f"<div class='ai-replay-label'>{esc(label)}</div>")
+        convo = key
+        rows.append(special_event_html(text) or "".join(line_html(line, note=caesar_note(line, citations, island_lines))
+                                                        for line in str(text).split("\n") if line.strip()))
+    return "".join(rows) or "<div class='ai-empty'>Nothing in this part yet.</div>"
+
+
+def seen_events(start=0):
+    """What the player has been shown, in order, from feed index start: [(index, kind, text, meta)].
+    meta is the event's own description (island.tag_event: id, kind, round, clock, room, scope...)
+    or None for lines that carry none (phase headers, the show's narration). Shown only: never a
+    line the player hasn't clicked through to yet."""
+    feed, meta = st.session_state.feed, st.session_state.get("feed_meta") or {}
+    shown = min(st.session_state.shown, len(feed))
+    return [(i, feed[i][0], feed[i][1], meta.get(i)) for i in range(start or 0, shown)]
+
+
+def in_room(meta, room):
+    """Whether an event happened in this room (a line said there, or someone arriving or leaving)."""
+    return bool(meta) and room is not None and room in (meta.get("room"), meta.get("origin"))
+
+
+def this_hour_here(room):
+    """THIS HOUR HERE: what the player has witnessed in this room during the Island Time hour on
+    screen, plus what was announced to everyone in that hour (the new hour, Caesar's last call).
+    The hour on screen is that of the newest event shown, so it never runs ahead of the clicks."""
+    state = st.session_state.state
+    events = seen_events(current_phase_start())
+    tagged = [m for _, kind, _, m in events if m and m.get("clock") is not None and m.get("round") == state.get("round")]
+    hour, out, current = (tagged[-1]["clock"] if tagged else 0), [], 0  # the show's opening lines: the first hour
+    for index, kind, text, meta in events:
+        if kind != "line":
+            continue
+        if meta and meta.get("clock") is not None:
+            current = meta["clock"]  # an untagged line belongs to the hour of the event before it
+        if current != hour and not (meta and meta.get("clock") == hour):
+            continue
+        if meta is None or meta.get("kind") in ("clock", "announce") or in_room(meta, room):
+            out.append((index, text, meta))
+    return out
+
+
+def room_history_entries(room):
+    """What you've seen and heard at one room, in the order it reached your screen: its spoken lines
+    and its comings and goings, each with its (round, hour). Chosen by the events' own records (where
+    each one happened), never by matching words, and only from what you've already been shown."""
+    return [((meta.get("round"), meta.get("clock")), text) for _, kind, text, meta in seen_events()
+            if kind == "line" and meta and meta.get("kind") in ("line", "notice") and in_room(meta, room)]
+
+
+@st.dialog("Room history", width="large")
+def room_history_dialog(room):
+    st.caption(f"What you've seen and heard at the {room}: who came and went, and what was said where you could "
+               "hear it. Feed has everything else.")
+    entries = room_history_entries(room)
+    if not entries:
+        st.markdown(f"<div class='ai-empty'>Nothing yet at the {esc(room)}.</div>", unsafe_allow_html=True)
+        return
+    settings = st.session_state.state.get("settings") or {}
+    body, last = "", None
+    for (round_number, clock), text in entries:
+        if (round_number, clock) != last:
+            last = (round_number, clock)
+            hour = human.island_clock({"clock": clock or 0, "settings": settings}) if clock is not None else ""
+            body += f"<div class='ai-kicker' style='margin:8px 0 2px'>Round {round_number} · {esc(hour)}</div>"
+        body += special_event_html(text) or speech_row(text)
+    # newest at the bottom, and the box opens scrolled down to it
+    st.markdown(f"<div class='ai-scroll ai-room-history' style='max-height:480px'><div>{body}</div></div>",
+                unsafe_allow_html=True)
+
+
+HAND_ICON = ("<svg aria-hidden='true' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' "
+             "stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M18 11V6a2 2 0 0 0-4 0'/>"
+             "<path d='M14 10V4a2 2 0 0 0-4 0v2'/><path d='M10 10.5V6a2 2 0 0 0-4 0v8'/>"
+             "<path d='M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15'/></svg>")
+
+
+def island_insights_html():
+    """Your turn in Island Time: (Caesar's helping hand, THE ISLAND'S READ ON YOU) as html, either
+    one "" when there's nothing to say. The read: how the people near you seem to feel about you, in
+    words, at most two, never a number. Both from what's already known: no AI call, nothing hidden."""
+    state, names = st.session_state.state, st.session_state.services["names"]
+    tip = casting_board.helping_hand(state, names)
+    hints = screen_extras.relationship_hints(state, names)
+    help_html = (f"<div class='ai-help-line'><span class='ai-help-badge'>{HAND_ICON}{esc(show_words.HELPING_HAND)}</span> "
+                 f"{esc(tip)}</div>") if tip else ""
+    read_html = (f"<div class='ai-read'><span class='ai-read-title'>The Island's Read on You</span> "
+                 + " ".join(f"<span class='ai-read-hint'>{esc(h)}</span>" for h in hints) + "</div>") if hints else ""
+    return help_html, read_html
+
+
+def feed_sections():
+    """[(title, feed index)] for each phase seen so far ("Island Time · Round 1"), from the feed's
+    own phase headers, so the full feed can jump by round and phase like a replay."""
+    feed, shown = st.session_state.feed, st.session_state.shown
+    sections = [(str(text).title() if str(text).isupper() else str(text), i)
+                for i, (kind, text) in enumerate(feed[:shown])
+                if kind == "phase" and text != "Last call"]  # last call is part of its Island Time
+    if not sections and shown:
+        sections = [("So far", 0)]
+    elif sections and sections[0][1] > 0:
+        sections.insert(0, ("Opening", 0))
+    return sections
 
 
 # ---------- How to Play ----------
@@ -862,17 +1756,17 @@ def preview_mode():
 
 HERO_CSS = """<style>
 .ai-hero { position: relative; overflow: hidden; background: #1f4a43; border: 3px solid var(--line);
-  box-shadow: 6px 6px 0 var(--teal-deep); margin: 0 0 22px; min-height: 300px; }
+  box-shadow: 6px 6px 0 var(--teal-deep); margin: 0 0 14px; }
 .ai-hero-art { position: absolute; inset: 0; width: 100%; height: 100%; }
-.ai-hero-text { position: relative; z-index: 1; padding: 26px 30px 0; max-width: 62%; }
+.ai-hero-text { position: relative; z-index: 1; padding: 20px 28px 0; max-width: 64%; }
 .ai-hero-kicker { font-family: 'Pixelify Sans', sans-serif; color: #f4c777; letter-spacing: 2px; font-size: .82rem;
   text-transform: uppercase; }
-.ai-hero-title { font-family: 'Silkscreen', monospace; font-weight: 700; color: #f7ead2; font-size: 3.4rem; line-height: 1;
-  margin: 8px 0 10px; text-shadow: 4px 4px 0 #142a25; }
+.ai-hero-title { font-family: 'Silkscreen', monospace; font-weight: 700; color: #f7ead2; font-size: 2.9rem; line-height: 1;
+  margin: 6px 0 8px; text-shadow: 4px 4px 0 #142a25; white-space: nowrap; }
 .ai-hero-line { font-family: 'Space Mono', monospace; color: #e8dcbc; font-size: .95rem; line-height: 1.5; }
 .ai-hero-line b { color: #f4c777; font-weight: 700; }
 .ai-hero-cast { position: relative; z-index: 1; display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap;
-  padding: 18px 30px 16px; }
+  padding: 12px 28px 12px; }
 .ai-hero-face { width: 46px; height: 46px; border: 2px solid var(--line); background: #3d7f78;
   box-shadow: 2px 2px 0 rgba(20,42,37,.8); overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .ai-hero-face .ai-face { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
@@ -880,7 +1774,7 @@ HERO_CSS = """<style>
 .ai-hero-face.you { background: #f4c777; font-family: 'Silkscreen', monospace; font-size: 1.5rem; color: #1f4a43; }
 .ai-hero-tag { font-family: 'Pixelify Sans', sans-serif; font-size: .72rem; color: #f7ead2; text-align: center; margin-top: 3px; }
 @media (max-width: 1100px) { .ai-hero-text { max-width: 100%; } .ai-hero-art { opacity: .3; } }
-@media (max-width: 760px) { .ai-hero-title { font-size: 2.4rem; } }
+@media (max-width: 760px) { .ai-hero-title { font-size: 1.9rem; white-space: normal; } .ai-hero-text { padding: 16px 18px 0; } }
 </style>"""
 
 
@@ -925,7 +1819,7 @@ def hero_html():
                    for kind, svg, tag in faces)
     return (HERO_CSS + "<div class='ai-hero'>" + hero_art_svg()
             + "<div class='ai-hero-text'><div class='ai-hero-kicker'>A reality show for AI agents</div>"
-            "<div class='ai-hero-title'>AGENT<br>ISLAND</div>"
+            "<div class='ai-hero-title'>AGENT ISLAND</div>"
             "<div class='ai-hero-line'>AI contestants with secret personalities. Caesar, a host who remembers "
             "everything. And <b>one hidden human: you</b>. Survive the votes with your partner, and don't let them "
             "figure out who's real.</div></div>"
@@ -933,45 +1827,50 @@ def hero_html():
 
 
 def mode_picker():
-    """Step 1 of the welcome: Quick or Standard. Step 2 is How to Play for that game."""
+    """Step 1 of the welcome: the banner, then three choices side by side (Quick, Standard, or watch
+    a real recorded game), so the whole welcome fits on one screen. Step 2 is How to Play."""
     st.markdown(hero_html(), unsafe_allow_html=True)
-    st.markdown("<div class='ai-kicker' style='color:#f1c26a'>Welcome to Agent Island</div>"  # light: on the teal
-                "<div class='ai-h' style='font-size:1.5rem;color:#f8ebcb'>Which game do you want to play?</div>"
-                "<div class='ai-tip' style='color:#e8dcbc'>Then Caesar explains how it works. "
-                "You can start a new game anytime from the sidebar.</div>", unsafe_allow_html=True)
-    columns = st.columns(2, gap="medium")
+    modes = replay.available()
+    columns = st.columns(3 if modes else 2, gap="medium")
     for column, (mode, (name, size, points)) in zip(columns, MODE_CHOICES.items()):
         with column, st.container(key=f"panel_mode_{mode}"):
             items = "".join(f"<li>{esc(point)}</li>" for point in points)
-            st.markdown(f"<div class='ai-h' style='margin:0'>{name}</div><div class='ai-note'>{size}</div>"
+            kicker = "Play yourself · simulated preview" if preview_mode() else "Play yourself"
+            st.markdown(f"<div class='ai-kicker'>{kicker}</div><div class='ai-h' style='margin:0'>{name}</div>"
+                        f"<div class='ai-note'>{size}</div>"
                         f"<ul class='ai-card-points' style='margin:8px 0 12px'>{items}</ul>", unsafe_allow_html=True)
             if st.button(f"Play {name}", key=f"pick_{mode}", type="primary", width="stretch"):
                 st.session_state.chosen_mode = mode
                 st.session_state.welcome_page = 0
                 st.rerun()
+    if modes:
+        with columns[2], st.container(key="panel_mode_replay"):
+            replay_picker(modes)
     if preview_mode():
-        st.markdown("<div class='ai-tip' style='color:#e8dcbc;margin-top:10px'>Interactive preview: games here use "
+        st.markdown("<div class='ai-tip' style='color:#e8dcbc;margin-top:6px'>Interactive preview: games you play here use "
                     "simulated replies, not live AI, so the dialogue is placeholder text. "
-                    "To see what the real AI said, watch a replay below.</div>", unsafe_allow_html=True)
-    replay_picker()
+                    "The replays show what the real AI said.</div>", unsafe_allow_html=True)
+    st.markdown("<div class='ai-tip' style='color:#e8dcbc;margin-top:2px'><b>The intelligence behind the island:</b> "
+                "architecture, agent design, memory and the evaluation are documented "
+                "<a href='https://github.com/turanyavarri/agent-island#readme' target='_blank' style='color:#f1c26a'>"
+                "on GitHub</a>.</div>", unsafe_allow_html=True)
     presenter_settings()
 
 
-def replay_picker():
-    """Below the game picker: watch a recorded real AI game, no key needed."""
-    modes = replay.available()
+def replay_picker(modes=None):
+    """Watch a recorded real AI game, no key needed."""
+    modes = modes or replay.available()
     if not modes:
         return
-    st.markdown("<div class='ai-h' style='font-size:1.2rem;color:#f8ebcb;margin-top:18px'>Or watch a real game</div>"
-                "<div class='ai-tip' style='color:#e8dcbc'>A full game recorded with real AI and a human player, moment by moment, "
-                "ending with the reveal.</div>", unsafe_allow_html=True)
-    columns = st.columns(len(MODE_CHOICES), gap="medium")
-    for column, mode in zip(columns, MODE_CHOICES):
+    st.markdown("<div class='ai-kicker'>Watch a real game</div><div class='ai-h' style='margin:0'>Replays</div>"
+                "<div class='ai-note'>Real AI · no key needed</div>"
+                "<div class='ai-tip' style='margin:8px 0 12px'>Full games recorded with real AI and a human player, "
+                "moment by moment, ending with the reveal.</div>", unsafe_allow_html=True)
+    for mode in MODE_CHOICES:
         if mode in modes:
-            with column:
-                if st.button(f"{MODE_CHOICES[mode][0]} replay", key=f"replay_{mode}", width="stretch",
-                             help=f"Watch a recorded {MODE_CHOICES[mode][0]} game, start to reveal"):
-                    start_replay(mode)
+            if st.button(f"{MODE_CHOICES[mode][0]} replay", key=f"replay_{mode}", width="stretch",
+                         help=f"Watch a recorded {MODE_CHOICES[mode][0]} game, start to reveal"):
+                start_replay(mode)
 
 
 def presenter_settings():
@@ -1100,13 +1999,25 @@ def pace():
     return "Click Next"
 
 
+def is_move_notice(entry):
+    """"Island: Selena walks from the Fire Pit to the Kitchen." and the like: who went where."""
+    kind, text = entry
+    text = str(text)
+    return kind == "line" and text.startswith("Island: ") and (" walks from " in text or " leaves the conversation" in text)
+
+
 def reveal_next():
-    """Show the next feed entry (phase headers come along with the line after them)."""
+    """Show the next feed entry (phase headers come along with the line after them). Moves that are
+    already written come together in one click: who walked where is information, not something to
+    click through one person at a time. (The engine still never runs ahead for this.)"""
     feed = st.session_state.feed
     shown = st.session_state.shown
     while shown < len(feed) and feed[shown][0] == "phase":
         shown += 1
-    st.session_state.shown = min(shown + 1, len(feed))
+    shown = min(shown + 1, len(feed))
+    while 0 < shown < len(feed) and is_move_notice(feed[shown - 1]) and is_move_notice(feed[shown]):
+        shown += 1
+    st.session_state.shown = shown
 
 
 def caught_up():
@@ -1184,13 +2095,11 @@ def show_phase_card():
     if guide is None:
         line = show_words.PHASE_NOW.get(st.session_state.state["phase"])
         if line:
-            title, _, rest = line.partition(": ")
-            text = f"<b>{esc(title)}:</b>{esc(rest)}" if rest else esc(line)
-            st.markdown(f"<div class='ai-now'>{text}</div>", unsafe_allow_html=True)
+            _, _, rest = line.partition(": ")
+            st.markdown(stage_strip_html(rest or line), unsafe_allow_html=True)
         return
     if start in st.session_state.setdefault("cards_done", set()):
-        st.markdown(f"<div class='ai-now'><b>{esc(guide['label'])}:</b>{esc(guide['text'])}</div>",
-                    unsafe_allow_html=True)
+        st.markdown(stage_strip_html(guide["text"]), unsafe_allow_html=True)
         return
     _, middle, _ = st.columns([1, 3, 1])
     with middle, st.container(key="panel_caesar_card"):
@@ -1207,6 +2116,131 @@ def show_phase_card():
         if st.button("Continue", key="phase_card_continue", type="primary", width="stretch"):
             st.session_state.cards_done.add(start)
             st.rerun()
+
+
+def live_stage_kind():
+    """Which show_words.STAGE_BANNERS entry fits the screen right now (live game)."""
+    state = st.session_state.state
+    if state.get("waiting_for") == "partner_wish" and players_turn():
+        return "wish"
+    if state.get("waiting_for") == "name" or shown_phase() == "name":
+        return "picks"
+    return LIVE_STAGE.get(shown_phase(), "")
+
+
+def banner_status_html(state):
+    """Your standing, on the right of the Island Time strip: Hours, Moves left, Invitations left, each
+    with its segments and numbers. A juror has no moves or invitations, so only the hours show."""
+    settings = state["settings"]
+    hours = settings["beats"]
+    hour = min(state.get("clock", 0), hours - 1)
+    rows = [("Hour", "".join(f"<span class='ai-seg {'now' if i == hour else 'done' if i < hour else 'todo'}'></span>"
+                             for i in range(hours)), f"{hour + 1}/{hours}")]
+    if HUMAN_NAME in state.get("players", []):
+        for label, left, most in (("Moves left", state["moves_left"][HUMAN_NAME], settings.get("max_moves", 0)),
+                                  ("Invitations left", state["convos_left"][HUMAN_NAME], settings.get("max_convos", 0))):
+            rows.append((label, "".join(f"<span class='ai-seg{' spent' if i >= left else ''}'></span>" for i in range(most)),
+                         f"{left}/{most}"))
+    return ("<span class='ai-status'>" + "".join(
+        f"<span class='ai-status-row'><span class='ai-status-label'>{esc(label)}</span><span class='ai-segs'>{segs}</span>"
+        f"<span class='ai-status-count'>{count}</span></span>" for label, segs, count in rows) + "</span>")
+
+
+def stage_strip_html(job):
+    """The one strip under the phase tabs: the stage's heading (a bit of show) and your job right now."""
+    kind = live_stage_kind()
+    icon, title, line = show_words.STAGE_BANNERS.get(kind, ("", "", ""))
+    if kind == "wish":  # the phase's own job line is about the announcement that comes after the wish
+        job = line
+    state = st.session_state.state
+    pips = ""
+    if kind in ("hour", "last_hour") and state.get("settings"):
+        pips = banner_status_html(state)
+    head = f"<span class='ai-strip-icon'>{icon}</span><b>{esc(title)}</b>" if title else ""
+    tracker = turn_tracker_html() if kind in ("hour", "last_hour") else ""
+    if tracker:  # Island Time: who's acting replaces the job line (the rules are in the Rules button)
+        return f"<div class='ai-now ai-stage-{esc(kind)} ai-tracking'>{head}{tracker}{pips}</div>"
+    return f"<div class='ai-now ai-stage-{esc(kind)}'>{head}<span class='ai-strip-job'>{esc(job or line)}</span>{pips}</div>"
+
+
+def turn_tracker():
+    """Who acts this hour, in order, and where the hour stands: straight from the engine's own
+    schedule (state["_island"]: stage, action_order, action_index). Nothing is guessed: before the
+    engine has drawn this hour's order, there's no tracker. Returns None outside Island Time.
+
+    The order is drawn at the start of each hour; every turn in it shows up on screen within that same
+    hour anyway, so showing it in advance gives away nothing the hour itself won't."""
+    state = st.session_state.state
+    control = state.get("_island") or {}
+    if state.get("phase") not in ("island_hour", "last_call") or not control:
+        return None
+    order = [p for p in (control.get("action_order") or []) if p in state.get("players", [])]
+    stage = control.get("stage")
+    index = int(control.get("action_index") or 0)
+    talking = next((c for c in state.get("convos") or [] if HUMAN_NAME in c["people"] and c.get("status") == "active"), None)
+    return {"order": order, "stage": stage, "index": index, "convo": talking,
+            "playing": HUMAN_NAME in state.get("players", [])}
+
+
+def ordinal(number):
+    return f"{number}{'th' if 10 <= number % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(number % 10, 'th')}"
+
+
+def turn_status(t):
+    """One plain line: which step of the hour this is, whose turn it is and what it means for you."""
+    me = name_of(HUMAN_NAME)
+    state = st.session_state.state
+    if not t["playing"]:
+        return "On the jury: pick a room to watch. Your secret mission is still on, and your final vote counts."
+    stage = t["stage"]
+    if stage == "answers":
+        if players_turn() and state.get("waiting_for") == "island_answer":
+            return "Someone invited you to a private chat. Say yes or no."
+        return "Everyone has taken their turn. Invitations are being answered…"
+    if stage == "lines":
+        convo = t["convo"]
+        if convo:
+            who = island.speaking_order(convo)["current"]
+            if who == HUMAN_NAME and players_turn():
+                return "Your turn to speak: send a message or pass."
+            return f"{name_of(who)} is speaking…" if who else "This conversation is wrapping up."
+        return ("Socializing: your conversation is over for this hour." if talked_this_hour(state)
+                else "Socializing: the conversations are happening. You're not in one this hour.")
+    if stage != "actions":
+        return "Island Time is wrapping up."
+    order, index = t["order"], t["index"]
+    if not order:
+        return "A new hour is beginning."
+    if index < len(order) and order[index] == HUMAN_NAME:
+        return f"Your turn, {me}! Choose one action." if players_turn() else f"You're up, {me}."
+    if HUMAN_NAME in order and order.index(HUMAN_NAME) < index:
+        return "You've taken your turn. The talking starts once everyone has."
+    acting = name_of(order[index]) if index < len(order) else ""
+    ahead = order.index(HUMAN_NAME) - index if HUMAN_NAME in order else 0
+    their = {"he/him": "his", "she/her": "her"}.get(card_pronouns(acting), "their") if acting else "their"
+    return (f"{acting} is taking {their} turn. " +
+            ("You're up next." if ahead == 1 else f"You're up after {ahead - 1} more." if ahead > 1 else ""))
+
+
+def turn_tracker_html():
+    t = turn_tracker()
+    if not t:
+        return ""
+    order, index, stage = t["order"], t["index"], t["stage"]
+    cells = ""
+    if order:
+        for number, person in enumerate(order):
+            done = stage != "actions" or number < index
+            now = stage == "actions" and number == index
+            state_word = "✓" if done else "▶ Now" if now else ""
+            me = " me" if person == HUMAN_NAME else ""
+            cells += (f"<span class='ai-turn{' done' if done else ' now' if now else ''}{me}'>{bubble_face(person)}"
+                      f"<span class='ai-turn-name'>{'You' if person == HUMAN_NAME else esc(name_of(person))}</span>"
+                      f"<span class='ai-turn-state'>{state_word}</span></span>")
+        position = (f"1 · Take your turn · {ordinal(min(index + 1, len(order)))} of {len(order)}" if stage == "actions"
+                    else "2 · Socialize · all turns taken")
+        cells = f"<span class='ai-turn-label'>{position}</span><span class='ai-turns'>{cells}</span>"
+    return f"<span class='ai-tracker'>{cells}<span class='ai-turn-status'>{esc(turn_status(t))}</span></span>"
 
 
 def next_speaker():
@@ -1280,13 +2314,26 @@ def special_event_html(text):
     return None
 
 
-def feed_html(height, start=0):
-    """The lines the player has seen, from feed index start (the stage passes the
-    current phase's header; the Full feed passes 0)."""
+def caesar_note(line, citations, island_lines):
+    """The small note under a Caesar line that drew on his notebook, or on something said earlier on
+    the island ("" for any other line). Used by the stage, the Feed and anywhere else lines are drawn."""
+    speaker, sep, words = str(line).partition(": ")
+    if not sep or speaker.strip() != "Caesar":
+        return ""
+    if words.strip() in citations:  # Caesar drew on his notebook for this line
+        return f"<div class='ai-bub-note'>From Caesar's notebook · {esc(citations[words.strip()])}</div>"
+    if words.strip() in island_lines:  # ...or on something said on the island
+        return "<div class='ai-bub-note'>From earlier on the island</div>"
+    return ""
+
+
+def feed_html(height, start=0, end=None):
+    """The lines the player has seen, from feed index start to end (the stage passes the
+    current phase's header; the Full feed passes one section at a time)."""
     citations = notebook_tags()
     island_lines = {line.strip() for line in (st.session_state.state.get("island_citations") or {})}
     rows = []
-    for kind, text in st.session_state.feed[start or 0:st.session_state.shown]:
+    for kind, text in st.session_state.feed[start or 0:min(end or st.session_state.shown, st.session_state.shown)]:
         if kind == "phase":
             rows.append(f"<div><span class='ai-feed-phase'>{esc(text)}</span></div>")
             continue
@@ -1295,20 +2342,11 @@ def feed_html(height, start=0):
             rows.append(card)
             continue
         for line in str(text).split("\n"):
-            speaker, sep, words = line.partition(": ")
-            if sep and len(speaker) <= 24 and "Pair" not in speaker:
-                host = " host" if speaker.strip() == "Caesar" else ""
-                rows.append(f"<div class='ai-feed-line{host}'><b>{esc(speaker)}:</b> {esc(words)}</div>")
-                if host and words.strip() in citations:  # Caesar drew on his notebook for this line
-                    rows.append(f"<div class='ai-note' style='margin:-2px 0 6px 12px'>From Caesar's notebook · "
-                                f"{esc(citations[words.strip()])}</div>")
-                elif host and words.strip() in island_lines:  # ...or on something said on the island
-                    rows.append("<div class='ai-note' style='margin:-2px 0 6px 12px'>From earlier on the island</div>")
-            elif line.strip():
-                rows.append(f"<div class='ai-feed-line'>{esc(line)}</div>")
+            if line.strip():
+                rows.append(line_html(line, note=caesar_note(line, citations, island_lines)))
     # No "Something's happening" here: in Click Next nothing is being written until the player clicks,
     # so it read as "wait" next to a live Next button. The one waiting message sits by the navigation.
-    body = "".join(rows) or "<div class='ai-empty'>Nothing yet.</div>"
+    body = "".join(rows) or "<div class='ai-empty'>Nothing has been said yet.</div>"
     return f"<div class='ai-scroll' style='max-height:{height}px'><div>{body}</div></div>"
 
 
@@ -1325,11 +2363,7 @@ def typing_row():
 
 def speech_row(line, new=False):
     """new=True animates the line in (only the newest one, so redraws don't replay it)."""
-    speaker, sep, words = str(line).partition(": ")
-    if not sep:
-        return f"<div class='ai-feed-line'>{esc(line)}</div>"
-    extra = (" host" if speaker.strip() == "Caesar" else "") + (" new" if new else "")
-    return f"<div class='ai-iv-line{extra}'><b>{esc(speaker)}</b><span>{esc(words)}</span></div>"
+    return line_html(line, new=new)
 
 
 def interview_html():
@@ -1359,15 +2393,16 @@ def interview_html():
     grid = ""
     for index, person in enumerate(order):  # the interview grid: everyone, in interview order
         status = "done" if index < number else "now" if index == number else "next"
-        mark = {"done": "✓ Saved", "now": "▶ Now", "next": "Up next" if index == number + 1 else ""}[status]
+        mark = {"done": "✓ Met", "now": "▶ Now", "next": "Up next" if index == number + 1 else ""}[status]
         grid += f"<div class='ai-grid-cell {status}'>{avatar(person)}<span>{mark}</span></div>"
     done_row = f"<div class='ai-iv-grid'>{grid}</div>"
-    who = "Your interview" if current == HUMAN_NAME else name_of(current)
+    who = "Your interview" if current == HUMAN_NAME else f"Meet {name_of(current)}"
+    pronouns = card_pronouns(name_of(current))
     return (f"<div class='ai-interview'>"
-            f"<div class='ai-kicker'>Interview {number + 1} of {len(order)}</div>"
-            f"<div class='ai-iv-head'>{avatar(current)}<span class='ai-h' style='margin:0'>{esc(who)}</span></div>"
+            f"<div class='ai-iv-head'><span class='ai-h' style='margin:0'>{esc(who)}</span>"
+            f"<span class='ai-note' style='margin:0'>{esc(pronouns)} · interview {number + 1} of {len(order)}</span></div>"
             f"<div class='ai-iv-door{' open' if len(shown) == 1 else ''}'>"
-            f"{''.join(speech_row(line, new=line == seen[-1]) for line in shown)}</div>"
+            f"{''.join(line_html(line, new=line == seen[-1], right_speaker=name_of(current)) for line in shown)}</div>"
             f"{saved}{typing_row()}{done_row}</div>")
 
 
@@ -1417,16 +2452,11 @@ def partner_chat_html(height):
     convo = my_partner_chat()
     if not convo:
         return None
-    seen = set(revealed_lines())
     other = next(p for p in convo["people"] if p != HUMAN_NAME)
-    me = name_of(HUMAN_NAME)
-    bubbles = []
-    for line in convo["lines"]:
-        if line not in seen:
-            continue
-        speaker, _, words = line.partition(": ")
-        mine = " mine" if speaker == me else ""
-        bubbles.append(f"<div class='ai-msg{mine}'>{esc(words)}</div>")
+    # Every line of this phase in the order it was heard: the chat, and anything said out loud around
+    # it (Caesar sending everyone off to Island Time). Showing only the chat made the Next that
+    # revealed Caesar's line look like a click that did nothing.
+    bubbles = [line_html(line) for line in revealed_lines(current_phase_start())]
     body = "".join(bubbles) or "<div class='ai-empty'>Nobody has said anything yet.</div>"
     left = max(0, 4 - len(convo["lines"]))
     return (f"<div class='ai-chat-head'>{avatar(other)}<div><div class='ai-h' style='margin:0;font-size:1.15rem'>"
@@ -1486,30 +2516,187 @@ def stage_html(height):
     return special or feed_html(height, current_phase_start())
 
 
-def feed_body(height):
+def next_label():
+    """Say what Next will do, when the screen knows: meet the next contestant, carry on with
+    Island Time, or just the next line."""
+    phase = shown_phase()
+    if phase == "pairing" and caught_up():
+        return "Continue"
+    if phase in ("island_hour", "last_call"):
+        state = st.session_state.state
+        talking = any(c.get("status") == "active" and HUMAN_NAME in c["people"] for c in state.get("convos") or [])
+        return "Continue conversation ▸" if talking else "Continue Island Time ▸"
+    if phase == "intro":
+        state = st.session_state.state
+        order, logs = state.get("interview_order") or [], state.get("interview_log") or {}
+        seen = revealed_lines(current_phase_start())
+        import casting_board
+        on_stage = casting_board.interview_on_stage(order, logs, seen) if seen and order else None
+        if on_stage:
+            current, count = on_stage
+            if count >= len(logs.get(current) or []):  # this interview is over
+                after = order[order.index(current) + 1:]
+                if not after:
+                    return "Continue ▸"
+                return "Your interview ▸" if after[0] == HUMAN_NAME else f"Meet {name_of(after[0])} ▸"
+    return "Next line ▸"
+
+
+def feed_body(height, spot=False):
     st.markdown(stage_html(height), unsafe_allow_html=True)
+    typing_slot(spot)  # the "…" bubble appears here while the next line is being written
+    next_button()
+
+
+def next_button():
+    """The one Next button, named for what it does (next_label)."""
     if wait_for_engine():
         return
     if more_to_come() and not card_pending():
-        button_text = "Continue" if shown_phase() == "pairing" and caught_up() else "Next ▸"
+        button_text = next_label()
         navigation = st.empty()
         if navigation.button(button_text, key="feed_next", type="primary", width="stretch"):
+            navigation.empty()
             if caught_up() and engine_can_go():
-                navigation.info(WAITING_TEXT)
-            else:
-                navigation.empty()
+                show_typing(replying_now())
             next_line()
             st.rerun()
 
 
+# ---------- the show's scenery: one scene per phase, all from scenes.py ----------
+# Which backdrop each phase uses. The Island Time rooms are separate (room_view): these are settings
+# for the show around them, not places anyone can walk to.
+PHASE_SCENE = {"opening": "stage", "intro": "stage", "pairing": "stage", "round_twist": "stage", "prediction": "stage",
+               "partner_chat": "lounge", "vote_huddle": "lounge", "notebook": "confessional",
+               "confessionals": "confessional", "vote": "ceremony", "elimination": "ceremony", "round_end": "ceremony",
+               "final_pitches": "jury", "jury_deliberation": "jury", "jury_vote": "jury",
+               "final_result": "stage", "final_guesses": "confessional", "finished": "stage"}
+
+
+def scene_person(person, tag="", speaking=False):
+    you = person == HUMAN_NAME and not st.session_state.get("replay_mode")
+    name = "Caesar" if person == "Caesar" else ("You" if you else name_of(person))
+    return (bubble_face(person), name, tag, speaking)
+
+
+def solo_scene(kind, label, height=96, host=None):
+    """A small scene for a turn card: the backdrop, you in it, and (optionally) Caesar's line."""
+    say = ("Caesar", host, "left") if host else None
+    cast = ([scene_person("Caesar")] if host else []) + [scene_person(HUMAN_NAME)]
+    st.markdown(scenes.scene_html(kind, cast, say=say, label=label, height=height, spread=bool(host)),
+                unsafe_allow_html=True)
+
+
+def turn_scene_panel(turn):
+    """The left half of a form screen: where you are in the show, and what this screen is for."""
+    state = st.session_state.state
+    with st.container(key="panel_scene"):
+        if turn == "name":
+            st.markdown(scenes.scene_html("backstage", (), label="Backstage", height=200)
+                        + f"<div class='ai-host-line'><b>Caesar:</b> {esc(show_words.HOST_LINES['picks'])}</div>",
+                        unsafe_allow_html=True)
+            look_picker()
+        elif turn == "notebook":
+            st.markdown(scenes.scene_html("confessional", [scene_person(HUMAN_NAME)], label="Your notebook · off the record",
+                                          height=200)
+                        + "<span class='ai-flag'>Optional · only you see this</span> <span class='ai-note'>"
+                        "Not shared with Caesar or the contestants. It comes back at the reveal.</span>",
+                        unsafe_allow_html=True)
+            helping_hand_line(boxed=False)
+        elif turn == "vote":
+            notes = []
+            own = game.find_my_pair(HUMAN_NAME, state["pairs"])
+            names = st.session_state.services["names"]
+            if own is not None:
+                notes.append(show_words.OWN_PAIR_NOT_ON_BALLOT.format(pair=human.format_pair(state["pairs"][own], names)))
+            immune = [human.format_pair(state["pairs"][p], names) for p in state.get("immune_pairs", [])]
+            if immune:
+                notes.append(show_words.immune_note(immune))
+            st.markdown(scenes.scene_html("ceremony", [scene_person("Caesar", speaking=True)]
+                                          + [scene_person(p, "Your partner" if p == my_partner() else "") for p in state["players"]],
+                                          height=200, spread=True)
+                        + f"<div class='ai-host-line'><b>Caesar:</b> {esc(show_words.HOST_LINES['vote'])}</div>"
+                        f"<div class='ai-tip'>{esc(' '.join(notes))}</div>", unsafe_allow_html=True)
+            helping_hand_line(boxed=False)
+        else:  # the jury vote
+            st.markdown(scenes.scene_html("jury", [scene_person("Caesar")] + [scene_person(p, "Your partner" if p == my_partner() else "")
+                                                                   for p in state["players"]],
+                                          label="The jury deck", height=200, spread=True)
+                        + f"<div class='ai-host-line'><b>Caesar:</b> {esc(show_words.HOST_LINES['jury'])}</div>"
+                        "<div class='ai-tip'>You're on the jury: your vote decides who wins Agent Island, and your "
+                        "secret mission is still on.</div>", unsafe_allow_html=True)
+
+
+def phase_scene_html(phase, height=124):
+    """The scene at the top of the stage for this phase: Caesar on one side, the people this moment
+    is about on the other, and one bubble: the last line you've heard here if one of them said it,
+    otherwise Caesar's scripted host line for the scene (show_words.HOST_LINES)."""
+    kind = PHASE_SCENE.get(phase)
+    if not kind:
+        return ""
+    state = st.session_state.state
+    seen = revealed_lines(current_phase_start())
+    people = []
+    if phase == "intro":
+        order, logs = state.get("interview_order") or [], state.get("interview_log") or {}
+        on_stage = casting_board.interview_on_stage(order, logs, seen) if seen and order else None
+        people = [on_stage[0]] if on_stage else []
+    elif kind in ("stage", "ceremony", "jury"):
+        people = list(state.get("players") or [])
+    partner = my_partner()
+    speaker, words = None, ""
+    if seen:
+        who, sep, said = seen[-1].partition(": ")
+        key = speaker_key(who.strip()) if sep else None
+        if key == "Caesar" or key in people:
+            speaker, words = key, said
+    cast = [scene_person("Caesar", speaking=speaker == "Caesar")]
+    cast += [scene_person(p, "Your partner" if p == partner else "", speaking=p == speaker) for p in people]
+    stage_key = LIVE_STAGE.get(phase, "")
+    # No bubbles here: what's been said is right below the scene, so the stage just lights up whoever
+    # spoke. Before anyone has, Caesar's scripted host line sits under the scene (never over a face).
+    host = show_words.HOST_LINES.get(stage_key) if not (speaker or seen) else None
+    if host:
+        cast[0] = scene_person("Caesar", speaking=True)
+    return (scenes.scene_html(kind, cast, height=height, spread=True)
+            + (f"<div class='ai-host-line'><b>Caesar:</b> {esc(host)}</div>" if host else ""))
+
+
+FEED_TITLES = {"intro": "The interviews", "opening": "The interviews", "pairing": "The pairing",
+               "round_twist": "Who's safe?", "prediction": "Who's safe?", "partner_chat": "Partner chat",
+               "notebook": "Notebook time", "confessionals": "Confessionals", "vote_huddle": "Partner check-ins",
+               "vote": "The vote", "elimination": "The vote", "round_end": "End of the round",
+               "final_pitches": "Final pitches", "jury_deliberation": "The jury", "jury_vote": "The jury votes",
+               "final_result": "The verdict", "final_guesses": "The verdict", "finished": "The verdict"}
+
+
+def feed_subtitle():
+    """Island Time: where you are and who can hear what (a line under "What you hear")."""
+    state = st.session_state.state
+    room = next((r for r, people in (state.get("rooms") or {}).items() if HUMAN_NAME in people), None)
+    if not room:
+        return ""
+    if room == "Fire Pit":
+        return "Fire Pit · public: everyone here hears everything"
+    return f"{room} · you hear the room, never other people's private chats"
+
+
 def show_feed(height=360):
     with st.container(key="panel_feed"):
-        card_heading(stage_title(), "What you hear")
-        live_stage = LIVE_STAGE.get(shown_phase(), "")
-        state = st.session_state.state
-        in_hours = live_stage in ("hour", "last_hour") and state.get("settings")
-        st.markdown(stage_banner_html(live_stage, min(state.get("clock", 0), state["settings"]["beats"] - 1) if in_hours else None,
-                                      state["settings"]["beats"] if in_hours else None), unsafe_allow_html=True)
+        phase = shown_phase()
+        if phase in ("island_hour", "last_call"):
+            card_heading(stage_title(), "What you hear")
+            sub = feed_subtitle()
+            if sub:
+                st.markdown(f"<div class='ai-feed-sub'>{esc(sub)}</div>", unsafe_allow_html=True)
+        elif phase == "intro" and interview_html():  # the interview names itself ("Meet Dylan")
+            st.markdown(f"<div class='ai-kicker'>{esc(stage_title())} · the interviews</div>", unsafe_allow_html=True)
+        else:
+            card_heading(stage_title(), FEED_TITLES.get(phase, "What you hear"))
+        if phase not in ("island_hour", "last_call"):
+            scene = phase_scene_html(phase, height=140 if phase == "intro" else 124)
+            if scene:
+                st.markdown(scene, unsafe_allow_html=True)
         feed_body(height)
 
 
@@ -1524,204 +2711,524 @@ def stage_title():
     return round_text + PHASE_TITLES.get(phase, "On the island")
 
 
-# ---------- Island Hour: the map ----------
+# ---------- Island Hour: your room on the left, the island map on the right ----------
+# The room is a zoomed-in view of where you are (the scene, who's there, what's said, what you can
+# do); the map is the zoomed-out view, with Enter room on every other room. During a private chat
+# the room view turns into the chat, and the map stays exactly where it is.
 
-def show_island():
+ROOM_SLOT = {"Fire Pit": 0, "Beach": 1, "Hot Tub": 2, "Kitchen": 2, "Hammocks": 3}
+ROOM_ICON = {"Fire Pit": "🔥", "Beach": "🌊", "Hot Tub": "♨️", "Kitchen": "🍳", "Hammocks": "🌴"}
+
+
+def map_rooms(state):
+    """The four rooms in their places on the map (a recording from before the Hot Tub keeps its Kitchen)."""
+    names = list((state.get("rooms") or {}).keys())
+    if len(names) != 4 or any(n not in ROOM_SLOT for n in names):
+        names = list(island.rooms_for(names))
+    return sorted(names, key=ROOM_SLOT.get)
+
+
+def my_partner():
     state = st.session_state.state
-    view = island.agent_view(state, HUMAN_NAME) if HUMAN_NAME in state["players"] else None
+    return next((b if a == HUMAN_NAME else a for a, b in state.get("pairs", []) if HUMAN_NAME in (a, b)), None)
+
+
+def island_moment():
+    """Everything both sides of Island Time need, worked out once per run from the game state."""
+    state = st.session_state.state
+    playing = HUMAN_NAME in state["players"]
+    view = island.agent_view(state, HUMAN_NAME) if playing else None
     my_room = next((r for r, people in state["rooms"].items() if HUMAN_NAME in people), None)
-    if my_room is None and HUMAN_NAME in state.get("cast", []):  # a juror: mark the room they're watching
+    if my_room is None and HUMAN_NAME in state.get("cast", []):  # a juror: the room they're watching
         my_room = island_engine.watched_room(state) if "_island" in state else None
-    can_act = state["waiting_for"] == "island_action" and view is not None and players_turn()
-    menu = human.island_menu(view, st.session_state.services["names"]) if can_act else []
-    actions = [action for _, action in menu]
+    my_turn = state["waiting_for"] == "island_action" and playing and players_turn()
+    menu = human.island_menu(view, st.session_state.services["names"]) if my_turn else []
+    mine = [c for c in state["convos"] if HUMAN_NAME in c["people"]]
+    talking = next((c for c in mine if c.get("status") == "active"), None)
+    private = next((c for c in mine if c.get("kind") == "private"), None)
+    return {"state": state, "view": view, "room": my_room, "my_turn": my_turn, "playing": playing,
+            "options": (view or {}).get("action_options") or {}, "actions": [action for _, action in menu],
+            "convo": talking, "private": private, "stage": (state.get("_island") or {}).get("stage"),
+            "answering": state["waiting_for"] == "island_answer" and playing and players_turn(),
+            "watching": state["waiting_for"] == "jury_watch" and players_turn()}
+
+
+def show_island(moment=None):
+    """The map: four rooms in their places, who's in each, the Fire Pit's free seats, and (on the
+    jury) Watch. It's for looking: moving is a choice in your turn box, so a click here never uses
+    a move by accident."""
+    moment = moment or island_moment()
+    state = moment["state"]
     in_convo = {person: c for c in state["convos"] for person in c["people"]}
-
     with st.container(key="panel_island"):
-        st.markdown(
-            "<div class='ai-room-head'><span class='ai-h' style='margin:0'>The island</span>"
-            "<span class='ai-tip' style='margin:0'>On your turn: move to another room, or talk to someone already in yours.</span></div>",
-            unsafe_allow_html=True)
-
-        rooms = list(island.ROOMS)  # The map shows activity everywhere, never private words.
+        st.markdown("<div class='ai-room-head'><span class='ai-h' style='margin:0;font-size:1.1rem'>The island</span>"
+                    "<span class='ai-note' style='margin:0'><span class='ai-key-partner'>★</span> your partner</span></div>", unsafe_allow_html=True)
+        rooms = map_rooms(state)  # The map shows activity everywhere, never private words.
         for row in (rooms[:2], rooms[2:]):
-            columns = st.columns(2)
-            for column, room in zip(columns, row):
+            for column, room in zip(st.columns(2), row):
                 with column:
-                    room_card(state, room, room == my_room, actions, in_convo)
-
-        if can_act:
-            stay_and_leave(actions, in_convo.get(HUMAN_NAME))
+                    room_card(state, room, room == moment["room"], moment, in_convo)
 
 
-def room_card(state, room, mine, actions, in_convo):
+def seats_text(state, room):
+    """'2/4' for the Fire Pit (who's sitting there out of its seats); '' anywhere else."""
+    seats = (state.get("settings") or {}).get("fire_pit_seats")
+    if room != "Fire Pit" or not seats:
+        return ""
+    return f"{len(state['rooms'].get(room, []))}/{seats}"
+
+
+def talking_label(convo, past):
+    """What the map says about one conversation it can see (never its words)."""
+    people = convo["people"]
+    if convo.get("kind") == "group":
+        return f"{len(people)} {'talked' if past else 'are talking'} round the fire"
+    a, b = people[0], people[1]
+    if HUMAN_NAME in (a, b):
+        other = b if a == HUMAN_NAME else a
+        me = esc(name_of(HUMAN_NAME)) if past else "You"
+        return f"{me} &amp; {esc(name_of(other))} {'talked' if past else 'are talking'}"
+    return f"{esc(name_of(a))} &amp; {esc(name_of(b))} {'whispered' if past else 'are whispering'}"
+
+
+def map_talk_line(convos):
+    """The live map's one line about the conversations in a room (who, never what)."""
+    if len(convos) > 1:
+        return f"{len(convos)} conversations"
+    convo = convos[0]
+    if convo.get("kind") == "group":
+        return f"{len(convo['people'])} talking together"
+    a, b = (("You" if p == HUMAN_NAME else esc(name_of(p))) for p in convo["people"][:2])
+    if b == "You":
+        a, b = b, a
+    return f"{a} &amp; {b} talking"
+
+
+def room_card(state, room, mine, moment, in_convo):
     key, _ = ROOM_STYLE[room]
     people = state["rooms"].get(room, [])
+    partner = my_partner()
     with st.container(key=f"room_{key}{'_mine' if mine else ''}"):
         juror = HUMAN_NAME not in state.get("players", [])
         past = bool(st.session_state.get("replay_mode"))  # a replay: a moment that already happened
         if past:
             label = f"{name_of(HUMAN_NAME).upper()} {'WATCHED HERE' if juror else 'WAS HERE'}"
         else:
-            label = "YOU ARE WATCHING" if juror else "YOU ARE HERE"
+            label = "WATCHING" if juror else ("IN A CHAT" if moment and moment.get("convo") and moment["convo"].get("kind") == "private" else "YOU")
         here = f"<span class='ai-here'>{esc(label)}</span>" if mine else ""
-        talks = ""
-        for convo in state["convos"]:
-            if convo["room"] == room:
-                a, b = convo["people"]
-                if HUMAN_NAME in (a, b):
-                    other = b if a == HUMAN_NAME else a
-                    me = esc(name_of(HUMAN_NAME)) if past else "You"
-                    text = f"{me} &amp; {esc(name_of(other))} {'talked' if past else 'are talking'}"
-                else:
-                    text = f"{esc(name_of(a))} &amp; {esc(name_of(b))} {'whispered' if past else 'are whispering'}"
-                talks += f"<div class='ai-whisper'><span class='ai-bubble'>• • •</span>{text}</div>"
-        faces = "".join(avatar(p) for p in people) or "<span class='ai-empty'>Nobody here</span>"
+        seats = "" if past else seats_text(state, room)
+        full = bool(seats) and len(people) >= state["settings"]["fire_pit_seats"]
+        seat_tag = (f"<span class='ai-seats{' full' if full else ''}' title='Seats at the Fire Pit: first come, first served'>"
+                    f"{'FULL ' if full else ''}{seats}</span>") if seats else ""
+        here_talks = [c for c in state["convos"] if c["room"] == room and c.get("status", "active") == "active"]
+        if past:
+            talks = "".join(f"<div class='ai-whisper'><span class='ai-bubble'>• • •</span>{talking_label(c, past)}</div>"
+                            for c in here_talks)
+        else:  # the live map: one short line, so a crowded card keeps room for its faces
+            talks = (f"<div class='ai-whisper'><span class='ai-bubble'>• • •</span>{map_talk_line(here_talks)}</div>"
+                     if here_talks else "")
+        faces = "".join(avatar(p, partner=p == partner and not past)
+                        for p in people) or "<span class='ai-empty'>Nobody here</span>"
+        crowd = " crowd" if len(people) > 3 else ""  # 4+ people: smaller faces, four to a row, so all fit
         st.markdown(
-            f"<div class='ai-room-head'><span class='ai-room-name'>{esc(room)}</span>{here}</div>"
-            f"<div class='ai-people'>{faces}</div>{talks}", unsafe_allow_html=True)
-
-        if mine:
-            starts = [action for action in actions if action["kind"] == "start"]
-            columns = st.columns(2)
-            for number, action in enumerate(starts):
-                label = f"Talk to {name_of(action['target'])}"
-                if columns[number % 2].button(label, key=f"talk_{action['target']}", width="stretch",
-                                              help=show_words.ISLAND_ACTIONS["chat"]["detail"]):
-                    submit(action)
-            if starts:
-                st.markdown(cost_tag("chat", detail=True), unsafe_allow_html=True)
-            if {"kind": "speak"} in actions:
-                with st.form("fire_pit", clear_on_submit=True, border=False):
-                    tip = show_words.INPUT_TIPS["fire_pit"]
-                    text = st.text_input(tip["label"], placeholder=tip["example"], help=tip["tip"])
-                    st.markdown(cost_tag("speak", detail=True), unsafe_allow_html=True)
-                    if st.form_submit_button("Say it out loud", width="stretch"):
-                        if human.is_valid_speech(text):
-                            submit({"kind": "speak", "text": text.strip()})
-                        st.warning("Type what you want to say first.")
-        elif {"kind": "move", "room": room} in actions:
-            if st.button("Move here", key=f"walk_{key}", help=show_words.ISLAND_ACTIONS["move"]["detail"]):
-                submit({"kind": "move", "room": room})
-            st.markdown(cost_tag("move"), unsafe_allow_html=True)
+            f"<div class='ai-room-head'><span class='ai-room-name'>{ROOM_ICON.get(room, '')} {esc(room)}</span>{seat_tag}{here}</div>"
+            f"<div class='ai-people{crowd}'>{faces}</div>{talks}", unsafe_allow_html=True)
+        if not moment or past:
+            return
+        if mine and moment["playing"] and not moment["watching"]:
+            st.markdown("<div class='ai-nav-here'>📍 You are here</div>", unsafe_allow_html=True)
+        if moment["watching"]:  # on the jury: choose the room you watch this hour
+            if st.button(f"Watch the {room}", key=f"watch_{key}", width="stretch",
+                         type="primary" if mine else "secondary", help=show_words.TIPS["jury_box"]):
+                submit(room)
 
 
-def cost_tag(kind, detail=False):
-    """What an Island Time action costs, shown before the player picks it (show_words.ISLAND_ACTIONS)."""
-    action = show_words.ISLAND_ACTIONS[kind]
-    free = " free" if action["cost"] == "Free" else ""
-    extra = f" · {esc(action['detail'])}" if detail else ""
-    return f"<div class='ai-cost{free}'><b>{esc(action['cost'])}</b>{extra}</div>"
+def turn_pill(kind, text):
+    """Whose move it is, at a glance: "mine" (your turn), "others" (contestants are taking turns),
+    "reply" (someone is replying to you)."""
+    icon = {"mine": "▶", "others": "⏳", "reply": "💬", "done": "✓"}[kind]
+    return f"<span class='ai-pill {kind}'>{icon} {esc(text)}</span>"
 
 
-def stay_and_leave(actions, my_convo):
-    buttons = []
-    if {"kind": "leave"} in actions and my_convo:
-        other = next(p for p in my_convo["people"] if p != HUMAN_NAME)
-        buttons.append((f"Walk out on {name_of(other)}", {"kind": "leave"}))
-    if {"kind": "stay"} in actions:
-        room = next((r for r, people in st.session_state.state["rooms"].items() if HUMAN_NAME in people), None)
-        buttons.append(("Stay in the conversation" if my_convo else human.stay_label(room), {"kind": "stay"}))
-    columns = st.columns(len(buttons) or 1)
-    for column, (label, action) in zip(columns, buttons):
-        if column.button(label, key=f"act_{action['kind']}", width="stretch",
-                         help=show_words.ISLAND_ACTIONS["leave" if action["kind"] == "leave" else "stay"]["detail"]):
-            submit(action)
-        column.markdown(cost_tag("leave" if action["kind"] == "leave" else "stay"), unsafe_allow_html=True)
+def round_rules_board(moment):
+    """ISLAND TIME · ROUND RULES: always on screen during Island Time, under the map: the two steps of
+    every hour and what each action costs, so the Rules dialog is never needed mid-game. (What you have
+    left is in the strip at the top.)"""
+    state = moment["state"]
+    settings = state.get("settings") or {}
+    hours, seats = settings.get("beats", 4), settings.get("fire_pit_seats")
+    with st.container(key="panel_allowance"):
+        head = (f"<div class='ai-rules-head'><span class='ai-rules-title'>Island Time · Round rules</span>"
+                f"<span class='ai-legend'>{hours} hours · noon to {show_words.hour_text(12 + hours)}</span></div>")
+        if not moment["playing"]:
+            st.markdown(head + f"<div class='ai-legend' style='margin-top:4px'>{esc(show_words.TIPS['jury_box'])}</div>",
+                        unsafe_allow_html=True)
+            return
+        # The rules only (what you have left is in the strip at the top): two steps, short aligned rows
+        def rows(items):
+            return "".join(f"<div class='ai-rrow'><span>{esc(name)}</span><em>{esc(cost)}</em></div>" for name, cost in items)
+        turn = rows([("🪑 Stay", "no allowance"), ("👣 Move", "1 move"), ("💬 Private chat", "1 invitation")])
+        talk = rows([("✉️ Messages", "up to 2/hour"),
+                     ("🔥 Fire Pit", f"public{f', {seats} seats' if seats else ''}"),
+                     ("🔒 Private chat", "1 hr or less")])
+        steps = ("<div class='ai-rules-cols'>"
+                 f"<div class='ai-rules-col'><b>1 · Take your turn</b><div class='ai-rules-intro'>One turn each hour.</div>{turn}</div>"
+                 f"<div class='ai-rules-col'><b>2 · Socialize</b><div class='ai-rules-intro'>After everyone's turn.</div>{talk}</div>"
+                 "</div><div class='ai-rules-foot'>Messages reset hourly; moves and invitations, each round.</div>")
+        st.markdown(head + steps, unsafe_allow_html=True)
 
 
-# ---------- Island Hour: the right side ----------
+def room_scene_html(moment, height=150):
+    """Your room, zoomed in: its backdrop, everyone in it (your partner marked), and a bubble over
+    whoever spoke last, but only for a line you've already heard, said here."""
+    state = moment["state"]
+    room = moment["room"]
+    people = list(state["rooms"].get(room, [])) if room else []
+    partner = my_partner()
+    last = [text for _, text, meta in this_hour_here(room)
+            if meta and meta.get("kind") == "line"] if room else []  # said here, this hour, already shown
+    speaker, words = None, ""
+    if last:
+        who, sep, said = last[-1].partition(": ")
+        key = speaker_key(who.strip()) if sep else None
+        if key in people:
+            speaker, words = key, said
+    ordered = [p for p in people if p != HUMAN_NAME] + ([HUMAN_NAME] if HUMAN_NAME in people else [])
+    cast = [(bubble_face(p), "You" if p == HUMAN_NAME else name_of(p),
+             "Your partner" if p == partner else "", p == speaker) for p in ordered]
+    say = None
+    if speaker:
+        side = "left" if ordered.index(speaker) < len(ordered) / 2 else "right"
+        say = ("You" if speaker == HUMAN_NAME else name_of(speaker), words, side)
+    return scenes.scene_html(room or "Fire Pit", cast, say=say, height=height)
+
+
+def talked_this_hour(state):
+    """Whether you were in a conversation this hour (it may have finished while others go on)."""
+    return any(row.get("round") == state.get("round") and row.get("clock") == state.get("clock")
+               and HUMAN_NAME in (row.get("listeners") or []) and row.get("scope") != "jury"
+               for row in state.get("dialogue_log") or [])
+
+
+def hour_note(moment):
+    """One line saying where you stand this hour, outside your turn (invitations, waiting, talking)."""
+    state = moment["state"]
+    if not moment["playing"] or moment["my_turn"] or moment["answering"]:
+        return ""
+    private, stage = moment["private"], moment["stage"]
+    if private and private.get("status") == "pending":
+        inviter, invitee = private["people"]
+        if invitee == HUMAN_NAME:
+            if stage == "actions" and HUMAN_NAME not in state["_island"]["actions"]:
+                return f"📨 {name_of(inviter)} invited you to a private chat. You'll choose what to do on your turn."
+            if HUMAN_NAME not in private.get("accepted", []):
+                return f"📨 {name_of(inviter)} invited you to a private chat: you'll answer when the talking starts."
+            return f"📨 You'll talk with {name_of(inviter)} once everyone has taken their turn."
+        return f"📨 You invited {name_of(invitee)}. If they say yes, you talk once everyone has taken their turn."
+    if stage in ("answers", "lines"):
+        if talked_this_hour(state):
+            return "💬 Your conversation is over for this hour; the others are still talking."
+        return "💬 The conversations are happening. You're not in one this hour."
+    if stage == "actions" and HUMAN_NAME in state["_island"]["actions"]:
+        return "✓ You've taken your turn this hour. The talking starts once everyone has."
+    return ""
+
+
+def room_view(moment):
+    """Left side of Island Time when you're not in a conversation: the room you're in, what you've
+    heard this hour, and (on your turn) the Your Turn box."""
+    state = moment["state"]
+    room = moment["room"]
+    others = [name_of(p) for p in state["rooms"].get(room, []) if p != HUMAN_NAME] if room else []
+    if not moment["playing"]:
+        listed = (others[0] if len(others) == 1 else ", ".join(others[:-1]) + " and " + others[-1]) if others else "nobody"
+        who = f"Watching from the jury box: {listed} {'is' if len(others) == 1 else 'are'} here."
+    elif len(others) > 3:  # a crowd: the picture names them all
+        who = f"You're here with {len(others)} others."
+    elif others:
+        who = "You're here with " + (others[0] if len(others) == 1 else ", ".join(others[:-1]) + " and " + others[-1]) + "."
+    else:
+        who = "You're alone here. Someone may turn up, or you can move."
+    privacy = ("Public: everyone sitting here talks together and hears everything." if room == "Fire Pit"
+               else "You hear what's said in this room, never other people's private chats.")
+    # Your turn: Caesar's helping hand takes the "who's here" line (his tip says who's here and what
+    # you could do), and THE ISLAND'S READ ON YOU sits under the picture
+    help_tip, read = (island_insights_html() if moment["my_turn"] else ("", ""))
+    with st.container(key="panel_room"):
+        st.markdown(f"<div class='ai-room-head'><span class='ai-h' style='margin:0;font-size:1.3rem'>"
+                    f"{ROOM_ICON.get(room, '')} The {esc(room or 'island')}</span>"
+                    f"<span class='ai-here'>{'WATCHING' if not moment['playing'] else 'YOU ARE HERE'}</span></div>"
+                    + (help_tip or f"<div class='ai-feed-sub'>{esc(who)} {esc(privacy)}</div>")
+                    + room_scene_html(moment, height=128) + read, unsafe_allow_html=True)
+        note = hour_note(moment)
+        if note:
+            st.markdown(f"<div class='ai-hour-note'>{esc(note)}</div>", unsafe_allow_html=True)
+        with st.container(key="here_head", horizontal=True, vertical_alignment="center"):
+            st.markdown("<div class='ai-kicker' style='margin:0'>This hour here</div>", unsafe_allow_html=True)
+            if room and st.button("📜 Room history", key="here_history", type="tertiary",
+                                  help=f"Everything you've seen and heard at the {room} so far. Free: it doesn't use your turn."):
+                room_history_dialog(room)
+        here = this_hour_here(room)
+        rows = "".join(special_event_html(text) or speech_row(text) for _, text, _ in here)
+        st.markdown(f"<div class='ai-scroll' style='max-height:200px'><div>{rows}</div></div>" if rows else
+                    "<div class='ai-empty' style='margin:2px 0'>It's quiet here for now.</div>", unsafe_allow_html=True)
+        typing_slot(not (moment["my_turn"] or moment["answering"]))  # the "…" of whoever's writing
+        next_button()
+        if moment["my_turn"]:
+            with st.container(key="acts_here"):  # anchored at the bottom of the room panel
+                your_turn_box(moment)
+        elif moment["answering"]:
+            with st.container(key="acts_here"):
+                answer_box(moment)
+
+
+def why_not_chat(moment):
+    """Why there's no private chat to start right now ("" when there is one)."""
+    state, options, room = moment["state"], moment["options"], moment["room"]
+    if options.get("start_with"):
+        return ""
+    return ("" if room == "Fire Pit" else  # (the heading says the Fire Pit is public)
+            "No invitations left this round." if state["convos_left"][HUMAN_NAME] <= 0 else
+            "Nobody here is free for a private chat.")
+
+
+def why_not_move(moment):
+    """Why some or all moves aren't on offer ("" when nothing's missing)."""
+    state, options, room = moment["state"], moment["options"], moment["room"]
+    if not options.get("move_to"):
+        return "No moves left this round."
+    if room != "Fire Pit" and "Fire Pit" not in options["move_to"]:
+        return f"The Fire Pit is full ({seats_text(state, 'Fire Pit')})."
+    return ""
+
+
+def action_button(label, action, key, help_text, primary=False):
+    if st.button(label, key=key, width="stretch", help=help_text, type="primary" if primary else "secondary"):
+        submit(action)
+
+
+def your_turn_box(moment):
+    """YOUR TURN: every turn-using choice in one box, in two groups by where you'll be:
+    STAY IN THIS ROOM (stay, or start a private chat with someone free here) and MOVE TO ANOTHER ROOM.
+    Invited before your turn? Stay with them, leave & stay, or leave & invite someone else; then
+    LEAVE & MOVE TO ANOTHER ROOM. Costs are in each group's heading; what isn't possible gets a reason."""
+    state, options = moment["state"], moment["options"]
+    inviter = options.get("invited_by")
+    moves, chats = state["moves_left"][HUMAN_NAME], state["convos_left"][HUMAN_NAME]
+    title = (f"▶ Your turn · {name_of(inviter)} invited you to chat" if inviter
+             else f"▶ Your turn · pick one action")
+    st.markdown(f"<div class='ai-turnbox-title'>{esc(title)}</div>", unsafe_allow_html=True)
+    targets, rooms = options.get("start_with", []), options.get("move_to", [])
+    invites_left = f"1 invitation ({chats} left)"
+
+    def chat_buttons(row, word):
+        for target in targets:
+            if len(targets) > 4:  # a crowd: names only (the heading says what they do)
+                label = name_of(target)
+            elif len(targets) > (1 if inviter else 2):
+                label = f"💬 {word} {name_of(target)}" if inviter else f"💬 {name_of(target)}"
+            else:
+                label = f"💬 {'Leave & invite' if inviter else 'Chat with'} {name_of(target)}"
+            row.append((label, {"kind": "start", "target": target}, f"talk_{target}",
+                        f"{'Leave & invite' if inviter else 'Invite'} {name_of(target)}. "
+                        + show_words.ISLAND_ACTIONS["chat"]["detail"], False))
+
+    def group(head, buttons, note=""):
+        # the group's name, what its actions cost, and (when something's missing) why, on one line
+        parts = [p for p in (head[1], note) if p]
+        st.markdown(f"<div class='ai-turnbox-head'><b class='ai-group'>{esc(head[0])}</b>"
+                    + "".join(f" · {esc(p)}" for p in parts) + "</div>", unsafe_allow_html=True)
+        if buttons:
+            for column, (label, action, key, help_text, primary) in zip(st.columns(max(3, len(buttons))), buttons):
+                with column:
+                    action_button(label, action, key, help_text, primary)
+
+    stay = []
+    if inviter:
+        stay.append((f"💬 Stay with {name_of(inviter)}", {"kind": "stay"}, "act_stay",
+                     f"Stay in the conversation with {name_of(inviter)}: you talk once everyone has taken their turn.", True))
+        stay.append(("🪑 Leave & stay", {"kind": "stay", "leave": True}, "act_leave",
+                     show_words.ISLAND_ACTIONS["leave"]["detail"], False))
+        cost = "staying: no allowance used" + (f" · leave & invite: {invites_left}" if targets else "")
+        if len(stay) + len(targets) > 6:  # a crowd: the invitations get their own row (short screens drop the picture)
+            st.markdown("<div class='ai-rows3'></div>", unsafe_allow_html=True)
+            group(("Stay in this room", cost), stay)
+            more = []
+            chat_buttons(more, "Invite")
+            for column, (label, action, key, help_text, primary) in zip(st.columns(max(3, len(more))), more):
+                with column:
+                    action_button(label, action, key, help_text, primary)
+        else:
+            chat_buttons(stay, "Invite")
+            group(("Stay in this room", cost), stay)
+    else:
+        here = "Fire Pit" == moment["room"]
+        stay.append(("🪑 Stay", {"kind": "stay"}, "act_stay",
+                     show_words.ISLAND_ACTIONS["listen" if here else "stay"]["detail"], False))
+        chat_buttons(stay, "")
+        cost = ("no allowance used · the public talk starts after everyone's turn" if here
+                else "Stay: no allowance used" + (f" · Private chat: {invites_left}" if targets else ""))
+        group(("Stay in this room", cost), stay, why_not_chat(moment))
+    walks = []
+    for room in rooms:
+        seats = seats_text(state, room)
+        key, _ = ROOM_STYLE[room]
+        walks.append((f"{ROOM_ICON.get(room, '')} {room}" + (f" · {seats}" if seats else ""),
+                      {"kind": "move", "room": room}, f"walk_{key}",
+                      f"{'Leave & walk' if inviter else 'Walk'} to the {room}. " + show_words.ISLAND_ACTIONS["move"]["detail"], False))
+    group(("Leave & move to another room" if inviter else "Move to another room", f"1 move ({moves} left)" if rooms else ""),
+          walks, why_not_move(moment))
+
+
+def answer_box(moment):
+    """An invitation that arrived after your turn: yes or no, as the talking begins."""
+    convo = moment["private"]
+    inviter = convo["people"][0] if convo else None
+    st.markdown(f"<div class='ai-turnbox-title'>📨 {esc(name_of(inviter))} invited you to a private chat at the "
+                f"{esc(convo['room'])}</div><div class='ai-legend'>You've already taken your turn this hour. Saying yes "
+                "or no doesn't use a turn or one of your invitations.</div>", unsafe_allow_html=True)
+    yes, no = st.columns(2)
+    with yes:
+        if st.button(f"💬 Join {name_of(inviter)}", key="answer_yes", type="primary", width="stretch"):
+            submit(True)
+    with no:
+        if st.button("Turn it down", key="answer_no", width="stretch",
+                     help="Stay where you are. Turning someone down says something too."):
+            submit(False)
+
 
 def show_island_side():
-    state = st.session_state.state
-    screen_extras.render_last_call(state)
-    screen_extras.render_turn_banner(state)
-    if players_turn():
-        helping_hand_line()
-    if state["waiting_for"] == "jury_watch" and players_turn():
-        watching = island_engine.watched_room(state)
-        names = st.session_state.services["names"]
-        with st.container(key="panel_turn"):
-            st.markdown(f"<div class='ai-kicker'>You're on the jury</div><div class='ai-h'>Where do you watch this hour?</div>"
-                        f"<div class='ai-tip'>{esc(show_words.TIPS['jury_box'])}</div>", unsafe_allow_html=True)
-            def who(room):
-                here = [names.get(p, p) for p in state["rooms"].get(room, [])]
-                return f"{room} · {', '.join(here) if here else 'empty'}"
-            room = st.radio("Room to watch", list(island.ROOMS), index=list(island.ROOMS).index(watching),
-                            format_func=who, key=f"jury_room_{state['round']}_{state['clock']}",
-                            label_visibility="collapsed")
-            if st.button(f"Watch the {room}", type="primary", width="stretch"):
-                submit(room)
-        show_whispers(None)
+    """Island Time, right side: the map and the Round Rules board. It stays put whatever the left
+    side is showing."""
+    moment = island_moment()
+    # (the final hour shows in the strip at the top: "Time is running out", in its warning colour)
+    show_island(moment)
+    round_rules_board(moment)
+    show_whispers(moment["convo"], draw=False)  # (what's going on elsewhere is on the map)
+
+
+def show_island_main():
+    """Island Time, left side: your room, or the conversation you're in."""
+    moment = island_moment()
+    if moment["convo"]:
+        show_conversation(moment["convo"])
         return
-    my_convo = next((c for c in state["convos"] if HUMAN_NAME in c["people"]), None)
-    if my_convo:
-        show_chat(my_convo)
-    else:
-        with st.container(key="panel_turn"):
-            if state["waiting_for"] == "island_action" and players_turn():
-                view = island.agent_view(state, HUMAN_NAME)
-                card_heading("Island Time", "Your turn: pick ONE action", "island_action")
-                screen_extras.render_hints(state, st.session_state.services["names"])
-                for line in human.island_situation(view, st.session_state.services["names"])[2:]:  # [1] is in the turn banner
-                    if line.startswith("Here with you"):
-                        continue
-                    st.markdown(f"<div style='font-size:.85rem'>{esc(line.strip('- '))}</div>",
-                                unsafe_allow_html=True)
-            else:
-                card_heading("Island Time", "Others are taking their turns")
-                st.caption("Press Next to see what they do. Your next turn comes after theirs.")
-    show_whispers(my_convo)
+    room_view(moment)
 
 
-def show_chat(convo):
+def speaking_order_html(convo):
+    """The conversation's speaking order: pass 1 of 2, and who's speaking, done or waiting."""
+    order = island.speaking_order(convo)
+    slots, index = convo.get("slots") or [], convo.get("slot_index", 0)
+    per_pass = len(order["order"]) or 1
+    start = (order["pass"] - 1) * per_pass
+    chips = ""
+    for offset, person in enumerate(order["order"]):
+        slot = start + offset
+        state_word = "Speaking" if slot == index else ("Done" if slot < index else "Waiting")
+        me = " me" if person == HUMAN_NAME else ""
+        chips += (f"<span class='ai-order-chip {state_word.lower()}{me}'>{bubble_face(person)}"
+                  f"<span>{'You' if person == HUMAN_NAME else esc(name_of(person))}</span><em>{state_word}</em></span>")
+    label = ("Speaking pass" if convo.get("kind") == "group" else "Exchange") + f" {order['pass']} of {order['passes']}"
+    return f"<div class='ai-order'><span class='ai-order-label'>{label}</span>{chips}</div>"
+
+
+def revealed_convo_lines(convo):
+    """The conversation's lines minus any the feed hasn't revealed yet: Next shows them one at a
+    time, so a line the engine already wrote must not appear before its click."""
+    lines = list(convo["lines"])
+    waiting = [text for kind, text in st.session_state.feed[st.session_state.shown:] if kind == "line"]
+    while lines and lines[-1] in waiting:
+        waiting.remove(lines.pop())
+    return lines
+
+
+def show_conversation(convo):
+    """A conversation you're in, in the room panel's place: the Fire Pit's public conversation or a
+    private chat. Same pattern for both: who hears it, the speaking order, the lines, your messages
+    left this hour, and (when it's your turn to speak) Send and Pass, plus End chat in private."""
     state = st.session_state.state
-    other = next(p for p in convo["people"] if p != HUMAN_NAME)
-    me = name_of(HUMAN_NAME)
-    where = ("everyone here can hear" if convo["room"] == "Fire Pit" else "just the two of you")
-    bubbles = []
-    for line in convo["lines"]:
-        speaker, _, words = line.partition(": ")
-        mine = " mine" if speaker == me else ""
-        bubbles.append(f"<div class='ai-msg{mine}'>{esc(words)}</div>")
-    body = "".join(bubbles) or "<div class='ai-empty'>You start: 4 lines, 2 each, all this hour.</div>"
-
+    group = convo.get("kind") == "group"
+    others = [p for p in convo["people"] if p != HUMAN_NAME]
+    if group:
+        title = f"{ROOM_ICON.get('Fire Pit', '')} Public conversation · Fire Pit"
+        who = "Everyone sitting at the Fire Pit hears this."
+        face = ""
+    else:
+        other = others[0]
+        pron = card_pronouns(name_of(other))
+        title = (f"Private chat with {esc(name_of(other))}"
+                 + (f" <span class='ai-pron'>({esc(pron)})</span>" if pron else "")
+                 + (" <span class='ai-partner-tag'><span class='ai-key-partner'>★</span> Your partner</span>"
+                    if other == my_partner() else ""))
+        who = f"Only you and {esc(name_of(other))} hear this · {ROOM_ICON.get(convo['room'], '')} {esc(convo['room'])}"
+        face = bubble_face(other)
+    # how this chat began ("Bella pulls Hailey aside"), once it's been shown, then its lines
+    opened = [text for _, text, meta in this_hour_here(convo["room"])
+              if meta and meta.get("kind") == "notice" and set(meta.get("people") or []) == set(convo["people"])]
+    body = "".join(line_html(line) for line in opened + revealed_convo_lines(convo)) or (
+        "<div class='ai-empty'>Nobody has said anything yet.</div>")
     with st.container(key="panel_chat"):
         st.markdown(
-            f"<div class='ai-chat-head'>{avatar(other)}<div><div class='ai-h' style='margin:0;font-size:1.15rem'>"
-            f"Talking with {esc(name_of(other))}</div><div class='ai-tip' style='margin:0'>"
-            f"{esc(convo['room'])} · {where} · {convo['lines_left']} line{'' if convo['lines_left'] == 1 else 's'} left</div></div></div>"
-            f"<div class='ai-scroll ai-chat'><div>{body}</div></div>", unsafe_allow_html=True)
-        if state["waiting_for"] == "island_line" and players_turn():
-            tip = show_words.INPUT_TIPS["island_line"]
-            if len(convo.get("people") or []) == 2:
-                # lines alternate, so with N lines left you speak ceil(N/2) more times, this one included
-                mine_left = (int(convo.get("lines_left") or 1) + 1) // 2
-                st.markdown(f"<div class='ai-rule'>{esc(show_words.lines_left_note(mine_left))}</div>",
-                            unsafe_allow_html=True)
-            with st.form("island_line", clear_on_submit=True, border=False):
-                text = st.text_area(tip["label"], placeholder=tip["example"], height=80)
-                enter_hint()
-                st.markdown(tip_line("island_line"), unsafe_allow_html=True)
-                if st.form_submit_button("Send", type="primary", width="stretch"):
-                    if human.is_valid_speech(text):
-                        submit(text.strip())
-                    st.warning("Say something! You can't skip your turn.")
+            f"<div class='ai-chat-head'>{face}<div style='flex:1'><div class='ai-h' style='margin:0;font-size:1.15rem'>{title}</div>"
+            f"<div class='ai-tip' style='margin:0'>{'🔥' if group else '🔒'} {who}</div></div></div>"
+            + speaking_order_html(convo)
+            + f"<div class='ai-scroll ai-chat'><div>{body}</div></div>", unsafe_allow_html=True)
+        typing_slot()  # the "…" bubble of whoever is writing appears here
+        with st.container(key="chat_bottom"):  # anchored at the bottom of the panel
+            chat_controls(convo, state)
 
 
-def show_whispers(my_convo):
+def chat_controls(convo, state):
+    left = island.messages_left(state, HUMAN_NAME)
+    mine = players_turn() and state["waiting_for"] == "island_line"
+    st.markdown(f"<div class='ai-why' style='text-align:left'><b>{left}/2 messages left this hour.</b> "
+                + ("" if left else "You've used both: keep listening. ")
+                + "Nobody can move until the hour ends.</div>", unsafe_allow_html=True)
+    if not mine:
+        next_button()  # the next person speaks (their "…" bubble shows while they write)
+        return
+    example = show_words.INPUT_PLACEHOLDERS["fire_pit" if convo.get("kind") == "group" else "private_chat"]
+    with st.form("island_line", clear_on_submit=True, border=False):
+        text = st.text_area("Your message", placeholder=example + "  (Ctrl+Enter sends)", height=68,
+                            label_visibility="collapsed", key="island_line_draft")  # kept while dialogs open
+        if st.form_submit_button("Send", type="primary", width="stretch"):
+            if human.is_valid_speech(text):
+                submit(text.strip())
+            st.warning("Type a message first, or press Pass.")
+    buttons = st.columns(2 if convo.get("kind") == "private" else 1)
+    with buttons[0]:
+        if st.button("Pass", key="line_pass", width="stretch",
+                     help="Say nothing this time. Passing doesn't use a message."):
+            submit(island.PASS)
+    if convo.get("kind") == "private":
+        with buttons[1]:
+            if st.button("End chat", key="line_end", width="stretch",
+                         help="Walk out of this chat now. They'll notice."):
+                submit(island.END)
+
+
+def whisper_items(my_convo):
     state = st.session_state.state
-    items = [f"{esc(name_of(c['people'][0]))} &amp; {esc(name_of(c['people'][1]))} are talking at the {esc(c['room'])}"
-             for c in state["convos"] if c is not my_convo and HUMAN_NAME in state["players"]]
+    return [f"{esc(name_of(c['people'][0]))} &amp; {esc(name_of(c['people'][1]))} are talking at the {esc(c['room'])}"
+            for c in state["convos"] if c is not my_convo and HUMAN_NAME in state["players"]
+            and c.get("kind", "private") == "private" and c.get("status", "active") == "active"]
+
+
+def show_whispers(my_convo, draw=True):
+    state = st.session_state.state
+    items = whisper_items(my_convo)
+    # Who moved where is already in "What you hear", so it isn't repeated here: this is only what's
+    # going on elsewhere right now (conversations you can see but can't hear).
     recent = [m for m in st.session_state.moves if m["round"] == state["round"] and m.get("visible", False)][-6:]
-    items += [f"<span class='ai-note'>{esc(m['time'])}</span> {esc(m['text'])}" for m in reversed(recent)]
-    with st.container(key="dark_whispers"):
-        st.markdown("<div class='ai-h' style='font-size:1.1rem'>Whispers around the island</div>",
-                    unsafe_allow_html=True)
-        listed = "".join(f"<li>{item}</li>" for item in items) or "<li>All quiet... for now.</li>"
-        st.markdown(f"<ul class='ai-whispers' style='padding-left:18px;margin:0'>{listed}</ul>"
-                    "<div class='ai-note' style='color:#d9c39b'>What they said is revealed at the end of the game.</div>",
-                    unsafe_allow_html=True)
+    from contextlib import nullcontext
+    with st.container(key="dark_whispers") if draw else nullcontext():
+        listed = "".join(f"<li>{item}</li>" for item in items) or "<li>No other conversations right now.</li>"
+        if draw:
+            st.markdown("<div class='ai-h' style='font-size:1rem;margin:0 0 2px'>Around the island</div>"
+                        f"<ul class='ai-whispers'>{listed}</ul>"
+                        "<div class='ai-note' style='color:#d9c39b;margin:2px 0 0'>What they say stays secret until the reveal.</div>",
+                        unsafe_allow_html=True)
     for move in recent:
         key = move["notice_id"]
         if key not in st.session_state.setdefault("seen_notice_ids", set()):
@@ -1729,7 +3236,194 @@ def show_whispers(my_convo):
             st.session_state.setdefault("seen_notice_lines", []).append(move["text"])
 
 
+# ---------- a chat with your partner: the conversation layout ----------
+# The strategy chat and the pre-vote check-in: the chat on the left, Caesar's helping hand on the
+# right, and your reply box under both. Same rectangle whether it's your turn or theirs.
+
+CONVO_PHASES = {"partner_chat": ("partner", "partner_line", "Strategy chat"),
+                "vote_huddle": ("vote_huddle", "vote_huddle_line", "Pre-vote check-in")}
+
+
+def my_pair_chat(kind):
+    """Your own partner chat of this kind this round (live or just finished), or None."""
+    state = st.session_state.state
+    current = (state.get("_pair_chat") or {}).get("current")
+    if current and HUMAN_NAME in current.get("people", []) and current.get("kind") == kind:
+        return current
+    return next((c for c in reversed(state.get("pair_chats", []))
+                 if c.get("kind") == kind and HUMAN_NAME in c["people"] and c.get("round") == state["round"]), None)
+
+
+def conversation_now():
+    phase = shown_phase()
+    if phase not in CONVO_PHASES or HUMAN_NAME not in st.session_state.state.get("players", []):
+        return False
+    waiting = st.session_state.state.get("waiting_for")
+    if players_turn() and waiting not in (CONVO_PHASES[phase][1], "vote_huddle"):
+        return False  # some other turn of yours (a notebook, a vote): the usual layout shows it
+    return my_pair_chat(CONVO_PHASES[phase][0]) is not None
+
+
+def replies_left_text(convo):
+    """"2 replies left": how many more times YOU speak in this 4-line chat (2 each)."""
+    mine = sum(1 for line in convo["lines"] if line.startswith(name_of(HUMAN_NAME) + ": "))
+    left = max(0, 2 - mine)
+    return "No replies left" if not left else f"{left} repl{'y' if left == 1 else 'ies'} left"
+
+
+def conversation_stage():
+    state = st.session_state.state
+    kind, turn_kind, label = CONVO_PHASES[shown_phase()]
+    convo = my_pair_chat(kind)
+    other = next(p for p in convo["people"] if p != HUMAN_NAME)
+    my_turn = players_turn() and state["waiting_for"] == turn_kind
+    lines = "".join(line_html(line) for line in revealed_lines(current_phase_start()))
+    if my_turn:
+        pill = turn_pill("mine", "Your turn to reply")
+    elif replies_left_text(convo) == "No replies left" and not (state.get("_pair_chat") or {}).get("current"):
+        pill = turn_pill("done", "Chat over")
+    else:
+        pill = turn_pill("reply", f"{name_of(other)}'s turn")
+    head = (f"<div class='ai-chat-head'>{bubble_face(other)}<div style='flex:1'><div class='ai-h' style='margin:0;font-size:1.2rem'>"
+            f"Private chat with {esc(name_of(other))} {pill}</div><div class='ai-tip' style='margin:0'>"
+            f"Round {state['round']} · {label} · <b>{replies_left_text(convo)}</b> · free: it doesn't use a private chat"
+            f"</div></div></div>")
+    body = (f"<div class='ai-scroll ai-chat ai-convo'><div>"
+            f"{lines or '<div class=ai-empty>Nobody has said anything yet.</div>'}</div></div>")
+    topic = "partner_chat" if kind == "partner" else ("partner_huddle_reply" if convo["lines"] else "partner_huddle")
+    tip = (show_words.TIPS["partner_chat"] if kind == "partner"
+           else show_words.HELPING_HAND_TIPS[topic].format(partner=name_of(other)))
+
+    lounge = scenes.scene_html("lounge", [scene_person(other, "Your partner"), scene_person(HUMAN_NAME)],
+                               label="The lounge · private", height=150)
+
+    def chat_panel():
+        with st.container(key="panel_convo"):
+            st.markdown(head + lounge + body, unsafe_allow_html=True)
+            typing_slot()  # your line, then their "…", appear right under the chat
+
+    def coach_panel(buttons):
+        with st.container(key="panel_coaching"):
+            helping_hand_badge()
+            if not buttons:  # (with suggestions to offer, the chat's header already says it's free)
+                st.markdown(f"<div class='ai-tip'>{esc(tip)}</div>", unsafe_allow_html=True)
+            if buttons:
+                st.markdown("<div class='ai-note'>Not sure what to say? Add a prompt to your message:</div>",
+                            unsafe_allow_html=True)
+                for i, question in enumerate(show_words.PARTNER_COACHING):
+                    st.form_submit_button(f"＋ {question}", key=f"coach_{i}", width="stretch",
+                                          on_click=add_coaching, args=(turn_kind, question))
+                st.markdown("<div class='ai-note'>Suggestions are private and added to your draft. "
+                            "Nothing is sent until you press Send.</div>", unsafe_allow_html=True)
+            elif not my_turn:
+                over = replies_left_text(convo) == "No replies left"
+                starting = players_turn() and state["waiting_for"] == "vote_huddle"
+                st.markdown("<div class='ai-note'>" + (
+                    "A free, private check-in before the vote. You each get two lines." if starting else
+                    "That's your chat for now. Press Next to carry on." if over else
+                    f"{esc(name_of(other))} is talking. Read along: your reply box opens when it's your turn.")
+                    + "</div>", unsafe_allow_html=True)
+
+    with st.container(key="convo_stage"):
+        if my_turn:
+            # One form holds the chat, the coaching and the reply box: a suggestion submits the form, so
+            # what you've typed arrives first and the suggestion is added to it. Ctrl+Enter presses the
+            # form's first button on the page, so the reply box comes first in the page and CSS moves it
+            # under the chat; otherwise Ctrl+Enter added a suggestion instead of sending.
+            with st.form(turn_kind, clear_on_submit=False, border=False):
+                reply = st.container(key="panel_reply")  # first in the page (CSS shows it last)
+                chat_column, coach_column = st.columns([2.5, 1], gap="medium")
+                with reply:
+                    box, send = st.columns([6, 1], vertical_alignment="bottom")
+                    send.form_submit_button("Send", type="primary", width="stretch", on_click=queue_line, args=(turn_kind,))
+                    box.text_area("Your reply", key=turn_kind + "_draft", height=68, label_visibility="collapsed",
+                                  placeholder=f"Type your reply to {name_of(other)}…  (Ctrl+Enter sends)")
+                with chat_column:
+                    chat_panel()
+                with coach_column:
+                    coach_panel(buttons=kind == "partner")
+            if st.session_state.pop("_send_empty", None) == turn_kind:
+                st.warning("Please write your reply first.")
+            sent = st.session_state.get("_send")
+            if sent and sent[0] == turn_kind:
+                st.session_state.pop("_send", None)
+                submit(sent[1])
+        else:
+            chat_column, coach_column = st.columns([2.5, 1], gap="medium")
+            with chat_column:
+                chat_panel()
+            with coach_column:
+                coach_panel(buttons=False)
+            if players_turn() and state["waiting_for"] == "vote_huddle":  # the check-in starts when you say so
+                if st.button(f"Talk with {name_of(other)}", type="primary", key="join_vote_huddle", width="stretch"):
+                    submit(True)  # part of every round: no skip button
+            else:
+                next_button()
+
+
 # ---------- every other turn: one card on the right ----------
+
+def wish_pick(person):
+    st.session_state.wish_pick = person
+
+
+def partner_wish_board():
+    """Who's got your back? Pick a partner straight from the casting cards: read someone, choose
+    them on their own card, then send one wish. (It used to be the board in one column and a list
+    of names in another, so you had to read, remember a name, then find it again.)"""
+    state = st.session_state.state
+    names = st.session_state.services["names"]
+    candidates = [p for p in state["players"] if p != HUMAN_NAME]
+    cards = {c["name"]: c for c in casting_board.casting_board(state, names, board_shown()) if c.get("name")}
+    picked = st.session_state.get("wish_pick")
+    reads = {c.get("read") for c in cards.values() if c.get("name") != names.get(HUMAN_NAME)}
+    same_read = len(reads) <= 1  # one read for everyone says nothing about anyone
+    board, side = st.columns([3.3, 1.3], gap="medium")
+    with board, st.container(key="panel_wish_board"):
+        st.markdown("<div class='ai-h' style='margin:0'>Choose your potential partner</div>"
+                    "<div class='ai-tip'>Based on your interviews, who would you like to team up with?</div>",
+                    unsafe_allow_html=True)
+        for row_start in range(0, len(candidates), 3):
+            for column, person in zip(st.columns(3), candidates[row_start:row_start + 3]):
+                name = names.get(person, person)
+                card = cards.get(name, {})
+                profile = card.get("profile") or {}
+                said = [line.partition(": ")[2] for line in profile.get("interview", []) if line.startswith(name + ": ")]
+                summary = card.get("read") if card.get("read") and not same_read else (said[0] if said else "")
+                chosen = picked == person
+                with column, st.container(key=f"wish_card_{person.replace(' ', '_')}{'_chosen' if chosen else ''}"):
+                    st.markdown(
+                        f"<div class='ai-wish-head{' chosen' if chosen else ''}'>{bubble_face(person)}<div>"
+                        f"<div class='ai-h' style='margin:0;font-size:1.05rem'>{esc(name)}</div>"
+                        f"<div class='ai-note'>({esc(card_pronouns(name))})</div></div>"
+                        f"{'<span class=ai-check>✓</span>' if chosen else ''}</div>"
+                        + (f"<div class='ai-wish-quote'>{esc(summary)}</div>" if summary else ""),
+                        unsafe_allow_html=True)
+                    if profile.get("interview"):
+                        with st.expander("View interview"):
+                            st.markdown("".join(line_html(line) for line in profile["interview"]), unsafe_allow_html=True)
+                    st.button("✓ Selected" if chosen else "Choose", key=f"wish_{person}", width="stretch",
+                              type="primary" if chosen else "secondary", on_click=wish_pick, args=(person,))
+    with side, st.container(key="panel_turn"):
+        if picked:
+            faces = (f"<div class='ai-wish-pair'>{bubble_face(HUMAN_NAME)}<span>♥</span>{bubble_face(picked)}</div>"
+                     f"<div class='ai-tip' style='text-align:center'>You'd like to be paired with "
+                     f"<b>{esc(names.get(picked, picked))}</b>.</div>")
+        else:
+            faces = ("<div class='ai-wish-pair'>" + bubble_face(HUMAN_NAME) + "<span>♥</span>"
+                     "<div class='ai-tile ai-bub-tile blank ai-q'>?</div></div>"
+                     "<div class='ai-tip' style='text-align:center'>No preference yet: Caesar decides.</div>")
+        st.markdown(scenes.scene_html("backstage", (), label="Backstage", height=70)
+                    + f"<div class='ai-host-line'><b>Caesar:</b> {esc(show_words.HOST_LINES['wish'])}</div>"
+                    "<div class='ai-h' style='font-size:1.2rem'>Your wish</div>" + faces, unsafe_allow_html=True)
+        st.button("No preference: let Caesar decide" if picked else "✓ No preference: Caesar decides", key="wish_none",
+                  width="stretch", type="tertiary", on_click=wish_pick, args=(None,), disabled=not picked)
+        if st.button("Send wish to Caesar ▸", key="wish_send", type="primary", width="stretch"):
+            st.session_state.pop("wish_pick", None)
+            submit(picked)
+        st.markdown("<div class='ai-note'>Only Caesar sees your wish. It's a preference, not a guarantee: "
+                    "he considers it, but makes the final pairing decision.</div>", unsafe_allow_html=True)
+
 
 def partner_wish_turn():
     state = st.session_state.state
@@ -1760,7 +3454,12 @@ def text_turn(kind, kicker, title, button, dark=False):
     if question:
         kicker, title, button = "Opening interview", "Caesar has a question for you", "Answer Caesar"
     with st.container(key=f"{'dark' if dark else 'panel'}_turn"):
+        if kind == "confess":
+            solo_scene("confessional", "● REC · the confessional")
         card_heading(kicker, title, kind)
+        if kind == "confess":
+            st.markdown("<span class='ai-flag official'>Recorded for the show</span> <span class='ai-note'>"
+                        "Kept for the reveal. The other contestants never see it.</span>", unsafe_allow_html=True)
         if question:
             st.markdown(f"**Caesar:** {esc(question)}")
         if kind == "pitch":
@@ -1800,9 +3499,10 @@ def name_turn():
     tip = show_words.INPUT_TIPS["name"]
     with st.container(key="panel_turn"):
         card_heading("Casting", "Who are you?", "name")
-        look_picker()
-        with st.form("name", border=False):
+        with st.form("name", border=False):  # (your look is on the left, in the backstage mirror)
             name = st.text_input(tip["label"], placeholder=tip["example"], max_chars=human.MAX_NAME_LENGTH)
+            pronoun_pick = st.radio("Pronouns", list(agents.PRONOUN_CHOICES), index=None, horizontal=True,
+                                    key="player_pronouns")
             fact = screen_extras.fun_fact_input()
             st.markdown(f"<div class='ai-kicker' style='margin-top:10px'>{esc(show_words.INPUT_TIPS['casting']['label'])}</div>"
                         f"{tip_line('casting')}", unsafe_allow_html=True)
@@ -1818,15 +3518,28 @@ def name_turn():
                     problems.append("Add one fun fact about you.")
                 if any(answer is None for answer in answers):
                     problems.append("Pick one side for each of the three questions.")
+                if pronoun_pick is None:
+                    problems.append("Pick your pronouns.")
                 if not problems:
                     st.session_state.state["player_look"] = current_look()
                     save_casting_picks(answers)
                     screen_extras.save_fun_fact(st.session_state.state, fact)
                     # this game's names only; the engine copies them into the prompts under its lock
                     st.session_state.services["names"][HUMAN_NAME] = name.strip()
+                    remember_pronouns(agents.PRONOUN_CHOICES[pronoun_pick])
                     submit(name.strip())
                 for problem in problems:
                     st.warning(problem)
+
+
+def remember_pronouns(pronoun):
+    """The player's pick, plus every contestant's own, for this game's prompts (game.game_cast)."""
+    state, names = st.session_state.state, st.session_state.services["names"]
+    state["player_pronouns"] = pronoun
+    everyone = {names.get(role, role): agents.NAME_PRONOUNS.get(names.get(role, role), "they")
+                for role in state["players"] if role != HUMAN_NAME}
+    everyone[names[HUMAN_NAME]] = pronoun
+    st.session_state.services["pronouns"] = everyone
 
 
 LOOK_KEYS = {"hair_color": "look_hair_color", "hair_rainbow": "look_hair_rainbow", "hair_shade": "look_hair_shade",
@@ -1892,34 +3605,68 @@ def save_casting_picks(answers):
     state["player_bio"] = agents.player_casting_bio(picks)
 
 
+def ballot_pick(key, value):
+    st.session_state[key] = value
+
+
+def pair_ballot(pairs, choosable, notes, pick_key, button_word):
+    """The pairs as cards with both faces: one to click on each card you can choose, and a plain
+    reason on each card you can't (your own pair, an immune pair). Returns the chosen pair or None."""
+    picked = st.session_state.get(pick_key)
+    if picked not in choosable:
+        picked = None
+    per_row = 2 if len(pairs) in (2, 4) else 3
+    cells = []
+    for start in range(0, len(pairs), per_row):
+        cells += list(st.columns(per_row))
+    for number, pair in enumerate(pairs):
+        column = cells[number]
+        chosen = picked == number
+        status = "chosen" if chosen else ("open" if number in choosable else "closed")
+        with column, st.container(key=f"ballot_{status}_{number}"):
+            names = " & ".join(name_of(p) for p in pair)
+            badge = "<span class='ai-check'>✓</span>" if chosen else ""
+            st.markdown(f"<div class='ai-ballot-head'><span class='ai-kicker' style='margin:0'>Pair {number + 1}</span>{badge}</div>"
+                        f"<div class='ai-ballot-faces'>{''.join(bubble_face(p) for p in pair)}</div>"
+                        f"<div class='ai-ballot-names'>{esc(names)}</div>"
+                        + (f"<div class='ai-ballot-note' style='margin-bottom:12px'>{esc(notes[number])}</div>" if number in notes else ""),
+                        unsafe_allow_html=True)
+            if number in choosable:
+                st.button("✓ Selected" if chosen else button_word, key=f"{pick_key}_{number}", width="stretch",
+                          type="primary" if chosen else "secondary", on_click=ballot_pick, args=(pick_key, number))
+    return picked
+
+
 def vote_turn():
     state = st.session_state.state
     options = game.eligible_pairs(state, HUMAN_NAME)  # skips your pair and immune pairs
-    labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p], st.session_state.services["names"])}" for p in options}  # shown from 1
-    immune = [human.format_pair(state["pairs"][p], st.session_state.services["names"]) for p in state.get("immune_pairs", [])]
+    own = game.find_my_pair(HUMAN_NAME, state["pairs"])
+    notes = {p: "🛡 Immune this round: not on the ballot" for p in state.get("immune_pairs", [])}
+    if own is not None:
+        notes[own] = "Your pair: not on the ballot"
     with st.container(key="panel_turn"):
-        card_heading("The vote", "Vote to send a pair home", "vote")
-        own = game.find_my_pair(HUMAN_NAME, state["pairs"])
-        unavailable = ([show_words.OWN_PAIR_NOT_ON_BALLOT.format(pair=human.format_pair(state["pairs"][own], st.session_state.services["names"]))]
-                       if own is not None else []) + ([show_words.immune_note(immune)] if immune else [])
-        if unavailable:  # name every pair that isn't on the ballot, and why
-            st.caption(" ".join(unavailable))
-        # index=None: no pair is picked until the player picks one, so nobody casts a vote by accident
-        choice = st.radio(show_words.INPUT_TIPS["vote"]["label"], options, format_func=labels.get, index=None)
-        if st.button("Cast vote", type="primary", width="stretch", disabled=choice is None):
+        card_heading("The vote", "Who should go home?", "vote")
+        # nothing is picked until the player picks, so nobody casts a vote by accident
+        choice = pair_ballot(state["pairs"], options, notes, "vote_pick", "Select pair")
+        if st.button("Cast vote", type="primary", width="stretch", disabled=choice is None,
+                     help=None if choice is not None else "Choose a pair first"):
+            st.session_state.pop("vote_pick", None)
             submit([choice] if human.RANKED_VOTES else choice)
+        if choice is None:
+            st.markdown("<div class='ai-note' style='text-align:center'>Select the pair you want to send home, then press Cast vote.</div>",
+                        unsafe_allow_html=True)
 
 
 def jury_turn():
     state = st.session_state.state
-    labels = {p: f"Pair {p + 1} · {human.format_pair(state['pairs'][p], st.session_state.services["names"])}" for p in (0, 1)}  # shown from 1
     with st.container(key="dark_jury_vote"):
         st.markdown("<div class='ai-crown'>♛</div>", unsafe_allow_html=True)
         card_heading("The jury vote", "Send one more pair home", "jury_vote")
         st.markdown("<div class='ai-tip'>The pair you don't send home wins Agent Island.</div>",
                     unsafe_allow_html=True)
-        goes_home = st.radio(show_words.INPUT_TIPS["jury_vote"]["label"], (0, 1), format_func=labels.get, index=None)
+        goes_home = pair_ballot(state["pairs"][:2], [0, 1], {}, "jury_pick", "Select pair")
         if st.button("Cast jury vote", type="primary", width="stretch", disabled=goes_home is None):
+            st.session_state.pop("jury_pick", None)
             submit(game.jury_ballot_for(goes_home))  # the engine counts the pair that STAYS (and wins)
 
 
@@ -1963,16 +3710,15 @@ def show_turn():
             st.write("")
             if st.button("Open the reveal", type="primary", key="open_reveal", width="stretch"):
                 st.session_state.show_reveal = True
+                st.session_state.reveal_view = "verdict"
                 st.rerun()
         return
 
     kind = state["waiting_for"]
-    if players_turn() and kind != "partner_line":  # the partner chat already has Caesar's coaching panel
+    if players_turn() and kind not in ("partner_line", "vote", "name", "notebook"):  # (those screens say it themselves)
         helping_hand_line()
     if not players_turn():
         waiting_card()
-        if shown_phase() == "partner_chat" and my_partner_chat():
-            coaching_panel("partner_line")
     elif kind == "name":
         name_turn()
     elif kind == "partner_wish":
@@ -2027,13 +3773,53 @@ def waiting_words():
     return "Click Next to hear what happens next."  # nothing runs until you click, so no "loading" words
 
 
+def first_impressions():
+    """During the interviews, the right side lists who you've met so far with a line from each, so
+    the space works for you (it used to say "Watching the show")."""
+    state = st.session_state.state
+    names = st.session_state.services["names"]
+    order = state.get("interview_order") or []
+    seen = revealed_lines(current_phase_start())
+    on_stage = casting_board.interview_on_stage(order, state.get("interview_log") or {}, seen) if seen and order else None
+    met = order[:order.index(on_stage[0])] if on_stage else []
+    cards = {c["name"]: c for c in casting_board.casting_board(state, names, board_shown()) if c.get("name")}
+    same_read = len({c.get("read") for c in cards.values() if c.get("read")}) <= 1  # one read for all says nothing
+    now = on_stage[0] if on_stage else None
+    with st.container(key="panel_turn"):
+        card_heading("First impressions", "The cast")
+        rows = ""
+        # Everyone in interview order: the people you've met with their first line, whoever is on stage
+        # now, and the rest greyed out until their turn (names and faces only: nothing said yet).
+        for person in order:
+            if person == HUMAN_NAME:
+                continue
+            name = name_of(person)
+            if person in met:
+                card = cards.get(name, {})
+                said = [line.partition(": ")[2] for line in (card.get("profile") or {}).get("interview", [])
+                        if line.startswith(name + ": ")]
+                line = (card.get("read") if not same_read else "") or (said[0] if said else "")
+                status, note = "met", line
+            elif person == now:
+                status, note = "now", "On stage now"
+            else:
+                status, note = "next", "Not interviewed yet"
+            rows += (f"<div class='ai-met {status}'>{bubble_face(person)}<div><b>{esc(name)}</b> "
+                     f"<span class='ai-note'>{esc(card_pronouns(name))}</span>"
+                     + (f"<div class='ai-met-line'>{esc(note)}</div>" if note else "") + "</div></div>")
+        st.markdown(f"<div class='ai-met-list'>{rows}</div>", unsafe_allow_html=True)
+
+
 def waiting_card():
     """What the right side shows while it isn't the player's turn (never "The island is talking")."""
+    if shown_phase() == "intro" and not st.session_state.state["waiting_for"]:
+        first_impressions()
+        return
     with st.container(key="panel_turn"):
         if st.session_state.state["waiting_for"]:
             card_heading("Almost you", "Your turn is next")
         else:
-            card_heading("Sit tight", "Watching the show")
+            card_heading("Sit tight", f"You're watching: {FEED_TITLES.get(shown_phase(), 'the show').lower()}")
         st.markdown(f"<div class='ai-tip'>{esc(waiting_words())}</div>", unsafe_allow_html=True)
 
 
@@ -2043,9 +3829,12 @@ def waiting_card():
 # state["opinions"] / ["opinion_history"], and Bella's state["reveal_data"].
 # Words come from show_words.REVEAL_HEADINGS (Julia's).
 
-def role_tagline(role):
-    """First sentence of the personality, turned from 'You are a...' into 'A...'."""
+def role_tagline(role, state=None):
+    """First sentence of the personality, turned from 'You are a...' into 'A...'. For a game recorded
+    before the neutral role wording, the sentence that game's AI was actually given."""
     text = agents.PERSONALITIES.get(role, "")
+    if state is not None and state.get("role_wording", 1) < ROLE_WORDING and role in ROLE_OPENERS_BEFORE_NEUTRAL:
+        text = ROLE_OPENERS_BEFORE_NEUTRAL[role]
     first = text.split(". ")[0].strip().rstrip(".")
     for start, article in (("You are an ", "An "), ("You are a ", "A "), ("You are ", "")):
         if first.startswith(start):
@@ -2089,68 +3878,143 @@ def everyone(state):
     return list(state["players"]) + [p for p in state.get("eliminated", []) if p not in state["players"]]
 
 
+DISCOVERY_NOTES = {  # what each discovery is, and where its information comes from
+    "fooled": ("Your secret mission", "Who figured out you were the human, and why.",
+               "Recorded: each contestant's own official guesses and the reasons they gave."),
+    "roles": ("Behind the masks", "Every contestant's hidden personality, and how their game ended.",
+              "From the game's settings: the secret role each AI was given."),
+    "feelings": ("Behind the relationships", "Where everyone's recorded relationship score with you ended up.",
+                 "From the game's relationship scores (−5 to +5), not their own words."),
+    "chats": ("Behind closed doors", "The private conversations you weren't part of.",
+              "Recorded: exactly what was said."),
+    "popularity": ("The numbers", "Who was liked, round by round.",
+                   "From the relationship scores each round."),
+    "reads": ("Your instincts", "What you wrote in your notebook, next to what was really going on.",
+              "Your notebook, compared with the recorded scores."),
+    "caesar": ("The host's predictions", "Your calls against Caesar's.",
+               "Recorded predictions, checked against what happened."),
+    "wishes": ("Before the pairing", "Who asked Caesar for whom, and whose wish he granted.",
+               "Recorded: each wish and Caesar's reason."),
+    "board": ("The casting board", "Everyone's card as the game ended: status, partner, Caesar's read and profile.", ""),
+    "caesar_notes": ("Caesar's notebook", "What Caesar noted about everyone.", ""),
+    "player_notes": ("The player's notebook", "What the human wrote after each Island Time.", ""),
+}
+
+
+def reveal_go(view):
+    st.session_state.reveal_view = view
+
+
 def render_reveal(back_label="Back to the game summary", on_back=None, player_name=None):
-    """player_name: set when replaying someone else's game, so the screen names them instead of "you"."""
+    """The end: first the verdict (who won, both ways to win), then the discoveries, one at a time,
+    with a list of all of them on the left. player_name: set when replaying someone else's game, so
+    the screen names them instead of "you"."""
     state = st.session_state.state
     words = show_words.REVEAL_HEADINGS
     winner = tuple(state.get("winner") or ())
     out_round = eliminated_round(state)
     first_pairs = (state.get("round_history") or [{}])[0].get("pairs") or state["pairs"]
     partner = next((p for pair in first_pairs if HUMAN_NAME in pair for p in pair if p != HUMAN_NAME), None)
-
-    with st.container(key="reveal_head"):
-        st.markdown(finale_html(state, winner, out_round, player_name), unsafe_allow_html=True)
-    with st.container(key="panel_reveal_head"):
-        if state.get("jury_winner") and tuple(state["jury_winner"]) != winner:
-            st.caption("Jury's choice: " + " & ".join(name_of(p) for p in state["jury_winner"]))
-        if player_name:
-            st.caption(f"This is a replay. Wherever the reveal says \"you\", it means {player_name}, the human player.")
-        if st.button(back_label, key="end_reveal"):
-            if on_back:
-                on_back()
-            else:
-                st.session_state.show_reveal = False
-            st.rerun()
-
-    st.write("")
     reveal = state.get("reveal_data") or {}
-    tabs = [words["fooled"], words["roles"], words["relationships"], words["missed_chats"],
-            words["popularity"], "Your reads vs reality", words["vs_caesar"], words["wishes"]]
-    extras = {}  # a replay also opens the screens a player had during the game, with nothing held back
-    if player_name:
-        extras = {"Casting board": "board", "Caesar's notebook": "caesar_notes",
-                  f"{player_name}'s notebook": "player_notes"}
-        tabs += list(extras)
-    with st.container(key="reveal_navigation"):
-        st.markdown(
-            "<div class='ai-reveal-nav'><div class='ai-kicker'>Behind the island</div>"
-            "<div class='ai-h'>The game is over. The secrets aren't.</div>"
-            f"<div class='ai-tip'>Click through all {len(tabs)} tabs below to discover what happened behind the scenes. "
-            "Use the arrows or scroll sideways to see more tabs.</div></div>",
-            unsafe_allow_html=True)
-        icons = ["🕵️", "🎭", "💞", "🤫", "📈", "🔍", "🎩", "💌", "📋", "📓", "✏️"]  # one per tab, in order
-        panes = dict(zip(tabs, st.tabs([f"{icon} {tab}" for icon, tab in zip(icons, tabs)])))
+    found = [("fooled", words["fooled"], "🕵️"), ("roles", words["roles"], "🎭"),
+             ("feelings", words["relationships"], "💞"), ("chats", words["missed_chats"], "🤫"),
+             ("popularity", "Popularity", "📈"), ("reads", "Your reads vs. reality", "🔍"),
+             ("caesar", words["vs_caesar"], "🎩"), ("wishes", words["wishes"], "💌")]
+    if player_name:  # a replay also opens the screens a player had during the game, with nothing held back
+        found += [("board", "Casting board", "📋"), ("caesar_notes", "Caesar's notebook", "📓"),
+                  ("player_notes", f"{player_name}'s notebook", "✏️")]
+    view = st.session_state.get("reveal_view", "verdict")
+    keys = [key for key, _, _ in found]
 
-    def on_panel(tab, key):  # cream panel under a tab, so text isn't on the teal
-        with panes[tab]:
-            return st.container(key=f"panel_tab_{key}")
+    def leave():
+        if on_back:
+            on_back()
+        else:
+            st.session_state.show_reveal = False
+        st.session_state.pop("reveal_view", None)
 
-    with on_panel(words["fooled"], "fooled"):
+    if view not in keys and view != "wrap":
+        # ---- the verdict: who won, both ways to win, then the way in to the secrets ----
+        icon, title, _ = show_words.STAGE_BANNERS["verdict"]  # the same strip as every phase (live or replay)
+        st.markdown(f"<div class='ai-now ai-stage-verdict'><span class='ai-strip-icon'>{icon}</span><b>{esc(title)}</b>"
+                    f"<span class='ai-strip-job'><i>Caesar:</i> {esc(show_words.HOST_LINES['verdict'])}</span></div>",
+                    unsafe_allow_html=True)
+        with st.container(key="stage_verdict"):
+          (middle,) = st.columns(1)
+          with middle:
+            with st.container(key="reveal_head"):
+                st.markdown(finale_html(state, winner, out_round, player_name), unsafe_allow_html=True)
+            with st.container(key="panel_reveal_head"):
+                if state.get("jury_winner") and tuple(state["jury_winner"]) != winner:
+                    st.caption("Jury's choice: " + " & ".join(name_of(p) for p in state["jury_winner"]))
+                if player_name:
+                    st.caption(f"This is a replay. Wherever the reveal says \"you\", it means {player_name}, the human player.")
+                st.markdown("<div class='ai-h' style='text-align:center;margin:2px 0'>The game is over. The secrets aren't.</div>"
+                            f"<div class='ai-tip' style='text-align:center'>{len(found)} discoveries from behind the scenes: "
+                            "who suspected you, every private chat you missed, where everyone's feelings ended up and more.</div>",
+                            unsafe_allow_html=True)
+                go, back = st.columns([2, 1])
+                go.button("Uncover the island's secrets ▸", key="reveal_open", type="primary", width="stretch",
+                          on_click=reveal_go, args=(keys[0],))
+                if back.button(back_label, key="end_reveal", width="stretch"):
+                    leave()
+                    st.rerun()
+        return
+
+    # ---- the discoveries: a compact result on top, the list on the left, one discovery at a time ----
+    st.markdown(finale_html(state, winner, out_round, player_name, compact=True), unsafe_allow_html=True)
+    with st.container(key="stage_reveal"):
+        nav, panel = st.columns([1.1, 2.8], gap="medium")
+        with nav, st.container(key="panel_reveal_nav"):
+            st.markdown("<div class='ai-kicker'>Behind the island</div>", unsafe_allow_html=True)
+            for number, (key, title, icon) in enumerate(found):
+                st.button(f"{icon} {title}", key=f"reveal_nav_{key}", width="stretch",
+                          type="primary" if key == view else "secondary", on_click=reveal_go, args=(key,))
+            st.button("🌅 That's a wrap", key="reveal_nav_wrap", width="stretch",
+                      type="primary" if view == "wrap" else "secondary", on_click=reveal_go, args=("wrap",))
+            if st.button(back_label, key="end_reveal", type="tertiary", width="stretch"):
+                leave()
+                st.rerun()
+        with panel:
+            if view == "wrap":
+                closing_card(player_name)
+                st.button("‹ Back to the verdict", key="reveal_verdict", on_click=reveal_go, args=("verdict",))
+                return
+            number = keys.index(view)
+            title = found[number][1]
+            kicker, line, source = DISCOVERY_NOTES[view]
+            with st.container(key=f"panel_tab_{view}"):
+                st.markdown(f"<div class='ai-kicker'>{esc(kicker)}</div><div class='ai-h' style='font-size:1.5rem'>{esc(title)}</div>"
+                            f"<div class='ai-tip' style='margin-bottom:2px'>{esc(line)}</div>"
+                            + (f"<div class='ai-source'>{esc(source)}</div>" if source else ""), unsafe_allow_html=True)
+                with st.container(key="reveal_body"):
+                    discovery_body(view, state, reveal, winner, out_round, partner, player_name)
+            back, count, forward = st.columns([1.2, 1, 1.2], vertical_alignment="center")
+            back.button("‹ Back to the verdict", key="reveal_verdict", width="stretch", on_click=reveal_go, args=("verdict",))
+            count.markdown(f"<div class='ai-note' style='text-align:center;margin:0;color:#f3e3c3'>Discovery {number + 1} of {len(found)}</div>",
+                           unsafe_allow_html=True)
+            following = keys[number + 1] if number + 1 < len(keys) else "wrap"
+            forward.button("Next discovery ▸" if following != "wrap" else "Wrap up ▸", key="reveal_next",
+                           type="primary", width="stretch", on_click=reveal_go, args=(following,))
+
+
+def discovery_body(view, state, reveal, winner, out_round, partner, player_name):
+    words = show_words.REVEAL_HEADINGS
+    if view == "fooled":
         reveal_guesses(state)
-    with panes[words["roles"]]:
+    elif view == "roles":
         reveal_roles(state, winner, out_round, partner)
-    with on_panel(words["relationships"], "feelings"):
+    elif view == "feelings":
         reveal_feelings(state)
-    with on_panel(words["missed_chats"], "chats"):
+    elif view == "chats":
         reveal_chats(state)
-    with on_panel(words["popularity"], "popularity"):
+    elif view == "popularity":
         reveal_popularity(reveal)
-    with on_panel("Your reads vs reality", "reads"):
+    elif view == "reads":
         reveal_reads(reveal.get("reads_vs_reality", []))
-    with on_panel(words["vs_caesar"], "caesar"):
+    elif view == "caesar":
         reveal_predictions(state, reveal)
-    with on_panel(words["wishes"], "wishes"):
-        st.write("Before the pairing, everyone could privately tell Caesar who they wanted. Here is what happened.")
+    elif view == "wishes":
         rows = reveal.get("partner_wishes") or []
         if not rows:
             st.info(words["wishes_none"])
@@ -2161,22 +4025,15 @@ def render_reveal(back_label="Back to the game summary", on_back=None, player_na
                 "Outcome": ("Granted" if row.get("granted") else "Not granted") if row.get("wish") else "No wish",
                 "Reason": row.get("why") or "—",
             } for row in rows]), hide_index=True, width="stretch")
-    for tab, key in extras.items():
-        with on_panel(tab, key):
-            if key == "board":
-                st.write("Everyone's card as the game ended: status, partner, Caesar's read and their profile.")
-                show_casting_board(casting_board.EVERYTHING)
-            elif key == "caesar_notes":
-                show_caesar_notebook(boxed=False, shown=casting_board.EVERYTHING)
-            else:
-                st.write(f"What {player_name} wrote after each Island Time: who they trusted, "
-                         "who they wanted to meet and who they thought was going home.")
-                show_player_notebook(empty=f"{player_name} didn't keep a notebook in this game.")
+    elif view == "board":
+        show_casting_board(casting_board.EVERYTHING)
+    elif view == "caesar_notes":
+        show_caesar_notebook(boxed=False, shown=casting_board.EVERYTHING)
+    elif view == "player_notes":
+        show_player_notebook(empty=f"{player_name} didn't keep a notebook in this game.")
 
-    st.write("")
-    closing_card(player_name)
 
-def finale_html(state, winner, out_round, player_name=None):
+def finale_html(state, winner, out_round, player_name=None, compact=False):
     """The top of the reveal: a big result, confetti when the human won either way, and the two
     ways to win side by side (the jury's vote, and the secret mission of never being named)."""
     import reveal as reveal_rules
@@ -2200,13 +4057,13 @@ def finale_html(state, winner, out_round, player_name=None):
     elif secret_won:
         secret = ("won", "UNDETECTED", "Every confessional and final guess missed the human.")
     elif named:
-        secret = ("lost", "SPOTTED", f"Named as the human by {result['named_by']} contestant{'s' if result['named_by'] != 1 else ''}. See who below.")
+        secret = ("lost", "SPOTTED", f"Named as the human by {result['named_by']} contestant{'s' if result['named_by'] != 1 else ''}. See who in the reveal.")
     else:
         secret = ("", "UNDECIDED", "A guess never came back usable, so no secret win.")
     confetti = ""
     celebrated = st.session_state.setdefault("celebrated", set())  # confetti once per game, not on every rerun
     game_key = state.get("game_id") or id(state)
-    if (jury_won or secret_won) and game_key not in celebrated:
+    if (jury_won or secret_won) and game_key not in celebrated and not compact:
         celebrated.add(game_key)
         colors = ["#f4c777", "#c15a3c", "#3d7f78", "#f7ead2", "#e58fb0"]
         confetti = "<div class='ai-confetti'>" + "".join(
@@ -2215,12 +4072,33 @@ def finale_html(state, winner, out_round, player_name=None):
     card = lambda kicker, result: (
         f"<div class='ai-result {result[0]}'><div class='ai-result-kicker'>{kicker}</div>"
         f"<div class='ai-result-big'>{esc(result[1])}</div><div class='ai-result-line'>{esc(result[2])}</div></div>")
-    line = line.format(who=player_name or ("you" if key == "jury" else "You"))
-    return (f"<div class='ai-finale'>{confetti}<div style='position:relative;z-index:1'>"
-            f"<div class='ai-finale-kicker'>The reveal · {'replay of ' + esc(player_name) + chr(39) + 's game' if player_name else 'game over'}</div>"
+    line = line.format(who=player_name or "you", Who=player_name or "You", was="was" if player_name else "were")
+    won = " won" if (jury_won or secret_won) else ""
+    # The jury's winning pair, always named: on a secret-only win the human stands beside them, marked
+    winners_html = (f"<div class='ai-winners'><div class='ai-people'>{''.join(avatar(p) for p in jury_pair)}</div>"
+                    f"<div><div class='ai-winners-names'>{esc(winners)}</div><span class='ai-winners-tag'>The winning pair</span></div></div>"
+                    if jury_pair else "")
+    if key == "secret":
+        winners_html += (f"<div class='ai-winners'><div class='ai-people'>{avatar(HUMAN_NAME)}</div>"
+                         f"<div><div class='ai-winners-names'>{esc(player_name or name_of(HUMAN_NAME))}</div>"
+                         "<span class='ai-winners-tag'>Secret mission winner</span></div></div>")
+    kicker = 'Replay of ' + esc(player_name) + chr(39) + 's game' if player_name else 'The final verdict'
+    if compact:  # the reveal's header: one line, so the discoveries get the room
+        return (f"<div class='ai-finale compact{won}'><div class='ai-finale-bg'>{scenes.backdrop_svg('studio')}</div>"
+                f"<div class='ai-finale-row' style='position:relative'><span class='ai-finale-cup'>🏆</span>"
+                f"<div style='flex:1;min-width:0'><div class='ai-finale-title'>{esc(title)}</div>"
+                f"<div class='ai-finale-line'>{'The island has spoken. ' if not player_name else ''}"
+                f"Here's what happened behind {esc(player_name + chr(39) + 's') if player_name else 'your'} back.</div></div>"
+                f"<div class='ai-finale-side'>{winners_html}</div></div></div>")
+    host = (f"<div class='ai-winners'><div class='ai-people'><div class='ai-host-tile'>{bubble_face('Caesar')}</div></div>"
+            "<div><div class='ai-winners-names'>Caesar</div><span class='ai-winners-tag host'>Your host</span></div></div>")
+    winners_html = host + winners_html
+    return (f"<div class='ai-finale{won}'><div class='ai-finale-bg'>{scenes.backdrop_svg('stage')}</div>{confetti}"
+            f"<div style='position:relative;z-index:1;text-align:center'>"
+            f"<div class='ai-finale-kicker'>{kicker}</div>"
             f"<div class='ai-finale-title'>{esc(title)}</div>"
             f"<div class='ai-finale-line'>{esc(line)}</div>"
-            f"<div class='ai-people' style='margin:10px 0 0'>{''.join(avatar(p) for p in shown_winners)}</div></div>"
+            f"<div class='ai-winners-row'>{winners_html}</div></div>"
             f"<div class='ai-results'>{card('Win #1 · the jury vote', island)}"
             f"{card('Win #2 · the secret mission', secret)}</div></div>")
 
@@ -2303,7 +4181,7 @@ def reveal_roles(state, winner, out_round, partner):
                     f"<div class='ai-chat-head'>{avatar(person)}<div>"
                     f"<div class='ai-kicker' style='margin:0'>{esc(status)}</div>"
                     f"<div class='ai-h' style='margin:0'>{esc(name_of(person))} was the {esc(person)}</div></div></div>"
-                    f"<div style='font-size:.85rem;margin-bottom:6px'>{esc(role_tagline(person))}</div>"
+                    f"<div style='font-size:.85rem;margin-bottom:6px'>{esc(role_tagline(person, state))}</div>"
                     f"<div class='ai-tip' style='margin:0'>By the end, {esc(name_of(person))} {esc(felt)}.</div>",
                     unsafe_allow_html=True)
 
@@ -2504,23 +4382,28 @@ def notebook_turn():
     choices = state["players"] if HUMAN_NAME in state["players"] else state["cast"]
     choices = [None] + [person for person in choices if person != HUMAN_NAME]
     label = lambda person: name_of(person) if person else "Skip this question"
-    with st.container(key="panel_turn"):
+    with st.container(key="panel_turn"), st.container(key="notebook_box"):
         notebook_form(state, choices, label)
 
 
 def notebook_form(state, choices, label):
-    st.markdown(f"<div class='ai-kicker'>Only you see this</div><div class='ai-h'>Your notebook</div>"
+    st.markdown("<div class='ai-h' style='margin:4px 0 0'>Your notebook</div>"
                 f"<div class='ai-tip'>{esc(show_words.TIPS['notebook'])}</div>", unsafe_allow_html=True)
     with st.form("notebook", border=False):
-        trust = st.select_slider("How much do you trust your partner?", options=[1, 2, 3, 4, 5], value=3)
-        most = st.selectbox("Who do you trust most?", choices, format_func=label)
-        least = st.selectbox("Who do you trust least?", choices, format_func=label)
-        meet = st.selectbox("Who do you want to get to know next?", choices, format_func=label)
-        pairs = [None] + [i for i in range(len(state["pairs"])) if i not in state.get("immune_pairs", [])]
-        prediction = st.selectbox("Which pair will go home?", pairs,
-                                  format_func=lambda i: "Skip prediction" if i is None else f"Pair {i + 1}: " + " & ".join(name_of(p) for p in state["pairs"][i]))
-        save = st.form_submit_button("Save notebook", type="primary")
-        skip = st.form_submit_button("Skip notebook")
+        # the questions scroll on their own when the screen is short, so Save and Skip never cover one
+        with st.container(key="notebook_questions"):
+            trust = st.select_slider("How much do you trust your partner?", options=[1, 2, 3, 4, 5], value=3)
+            st.markdown("<div class='ai-scale'><span>1 = not at all</span><span>5 = completely</span></div>",
+                        unsafe_allow_html=True)
+            most = st.selectbox("Who do you trust most?", choices, format_func=label)
+            least = st.selectbox("Who do you trust least?", choices, format_func=label)
+            meet = st.selectbox("Who do you want to get to know next?", choices, format_func=label)
+            pairs = [None] + [i for i in range(len(state["pairs"])) if i not in state.get("immune_pairs", [])]
+            prediction = st.selectbox("Which pair will go home?", pairs,
+                                         format_func=lambda i: "Skip prediction" if i is None else f"Pair {i + 1}: " + " & ".join(name_of(p) for p in state["pairs"][i]))
+        save_col, skip_col = st.columns(2)
+        save = save_col.form_submit_button("Save notebook", type="primary", width="stretch")
+        skip = skip_col.form_submit_button("Skip notebook", width="stretch")
         if save:
             submit({"partner_trust": trust, "trust_most": most, "trust_least": least,
                     "meet_next": meet, "prediction": prediction})
@@ -2557,18 +4440,57 @@ def pair_chat_body(kind, convo):
                     f"<div class='ai-tip'>{esc(tip)}</div>"
                     f"<div class='ai-scroll ai-chat'><div>{''.join(bubbles) or '<div class=ai-empty>Start the conversation.</div>'}</div></div>",
                     unsafe_allow_html=True)
+    if kind != "partner_line":
+        typing_slot()  # this chat is drawn here, so the "…" bubble goes under it
     # every pair chat is 4 lines, alternating, so the player gets 2: say when the next one is the last
     mine_left = 2 if len(convo["lines"]) < 2 else 1
     st.markdown(f"<div class='ai-rule'>{esc(show_words.lines_left_note(mine_left))}</div>", unsafe_allow_html=True)
-    with st.form(kind, clear_on_submit=True, border=False):
-        text = st.text_area("Your line", key=kind + "_draft", height=90)
+    composer(kind, coaching=kind == "partner_line")
+
+
+def queue_line(kind):
+    """Send button (a callback): take the draft, clear the box, and leave the line for this run to send."""
+    key = kind + "_draft"
+    text = str(st.session_state.get(key) or "")
+    if human.is_valid_speech(text):
+        st.session_state["_send"] = (kind, text.strip())
+        st.session_state[key] = ""
+    else:
+        st.session_state["_send_empty"] = kind
+
+
+def composer(kind, coaching=False, label="Your reply", button="Send", height=90):
+    """The text box for a chat line. Send is the form's first button, so Ctrl+Enter sends.
+    Caesar's coaching sits INSIDE the same form: clicking a suggestion submits the form too, so
+    whatever you've typed reaches the app first and the suggestion is added after it, never replacing
+    it. (Outside the form, a click arrived before your unsent text and wiped it.)"""
+    with st.form(kind, clear_on_submit=False, border=False):
+        st.text_area(label, key=kind + "_draft", height=height)
         enter_hint()
-        if st.form_submit_button("Send", type="primary", width="stretch"):
-            if human.is_valid_speech(text):
-                submit(text.strip())
-            st.warning("Please write your line first.")
-    if kind == "partner_line":
-        coaching_panel(kind)
+        st.form_submit_button(button, type="primary", width="stretch", on_click=queue_line, args=(kind,))
+        if coaching:
+            with st.expander("Not sure what to say? Caesar's coaching"):
+                st.markdown(f"<div class='ai-tip'>{esc(show_words.PARTNER_COACHING_INTRO)}</div>"
+                            "<div class='ai-note'>Private: a suggestion is added to your message, "
+                            "and nothing is sent until you press Send.</div>", unsafe_allow_html=True)
+                for i, question in enumerate(show_words.PARTNER_COACHING):
+                    st.form_submit_button(question, key=f"coach_{i}", width="stretch",
+                                          on_click=add_coaching, args=(kind, question))
+    if st.session_state.pop("_send_empty", None) == kind:
+        st.warning("Please write your line first.")
+    sent = st.session_state.get("_send")
+    if sent and sent[0] == kind:
+        st.session_state.pop("_send", None)
+        submit(sent[1])
+
+
+def add_coaching(kind, question):
+    """Add Caesar's suggestion to what's already in the box, never replacing what you typed."""
+    key = kind + "_draft"
+    typed = str(st.session_state.get(key) or "").rstrip()
+    if question in typed:
+        return
+    st.session_state[key] = f"{typed} {question}" if typed else question
 
 
 def coaching_panel(kind):
@@ -2577,11 +4499,10 @@ def coaching_panel(kind):
         helping_hand_badge()
         st.markdown(f"<div class='ai-h' style='font-size:1.05rem'>Caesar's coaching</div>"
                     f"<div class='ai-tip'>{esc(show_words.PARTNER_COACHING_INTRO)}</div>"
-                    "<div class='ai-note'>Only you can see this. Click one to use it.</div>", unsafe_allow_html=True)
+                    "<div class='ai-note'>Only you can see this. Click one to add it to your message.</div>", unsafe_allow_html=True)
         for i, question in enumerate(show_words.PARTNER_COACHING):
             # a callback, because the text box above already exists in this run
-            st.button(question, key=f"coach_{i}", width="stretch",
-                      on_click=lambda q=question: st.session_state.__setitem__(kind + "_draft", q))
+            st.button(question, key=f"coach_{i}", width="stretch", on_click=add_coaching, args=(kind, question))
 
 
 # ---------- Caesar's notebook (for the human's eyes only) ----------
@@ -2612,9 +4533,8 @@ def helping_hand_badge():
     """The small badge on every bit of help Caesar gives the human: his notebook and his
     partner-chat coaching."""
     st.markdown(
-        "<span style='display:inline-flex;align-items:center;gap:5px;font-size:.72rem;font-weight:600;"
-        "letter-spacing:.02em;padding:2px 9px;border-radius:999px;border:1px solid #a64f2c;color:#a64f2c;"
-        "background:#fff6ea;margin:2px 0 6px'>"
+        "<span style='display:inline-flex;align-items:center;gap:5px;font-size:.7rem;font-weight:700;"
+        "letter-spacing:.06em;text-transform:uppercase;padding:0;color:#a64f2c;margin:2px 0 6px'>"
         "<svg aria-hidden='true' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' "
         "stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M18 11V6a2 2 0 0 0-4 0'/>"
         "<path d='M14 10V4a2 2 0 0 0-4 0v2'/><path d='M10 10.5V6a2 2 0 0 0-4 0v8'/>"
@@ -2848,9 +4768,7 @@ def replay_entry_html(entry, unheard):
         card = special_event_html(f"Game: {text}")
         return card or f"<div class='ai-replay-banner'>{esc(text)}</div>"
     who = name_of(speaker) if speaker in replay_names() else str(speaker)
-    host = " host" if speaker == "Caesar" else ""
-    dim = " ai-replay-unheard" if unheard else ""
-    return f"<div class='ai-feed-line{host}{dim}'><b>{esc(who)}:</b> {esc(text)}</div>"
+    return line_html(f"{who}: {text}", dim=unheard)  # the same speech bubbles as the live game
 
 
 def replay_lines_html(entries, show_unheard):
@@ -2871,12 +4789,12 @@ def replay_lines_html(entries, show_unheard):
             if key:
                 mine = HUMAN_NAME in people
                 if scope == "room":
-                    label = f"Group talk at the {room}" if room in island.ROOMS else "Group talk"
+                    label = f"Group talk at the {room}" if room in island.ALL_ROOM_NAMES else "Group talk"
                 elif scope == "jury":
                     label = "Jury room: " + " & ".join(name_of(p) for p in people)
                 else:
                     others = [p for p in people if p != HUMAN_NAME]
-                    where = (f" · {room}" if room in island.ROOMS
+                    where = (f" · {room}" if room in island.ALL_ROOM_NAMES
                              else " · strategy chat" if room == "partner" else " · check-in" if room == "vote_huddle" else "")
                     label = (f"{name_of(HUMAN_NAME)} with {' & '.join(name_of(p) for p in others)}" if mine
                              else "Private chat: " + " & ".join(name_of(p) for p in people)) + where
@@ -2886,11 +4804,7 @@ def replay_lines_html(entries, show_unheard):
                 if mine and scope == "private":
                     rows.append("<div class='ai-chat' style='min-height:0;max-height:none'><div>")
                     bubbles = True
-        if bubbles:
-            me = entry.get("speaker") == HUMAN_NAME
-            rows.append(f"<div class='ai-msg{' mine' if me else ''}'>{esc(entry.get('text'))}</div>")
-        else:
-            rows.append(replay_entry_html(entry, unheard))
+        rows.append(replay_entry_html(entry, unheard))
     if bubbles:
         rows.append("</div></div>")
     return "".join(rows)
@@ -3008,6 +4922,29 @@ def replay_player_card(record, extra=""):
                     unsafe_allow_html=True)
 
 
+REPLAY_SCENE = {"picks": "backstage", "casting": "stage", "pairing": "stage", "start": "stage", "strategy": "lounge",
+                "notebook": "confessional", "checkin": "lounge", "vote": "ceremony", "pitches": "jury",
+                "jury": "jury", "verdict": "stage"}
+
+
+def replay_scene_html(record, checkpoint):
+    """The same scenery as a live game, with the recorded people only (no bubbles: the recorded
+    lines are right below, word for word). Island Time has the map instead."""
+    kind = REPLAY_SCENE.get(checkpoint["kind"])
+    if not kind:
+        return ""
+    if checkpoint["kind"] == "picks":
+        people = [HUMAN_NAME]
+    elif checkpoint["kind"] in ("strategy", "checkin"):
+        partner = replay.partner_of(record)
+        people = [HUMAN_NAME] + ([partner] if partner else [])
+    else:
+        people = replay.roster_for(record, checkpoint.get("round") or 1)
+    cast = ([] if kind in ("backstage", "lounge", "confessional") else [scene_person("Caesar")])
+    cast += [scene_person(p) for p in people]
+    return scenes.scene_html(kind, cast, height=112, spread=len(cast) > 1 and cast[0][1] == "Caesar")
+
+
 def replay_hour_side(record, checkpoint):
     """Right side of an Island Time hour: the real island map at the end of that hour, what the
     human saw happen, and what the human did, all from the records."""
@@ -3024,6 +4961,19 @@ def replay_hour_side(record, checkpoint):
     seen = [n for n in notices if casting_board.human_can_see(record, n)]
     mine = [n for n in notices if HUMAN_NAME in (n.get("people") or [])[:1]]
     spoke = any(e.get("speaker") == HUMAN_NAME for _, e in checkpoint["entries"])
+    # the same order as a live game: the map first, then what the human did
+    with st.container(key="panel_island"):
+        st.markdown("<div class='ai-room-head'><span class='ai-h' style='margin:0;font-size:1.1rem'>The island</span>"
+                    f"<span class='ai-note' style='margin:0'>Where everyone was at the end of {esc(replay.hour_label(clock))}</span></div>",
+                    unsafe_allow_html=True)
+        in_convo = {person: c for c in convos for person in c["people"]}
+        names_list = map_rooms(state)
+        for row in (names_list[:2], names_list[2:]):
+            for column, room in zip(st.columns(2), row):
+                with column:
+                    room_card(state, room, room == my_room, [], in_convo)
+        if unknown:
+            st.caption("Not recorded this round: where " + ", ".join(name_of(p) for p in unknown) + " was.")
     with st.container(key="panel_turn"):
         st.markdown(f"<div class='ai-kicker'>Island Time · {esc(replay.hour_label(clock))}</div>"
                     f"<div class='ai-h'>{esc(player)} this hour</div>", unsafe_allow_html=True)
@@ -3048,18 +4998,7 @@ def replay_hour_side(record, checkpoint):
             st.markdown(f"<div class='ai-kicker' style='margin-top:8px'>What {esc(player)} saw</div>" + "".join(
                 f"<div class='ai-feed-line'>{esc(screen_extras.notice_line(n, replay_names()))}</div>" for n in others),
                 unsafe_allow_html=True)
-    with st.container(key="panel_island"):
-        st.markdown("<div class='ai-room-head'><span class='ai-h' style='margin:0'>The island</span>"
-                    f"<span class='ai-tip' style='margin:0'>Where everyone was at the end of {esc(replay.hour_label(clock))}.</span></div>",
-                    unsafe_allow_html=True)
-        in_convo = {person: c for c in convos for person in c["people"]}
-        names_list = list(island.ROOMS)
-        for row in (names_list[:2], names_list[2:]):
-            for column, room in zip(st.columns(2), row):
-                with column:
-                    room_card(state, room, room == my_room, [], in_convo)
-        if unknown:
-            st.caption("Not recorded this round: where " + ", ".join(name_of(p) for p in unknown) + " was.")
+
 
 
 def replay_vote_left(record, checkpoint):
@@ -3141,7 +5080,7 @@ def replay_notebook(record, checkpoint):
         rows.append(("Thinks this pair goes home", f"{name_of(a)} & {name_of(b)}"))
     body = "".join(f"<div class='ai-feed-line'><b>{esc(label)}:</b> {esc(value)}</div>" for label, value in rows)
     return (f"<div class='ai-event-card'><div class='ai-kicker'>{esc(player)}'s private notebook</div>{body}"
-            "<div class='ai-tip'>Only the human sees this. The reveal checks these reads against what the agents really thought.</div></div>")
+            "<div class='ai-tip'>Only the human sees this. The reveal checks these reads against the relationship scores the game recorded.</div></div>")
 
 
 def replay_final_side(record, checkpoint):
@@ -3186,7 +5125,7 @@ def replay_verdict_side(record):
                     f"<div class='ai-tip'>That's the second win: {esc(player)} also wins alone if nobody names them "
                     "as the human. Every guess, and why, is in the reveal.</div>", unsafe_allow_html=True)
         st.button("See the reveal", type="primary", width="stretch", key="replay_reveal_end",
-                  on_click=lambda: st.session_state.update(replay_view="reveal"))
+                  on_click=lambda: st.session_state.update(replay_view="reveal", reveal_view="verdict"))
 
 
 @st.dialog("Casting board", width="large")
@@ -3267,7 +5206,7 @@ def show_replay():
     with st.container(key="topbar"):
         title, *buttons = st.columns([3.1, 1.3, 1.5, 1.4, 1.3], vertical_alignment="center")
         title.markdown(f"<div class='ai-head'><span class='ai-title'>AGENT ISLAND</span>"
-                       f"<span class='ai-phase'>{esc(' · '.join(bits))}</span></div>", unsafe_allow_html=True)
+                       f"<span class='ai-phase'>{esc(' · '.join(bits))}</span></div>", unsafe_allow_html=True)  # recorded real AI
         if buttons[0].button("Casting board", key="replay_board", width="stretch"):
             replay_board_dialog(shown)
         if buttons[1].button("Caesar's notebook", key="replay_caesar", width="stretch"):
@@ -3281,15 +5220,15 @@ def show_replay():
                    f"{'▶ ' if i == now else ''}{esc(label)}</span>" for i, label in enumerate(replay.TABS))
     st.markdown(f"<div class='ai-tabs ai-strip'>{tabs}</div>", unsafe_allow_html=True)
 
-    with st.container(key="panel_replay_head"):
-        head, toggle = st.columns([3, 2], vertical_alignment="center")
-        head.markdown(f"<div class='ai-kicker'>Recorded game · read-only replay</div>"
-                      f"<div class='ai-h' style='margin:2px 0'>{esc(MODE_CHOICES[mode][0])} game</div>"
-                      f"<div class='ai-note'>{esc(replay.summary(record))}</div>"
-                      f"<div class='ai-tip' style='margin-top:6px'>{esc(REPLAY_INTRO)}</div>", unsafe_allow_html=True)
-        toggle.toggle("Show hidden conversations", key="replay_unheard",
+    with st.container(key="panel_replay_head"):  # one compact control bar, so the moment itself gets the room
+        # one row, the same height as a live game's strip, so the stage below starts where it always does
+        st.markdown(f"<div class='ai-replay-line' title='{esc(REPLAY_INTRO)}'><span class='ai-kicker' style='margin:0'>"
+                    f"▶ Recorded {esc(MODE_CHOICES[mode][0])} game · real AI · read-only</span> "
+                    f"<span class='ai-note'>{esc(replay.summary(record))} · nothing regenerated</span></div>",
+                    unsafe_allow_html=True)
+        back, jump, forward, spoil, leave, toggle = st.columns([1, 2.4, 1, 1, 1, 1.7], vertical_alignment="center")
+        toggle.toggle("Hidden chats", key="replay_unheard",
                       help="Behind the scenes: private chats and Fire Pit talk the human wasn't there for.")
-        back, jump, forward = st.columns([1, 3, 1], vertical_alignment="center")
         back.button("← Previous", key="replay_prev", width="stretch", disabled=position == 0,
                     on_click=replay_go, args=(ids[max(0, position - 1)],))
         jump.selectbox("Jump to", ids, key="replay_jump", label_visibility="collapsed",
@@ -3297,16 +5236,16 @@ def show_replay():
                        on_change=lambda: st.session_state.update(replay_cp=st.session_state.replay_jump))
         forward.button("Next →", key="replay_next", type="primary", width="stretch", disabled=position == len(ids) - 1,
                        on_click=replay_go, args=(ids[min(len(ids) - 1, position + 1)],))
-        _, spoil, leave = st.columns([3, 1, 1], vertical_alignment="center")
-        spoil.button("Reveal (spoilers)", key="replay_reveal", width="stretch",
-                     on_click=lambda: st.session_state.update(replay_view="reveal"))
-        if leave.button("Back to the start", key="replay_leave", width="stretch"):
+        spoil.button("Reveal ⚠", key="replay_reveal", width="stretch", help="Jump to the reveal: spoilers!",
+                     on_click=lambda: st.session_state.update(replay_view="reveal", reveal_view="verdict"))
+        if leave.button("Exit replay", key="replay_leave", width="stretch"):
             leave_replay()
             st.rerun()
 
     kind = checkpoint["kind"]
     lines = replay_lines_html(checkpoint["entries"], show_unheard)
-    main_column, side_column = st.columns([3, 2], gap="medium")
+    stage = st.container(key="stage_replay")  # the same game window as a live game
+    main_column, side_column = stage.columns([1, 1.12] if checkpoint["kind"] == "hour" else [3, 2], gap="medium")
     with main_column, st.container(key="panel_feed"):
         heading = {"picks": "Meet the human player", "casting": "The interviews", "notebook": "After Island Time",
                    "vote": "The votes are in", "verdict": "And the winners are..."}.get(
@@ -3314,9 +5253,10 @@ def show_replay():
         card_heading(checkpoint["title"], heading)
         last_hour = kind == "hour" and checkpoint["clock"] == int((record.get("settings") or {}).get("beats") or 6) - 1
         hours = int((record.get("settings") or {}).get("beats") or 6)
-        st.markdown(stage_banner_html("last_hour" if last_hour else kind,
-                                      checkpoint["clock"] if kind == "hour" else None, hours if kind == "hour" else None),
+        st.markdown(stage_banner_html("last_hour" if last_hour else kind, line=REPLAY_STAGE_LINES.get(kind), hour=
+                                      checkpoint["clock"] if kind == "hour" else None, hours=hours if kind == "hour" else None),
                     unsafe_allow_html=True)
+        st.markdown(replay_scene_html(record, checkpoint), unsafe_allow_html=True)
         if kind == "picks":
             body = replay_picks(record)
         elif kind == "casting":
@@ -3395,9 +5335,7 @@ if "state" in st.session_state:  # the sidebar only matters once a game is runni
                     unsafe_allow_html=True)
         if st.button("New game", type="primary", width="stretch",
                      disabled=bool(st.session_state.get("engine_gate") and st.session_state.engine_gate.locked())):
-            del st.session_state["state"]  # back to the welcome screen: pick Quick or Standard again
-            st.session_state.chosen_mode = None
-            st.rerun()
+            new_game_dialog()
         st.divider()
         if st.session_state.get("game_fake"):
             st.markdown("<div class='ai-note'>Simulated replies: no AI</div>", unsafe_allow_html=True)
@@ -3421,7 +5359,7 @@ def begin_from_welcome():
 
 
 if "state" not in st.session_state:
-    _, middle, _ = st.columns([1, 3, 1])
+    _, middle, _ = st.columns([0.35, 4, 0.35] if not st.session_state.get("chosen_mode") else [1, 3, 1])
     with middle:
         if not st.session_state.get("chosen_mode"):
             mode_picker()  # step 1: Quick or Standard
@@ -3445,20 +5383,35 @@ if state["phase"] == "finished" and st.session_state.get("show_reveal"):
     st.stop()
 
 show_phase_card()
-if not card_pending():  # the stage: only the current phase
-    main_column, side_column = st.columns([3, 2], gap="medium")
-    with main_column:
-        if in_island_hour:
-            show_feed(height=360)
-        elif not (state["waiting_for"] in ("notebook", "vote", "jury_vote") and players_turn()):
-            show_feed()
-    with side_column:
-        if in_island_hour and not st.session_state.error and not state["blocked_reason"]:
-            show_island_side()
-            with st.expander("Island map", expanded=True):
-                show_island()
-        else:
+turn = state["waiting_for"] if players_turn() else None
+with st.container(key="stage_island" if in_island_hour else "stage"):  # the game window: columns scroll inside
+    if not card_pending() and turn in ("name", "notebook", "vote", "jury_vote"):
+        # Building your contestant, the notebook and the ballots: the scene (and what it's for) on the
+        # left, the form on the right, filling the same window as every other phase
+        scene_column, form_column = st.columns([1, 1.25], gap="medium")
+        with scene_column:
+            turn_scene_panel(turn)
+        with form_column:
             show_turn()
+    elif not card_pending() and turn == "partner_wish":
+        partner_wish_board()
+    elif not card_pending() and conversation_now():
+        conversation_stage()
+    elif not card_pending():  # the stage: only the current phase
+        island_ok = in_island_hour and not st.session_state.error and not state["blocked_reason"]
+        main_column, side_column = st.columns([1.6, 1] if island_ok else [3, 2], gap="medium")
+        with main_column:
+            if island_ok:
+                show_island_main()  # your room (or your chat); the map stays on the right
+            elif in_island_hour:
+                show_feed(height=230)
+            elif not (state["waiting_for"] in ("notebook", "vote", "jury_vote") and players_turn()):
+                show_feed()
+        with side_column:
+            if island_ok:
+                show_island_side()
+            else:
+                show_turn()
 
 if producer:
     st.write("")

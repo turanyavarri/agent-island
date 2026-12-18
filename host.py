@@ -98,10 +98,11 @@ HOST_PERSONALITY = (
     "Favor short, conversational sentences and varied rhythm. "
     "Avoid excessive metaphors, grand declarations, repetitive "
     "compliments, and exaggerated sentimentality. "
-    "Use 'darling' or 'my dear' occasionally, never automatically. "
+    "Use 'darling' or 'my dear' rarely: at most once in a while across the whole show, never as a habit, and never two lines in a row. "
+    "Show your flair instead through humor, callbacks to what people actually said, dramatic pauses and sharp personal observations. "
 
     "EXAMPLES OF YOUR STYLE (situations, not lines to repeat): "
-    "Helping someone who stumbled: 'Oh, don't apologize, darling. "
+    "Helping someone who stumbled: 'Oh, don't apologize. "
     "Some of my best answers started exactly like that.' "
     "Drawing someone out: 'Now that's interesting. "
     "Who here has earned your trust so far?' "
@@ -536,7 +537,7 @@ def host_pick_spokesperson(pair, pair_lines):
         picked = random.choice([a, b])
         announcement = None
     if not isinstance(announcement, str) or not announcement.strip():
-        announcement = f"{host_name(picked)}, darling, you'll speak for your pair. Make it count."
+        announcement = f"{host_name(picked)}, you'll speak for your pair. Make it count."
     return {"spokesperson": picked, "announcement": announcement.strip()}
 
 
@@ -637,7 +638,7 @@ def host_choose_twist(game):
 
 # Backup questions, used for anyone the AI's reply leaves out.
 FALLBACK_QUESTIONS = [
-    "{name}, darling, everyone's sizing you up already. What's the one thing they should know about you?",
+    "{name}, everyone's sizing you up already. What's the one thing they should know about you?",
     "{name}! Tell us: are you here to make friends, or to win?",
     "{name}, first impressions are everything on this island. How do you want to be remembered?",
     "{name}, who in this room do you think is going to underestimate you?",
@@ -797,7 +798,7 @@ def host_interview_close(name, lines, answers, earlier=None):
     )
     import llm  # fake mode: a canned entry built from their real answer, so the notebook is testable
     if getattr(llm, "FAKE_AI", False):
-        result = {"reaction": f"{who}, what an entrance. Thank you, darling!",
+        result = {"reaction": f"{who}, what an entrance. Thank you!",
                   "observation": "Makes a strong first impression.",
                   "quote": answers[0] if answers else "",
                   "storyline": "Worth watching once the pairs form.",
@@ -809,7 +810,7 @@ def host_interview_close(name, lines, answers, earlier=None):
 
     reaction = _fit(result.get("reaction"), 45)
     if not reaction or NOTEBOOK_BANNED.search(reaction):
-        reaction = f"{who}, thank you, darling. The island is already talking."
+        reaction = f"{who}, thank you. The island is already talking."
 
     entry = {}
     for field in NOTEBOOK_FIELDS:
@@ -861,11 +862,12 @@ def how_to_play(*, standard):
         ("Here's how the show works",
          "1. MEET THE CAST: everyone introduces themselves and answers my question\n"
          "2. GET YOUR PARTNER: I pick the pairs. You compete together and go home together\n"
-         f"3. ISLAND TIME · {clock}: move between rooms, pull people aside, talk at the Fire Pit\n"
+         f"3. ISLAND TIME · {clock}: each hour, take your turn (stay, move, or invite someone to a "
+         "private chat), then everyone talks\n"
          "4. THE VOTE: one pair goes home and joins the jury\n"
          "5. THE FINAL: the jury (every pair voted out) sends one last pair home; the remaining pair wins\n"
          + (f"\n{twice.strip()}\n" if twice else "") + "\n"
-         "I'll explain each step when we get there. You're rather outnumbered, poor darling, so my "
+         "I'll explain each step when we get there. You're rather outnumbered, so my "
          "casting board (everyone you've met, with my notes) and the rules are always one click away."),
     # Turanya: once the casting board is on screen, say "casting board" here instead of "notebook".
     ]

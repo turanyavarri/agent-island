@@ -1,6 +1,7 @@
 """Contracts for the canonical adapter layer and its two entry points."""
 
 import unittest
+from unittest.mock import patch
 import test_team_adapters as contract_tests
 
 
@@ -57,6 +58,25 @@ class UnifiedAdapterTests(unittest.TestCase):
         assert [row["speaker"] for row in result] == ["Charmer", "Villain"] * 2
         assert convo["lines"] == []
         ''')
+
+    def test_hidden_private_chat_opener_speaks_like_a_visible_one(self):
+        """The same rule both ways: whoever started a private chat opens it (no PASS or END)."""
+        import agents
+        convo = {"people": ["Charmer", "Villain"], "room": "Beach", "lines": [], "lines_left": 4}
+        order = ["Charmer", "Villain", "Charmer", "Villain"]
+        seen = {}
+        def reply(instructions, question, **kwargs):
+            seen["question"] = question
+            return {"lines": ["PASS", "Hello?", "Fine.", "PASS"]}
+        with patch.object(agents, "ask_ai_json", side_effect=reply):
+            lines = agents.agent_offscreen_convo(convo, {}, order=order)
+        self.assertIn("Abel started this chat, so their first line must be words", seen["question"])
+        self.assertEqual(lines[0], "Abel: ...")
+        self.assertEqual(lines[1:], ["Selena: Hello?", "Abel: Fine.", None])
+        fire = {"people": ["Charmer", "Villain", "Loyalist"], "room": "Fire Pit", "lines": [], "lines_left": 3}
+        with patch.object(agents, "ask_ai_json", return_value={"lines": ["PASS", "Hi.", "PASS"]}):
+            self.assertEqual(agents.agent_offscreen_convo(fire, {}, order=["Charmer", "Villain", "Loyalist"]),
+                             [None, "Selena: Hi.", None])  # the Fire Pit: even the first speaker may pass
 
     def test_short_hidden_batch_is_filled_in_order_without_mutating_inputs(self):
         self.run_contract('''

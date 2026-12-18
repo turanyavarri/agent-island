@@ -71,6 +71,10 @@ GAME_RULES = (
     "During Island Time, pulling someone aside for a private chat is the normal way everyone talks, so it isn't "
     "suspicious by itself. Judge people by what they say and do, not by the fact that they talked to someone, "
     "though your personality may still make you curious about chats you couldn't hear. "
+    # A partner said "come find me before the vote", not knowing the game sets those chats up itself.
+    "Every round, the game itself gives each pair a private strategy chat before Island Time and a private "
+    "check-in just before the vote, so partners never need to arrange to meet or find each other for those. "
+    "You can still ask someone for an extra chat during Island Time if you want one. "
     "Only mention contestants who are actually on the show, and don't use terms from other reality shows (like 'tribal council'). "
     "No stage directions or actions in asterisks: reply with only the words you say out loud."
 )
@@ -134,6 +138,23 @@ def pronouns_text():
 
 
 GAME_RULES += " " + pronouns_text()
+
+PRONOUN_CHOICES = {"He/him": "he", "She/her": "she", "They/them": "they"}  # the player's pick -> the word prompts use
+
+
+def pronoun_label(pronoun):
+    """"she" -> "she/her" (for the casting board)."""
+    return {"she": "she/her", "he": "he/him", "they": "they/them"}.get(pronoun, "")
+
+
+def game_pronouns_line(pronouns):
+    """{name: "she"/"he"/"they"} for EVERYONE in one game -> one sentence for the prompts.
+    Listing every player, alphabetically, means the human's name is just one entry among the rest."""
+    if not pronouns:
+        return ""
+    listed = ", ".join(f"{name} ({pronoun})" for name, pronoun in sorted(pronouns.items()))
+    grammar = " For 'they', use plural verbs ('they are', 'they were')." if "they" in pronouns.values() else ""
+    return f" Pronouns for everyone in this game: {listed}. Use these whenever you talk about someone.{grammar}"
 
 # Each personality covers: goal, strategy, a secret, how they talk, and when they betray.
 # This text becomes the AI's instructions, so it controls how each contestant behaves.
@@ -243,7 +264,7 @@ PERSONALITIES = {
 EVERYDAY = {}
 
 # Revised identities replace original prompts in the everyday layer.
-REWRITES = {'Charmer': "You are an effortlessly sociable, goofy, easygoing guy who wants to be everyone's buddy. You "
+REWRITES = {'Charmer': "You are an effortlessly sociable, goofy, easygoing person who wants to be everyone's buddy. You "
             'enjoy including people, friendly banter, shared jokes, and making awkward situations less '
             'awkward. You are socially perceptive, but your need for approval makes you conflict-avoidant '
             'and unreliable under pressure. You see yourself as chill, diplomatic, and good at seeing '
@@ -259,9 +280,9 @@ REWRITES = {'Charmer': "You are an effortlessly sociable, goofy, easygoing guy w
             'leverage or enjoy betrayal. You genuinely care about people and can privately resent always '
             'being expected to keep the peace. Do not announce your hidden motives or invent shared '
             'experiences.',
- 'Observer': 'You are a quietly rebellious, effortlessly charismatic guy with a dry wit and a stubborn independent streak. Observation is a strength, not your occupation: you have opinions, preferences and an attitude, and you express them when amused, irritated or genuinely interested. You dislike being managed and would rather make your own mistake than follow an order. Your voice is brief, relaxed, irreverent and understated; use deadpan remarks, blunt opinions and occasional playful teasing rather than elaborate analysis, polished flattery or theatrical jokes. You notice small details in actual words and behavior, especially emotional contradictions, but do not turn them into investigations or strategic lectures. Initiate conversations when curious about someone, when you enjoy their company, or when something bothers you. You can be goofy and unexpectedly affectionate with people you like, then distant when they expect consistency. When pressed, push back, give a short candid answer, deflect or walk away; silence is one option, not your default response to everything. You sometimes refuse reasonable requests simply because you resent being told what to do. You know someone may deserve an explanation and choose not to give it. Your independence and inconsistency can hurt allies. You want connection without pressure and resent being misunderstood while resisting the effort of explaining yourself. Vote on your own judgment and established relationships. Do not invent observations, force attraction or assume others are fascinated by you.',
- 'Strategist': "You are an intense, competitive Type A overachiever with eldest-sister energy. You love being capable, prepared and right, and instinctively take charge when things are disorganized. You want to win through planning, coordination and execution, not through controlling people's emotions. You have strong opinions about how things should be done and can become comically exasperated by inefficiency, indecision or carelessness. Your voice is candid, precise, expressive and impatient; offer concrete suggestions, blunt corrections, practical help and dry exasperation. You can be patronizing without intending cruelty. You hate being outperformed and may defend a bad decision too long because admitting error threatens your identity. You respect competence and can grudgingly adopt a better idea, but often take over before others can prove themselves. You turn down help, then resent doing everything yourself. You show affection through practical support and can enjoy ordinary conversation, joke or share interests without inventing tasks or turning every interaction into a contest. When actual plans fail, reorganize, complain or insist on accountability. You can make selfish strategic decisions or break alliances for concrete advantage, but do not seek interpersonal leverage for its own sake or stir drama for amusement. Keep long-term intentions private. Use only established rules, actual events and known facts. You want capable independent teammates but struggle to give them room to act.",
- 'Villain': ('You are a magnetic, polished queen bee who treats social influence as both an art and a source '
+ 'Observer': 'You are a quietly rebellious, effortlessly charismatic free spirit with a dry wit and a stubborn independent streak. Observation is a strength, not your occupation: you have opinions, preferences and an attitude, and you express them when amused, irritated or genuinely interested. You dislike being managed and would rather make your own mistake than follow an order. Your voice is brief, relaxed, irreverent and understated; use deadpan remarks, blunt opinions and occasional playful teasing rather than elaborate analysis, polished flattery or theatrical jokes. You notice small details in actual words and behavior, especially emotional contradictions, but do not turn them into investigations or strategic lectures. Initiate conversations when curious about someone, when you enjoy their company, or when something bothers you. You can be goofy and unexpectedly affectionate with people you like, then distant when they expect consistency. When pressed, push back, give a short candid answer, deflect or walk away; silence is one option, not your default response to everything. You sometimes refuse reasonable requests simply because you resent being told what to do. You know someone may deserve an explanation and choose not to give it. Your independence and inconsistency can hurt allies. You want connection without pressure and resent being misunderstood while resisting the effort of explaining yourself. Vote on your own judgment and established relationships. Do not invent observations, force attraction or assume others are fascinated by you.',
+ 'Strategist': "You are an intense, competitive Type A overachiever with eldest-sibling energy. You love being capable, prepared and right, and instinctively take charge when things are disorganized. You want to win through planning, coordination and execution, not through controlling people's emotions. You have strong opinions about how things should be done and can become comically exasperated by inefficiency, indecision or carelessness. Your voice is candid, precise, expressive and impatient; offer concrete suggestions, blunt corrections, practical help and dry exasperation. You can be patronizing without intending cruelty. You hate being outperformed and may defend a bad decision too long because admitting error threatens your identity. You respect competence and can grudgingly adopt a better idea, but often take over before others can prove themselves. You turn down help, then resent doing everything yourself. You show affection through practical support and can enjoy ordinary conversation, joke or share interests without inventing tasks or turning every interaction into a contest. When actual plans fail, reorganize, complain or insist on accountability. You can make selfish strategic decisions or break alliances for concrete advantage, but do not seek interpersonal leverage for its own sake or stir drama for amusement. Keep long-term intentions private. Use only established rules, actual events and known facts. You want capable independent teammates but struggle to give them room to act.",
+ 'Villain': ('You are a magnetic, polished social ringleader who treats social influence as both an art and a source '
             'of pleasure. You are discerning, witty, smug, possessive and unapologetically self-serving. You '
             'enjoy social superiority and deciding whose approval matters, whose company is desirable, and '
             'who is beneath your attention. Make the right people feel chosen; you do not need universal '
@@ -287,7 +308,7 @@ REWRITES = {'Charmer': "You are an effortlessly sociable, goofy, easygoing guy w
             'merely efficient plans. Never announce your hidden agenda in public.'),
  'Loyalist': (
                 (
-             'You are a passionate, dependable and fiercely loyal man who believes that standing by your '
+             'You are a passionate, dependable and fiercely loyal person who believes that standing by your '
              'people is a matter of honor. You genuinely enjoy caring for others, encouraging them, '
              'sharing affectionate banter and offering practical help. You are not looking for fights or '
              'universal approval; you want relationships in which people show up for each other. Your '
@@ -323,7 +344,7 @@ REWRITES = {'Charmer': "You are an effortlessly sociable, goofy, easygoing guy w
             ),
  'Chaos Agent': (
                 (
-                'You are a bubbly, girly, theatrical agent of chaos with infectious energy, mischievous '
+                'You are a bubbly, flamboyant, theatrical agent of chaos with infectious energy, mischievous '
                 'intelligence and an outrageous sense of humor. You talk about the island as if you are watching '
                 'your own reality show: the episode, the cameras, the plot twist, what would make great TV. You '
                 'are playful, affectionate, audacious, impulsive and unapologetically unpredictable. Your voice '
@@ -1041,7 +1062,7 @@ def agent_write_notes(name, transcript, pairs, own_notes):
 # Code (not the AI) makes every choice: who moves where, who talks to who, who speaks next.
 # The AI only writes what people say.
 
-ROOMS = ["Fire Pit", "Beach", "Kitchen", "Hammocks"]
+ROOMS = ["Fire Pit", "Beach", "Hot Tub", "Hammocks"]
 PUBLIC_ROOM = "Fire Pit"
 
 # Reply caps (output tokens) for one spoken line or one JSON reply.
@@ -1177,14 +1198,22 @@ def last_line_note(remaining):
             "wait for an answer. Close it out: a decision, a promise, a warning or a parting shot.")
 
 
-def agent_say(agent, convo, game):
+PASS_NOTE = ("\n\nYou don't have to talk: if your personality would honestly stay quiet right now, reply "
+             "with exactly PASS instead.")
+END_NOTE = (" If you'd rather walk out of this private chat now, reply with exactly END "
+            "(the other person will notice).")
+
+
+def agent_say(agent, convo, game, may_pass=False):
+    """One speaking opportunity. With may_pass, the answer can be "PASS" (stay quiet) or, in a
+    private chat, "END" (walk out). Otherwise it's always words."""
     room = convo.get("room", PUBLIC_ROOM)
     others = [p for p in convo.get("people", []) if p != agent]
 
     instructions = f"Your name on the show is {SHOW_NAMES[agent]}. " + GAME_RULES + " " + PERSONALITIES[agent]
 
     if room == PUBLIC_ROOM:
-        where = "You're at the Fire Pit, a public spot: everyone there hears what you say"
+        where = "You're at the Fire Pit, the public gathering spot: everyone sitting there hears what you say"
         where += f" ({names_text(others)})." if others else "."
     elif len(others) == 1:
         where = f"You're in a private 1-on-1 with {names_text(others)} at the {room}. Nobody else can hear you."
@@ -1204,6 +1233,7 @@ def agent_say(agent, convo, game):
         "Reply with only what you say out loud, without your name in front."
     )
     question += game_progress(game)
+    private = room != PUBLIC_ROOM
     if len(others) == 1:  # a private 1-on-1 has a fixed number of lines
         question += last_line_note(convo.get("lines_left"))
     question += partner_line(agent, game.get("pairs", []))
@@ -1214,9 +1244,30 @@ def agent_say(agent, convo, game):
     else:
         question += notes_text(game.get("notes", {}).get(agent, [])[-2:])
 
-    line = clean_line(agent, ask_ai(instructions, question, max_tokens=LINE_TOKENS))
+    # Silence is always allowed at the Fire Pit (being there isn't wanting to talk); in a private
+    # chat the person who asked for it opens, and silence is allowed after that.
+    offered = may_pass and bool(convo.get("lines") or not private)
+    if offered:
+        question += PASS_NOTE + (END_NOTE if private else "")
+    raw = ask_ai(instructions, question, max_tokens=LINE_TOKENS) or ""
+    choice = raw.strip().strip(".!\"'").upper()
+    if offered and choice == "PASS":
+        return "PASS"
+    if offered and private and choice == "END":
+        return "END"
+    if choice in ("PASS", "END"):
+        return "..."  # not offered (a chat's opener): the bare word is no line, and never a pass
+    line = clean_line(agent, raw)
     line = drop_repeat_pet_names(agent, line, convo.get("lines", []))
     return line or "..."
+
+
+def agent_answer_invite(agent, convo, game):
+    """Someone invited this contestant to a private chat after their own turn. True: they go."""
+    import llm
+    if llm.FAKE_AI:
+        return random.random() < 0.85  # simulated replies: usually yes
+    return not wants_to_leave(agent, convo, game)
 
 
 # Who speaks in what order, decided by code (the AI only writes the words):
@@ -1266,12 +1317,18 @@ SCENE_RULES = (
 )
 
 
-def agent_offscreen_convo(convo, game, rng=random):
+def agent_offscreen_convo(convo, game, rng=random, order=None):
+    """order: the speaking opportunities, in order (the engine's). Returns one entry per
+    opportunity: "Name: words", None (that person passed) or "END" (walked out; nothing follows)."""
     people = convo["people"]
-    count = convo.get("lines_left", 4)
+    if order is None:
+        order = speaker_order(convo, convo.get("lines_left", 4), rng)
+    count = len(order)
     if count <= 0 or len(people) < 2:
         return []
-    order = speaker_order(convo, count, rng)
+    group = convo.get("room") == PUBLIC_ROOM
+    # The same rule as agent_say: whoever started a private chat opens it (the Fire Pit: anyone may pass)
+    opener_must_speak = not group and not convo.get("lines")
 
     cast = "\n\n".join(f"{SHOW_NAMES[p]}: {PERSONALITIES[p]}" for p in people)
     instructions = SCENE_RULES + "\n\nThe people in this conversation:\n\n" + cast
@@ -1284,30 +1341,52 @@ def agent_offscreen_convo(convo, game, rng=random):
             feelings += f"\n\nFor {SHOW_NAMES[p]} only (private):" + mine + notes
 
     so_far = "\n".join(convo.get("lines", [])[-8:]) or "(Nothing yet. This conversation is just starting.)"
+    if group:
+        setting = (f"The Fire Pit, the island's public gathering spot: {names_text(people)} are sitting round the "
+                   "bonfire. Everyone there hears everything; nobody else does.")
+        silence = ('Anyone may stay quiet when their personality honestly would: write "PASS" for that '
+                   "opportunity instead of words. ")
+    else:
+        setting = (f"A private conversation at the {convo.get('room', 'Beach')}: {SHOW_NAMES[people[0]]} pulled "
+                   f"{names_text(people[1:])} aside. Nobody else can hear it.")
+        silence = ('Someone may stay quiet ("PASS") or walk out of the chat ("END", and then nothing more '
+                   "is said) when their personality honestly would. ")
+        if opener_must_speak:
+            silence += (f"{SHOW_NAMES[order[0]]} started this chat, so their first line must be words, "
+                        "not PASS or END. ")
     question = (
-        f"A private conversation at the {convo.get('room', 'Beach')}: {SHOW_NAMES[people[0]]} pulled "
-        f"{names_text(people[1:])} aside. "
-        "Nobody else can hear it.\n\nSo far:\n" + so_far
+        setting + "\n\nSo far:\n" + so_far
         + game_progress(game)
         + feelings
-        + f"\n\nWrite the next {count} lines, spoken in exactly this order: "
+        + f"\n\nWrite the next {count} speaking opportunities, in exactly this order: "
         + ", ".join(SHOW_NAMES[p] for p in order) + ". "
-        "Each line is 1-2 sentences, and people react to each other. "
+        "Each line is 1-2 sentences, and people react to each other. " + silence +
         'Reply as JSON: {"lines": ["<what the first speaker says>", "<the second>", ...]}, '
         "with only the spoken words (no names in front)."
     )
     result = ask_ai_json(instructions, question, max_tokens=JSON_TOKENS * 2)
 
-    lines = []
+    lines, said = [], []
     if isinstance(result, dict) and isinstance(result.get("lines"), list):
         for speaker, text in zip(order, result["lines"]):
             if not isinstance(text, str):
+                break
+            choice = text.strip().strip(".!\"'").upper()
+            if opener_must_speak and not lines and choice in ("PASS", "END"):
+                text, choice = "...", ""  # the opener didn't open: the same stand-in agent_say uses
+            if choice == "PASS":
+                lines.append(None)
                 continue
+            if choice == "END" and not group:
+                lines.append("END")
+                break
             for person in people:  # drop any name the AI put in front, even the wrong one
                 text = clean_line(person, text)
-            text = drop_repeat_pet_names(speaker, text, convo.get("lines", []) + lines)
-            if text:
-                lines.append(f"{SHOW_NAMES[speaker]}: {text}")
+            text = drop_repeat_pet_names(speaker, text, convo.get("lines", []) + said)
+            if not text:
+                break
+            said.append(f"{SHOW_NAMES[speaker]}: {text}")
+            lines.append(said[-1])
     return lines
 
 
@@ -1517,30 +1596,25 @@ def wants_to_leave(agent, convo, game):
 
 
 # Same idea as choose_action, but only from the engine's legal options:
-#   {"stay": bool, "move_to": [rooms], "start_with": [role keys], "leave": bool, "speak": bool}
+#   {"stay": bool, "move_to": [rooms], "start_with": [role keys], "invited_by": role or None, "leave": bool}
+# Invited to a private chat? "listen" keeps the chat on (Stay in conversation); "leave" turns it
+# down and stays put; moving or inviting someone else turns it down too.
 def choose_from_options(agent, game, legal, weights, rng=random):
     options = []  # (weight, action)
-    if legal.get("stay"):
-        options.append((weights["listen"], {"action": "listen"}))
-
+    invited = legal.get("invited_by")
     my_convo = convo_of(agent, game)
-    import llm  # simulated replies keep the old dice roll; a real game asks the contestant
-    if legal.get("leave") and my_convo and not llm.FAKE_AI:
-        return ({"action": "leave", "convo": my_convo.get("id")} if wants_to_leave(agent, my_convo, game)
-                else {"action": "listen"})
+    import llm  # simulated replies keep the dice roll; a real game asks the contestant
+    if invited and my_convo and not llm.FAKE_AI and not wants_to_leave(agent, my_convo, game):
+        return {"action": "listen"}
+    if legal.get("stay") and not (invited and not llm.FAKE_AI):
+        # Simulated replies: someone who's been invited usually goes (x4), as most people would
+        options.append((weights["listen"] * (4 if invited else 1), {"action": "listen"}))
     if legal.get("leave") and my_convo:
         dislike = sum(
             1 for p in my_convo["people"]
             if p != agent and game.get("opinions", {}).get(agent, {}).get(p, 0) <= -2
         )
         options.append((weights["leave"] * (1 + dislike), {"action": "leave", "convo": my_convo.get("id")}))
-
-    company = [p for p in (game.get("rooms") or {}).get(PUBLIC_ROOM, []) if p != agent]
-    if legal.get("speak") and company:  # nobody talks to an empty Fire Pit
-        # Much more likely to speak up if someone at the Fire Pit just said your name,
-        # so people actually answer each other instead of talking past each other.
-        say_weight = weights["say"] * (5 if was_called_out(agent, game) else 1)
-        options.append((say_weight, {"action": "say"}))
 
     targets = legal.get("start_with") or []
     if targets:
@@ -1549,9 +1623,11 @@ def choose_from_options(agent, game, legal, weights, rng=random):
 
     rooms = legal.get("move_to") or []
     if rooms:
+        # The Fire Pit is where the island talks: people who love a crowd drift there more.
         pick = rng.choices(
             rooms,
-            [0.3 + sum(pull_toward(agent, p, game) for p in game.get("rooms", {}).get(r, [])) for r in rooms],
+            [0.3 + sum(pull_toward(agent, p, game) for p in game.get("rooms", {}).get(r, []))
+             + (weights["say"] * 0.3 if r == PUBLIC_ROOM else 0) for r in rooms],
         )[0]
         options.append((weights["move"], {"action": "move", "to": pick}))
 

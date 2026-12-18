@@ -36,6 +36,7 @@ class JuryVisibilityTests(unittest.TestCase):
         state["action_notices"] = [self.notice(1)]
         island_engine.flush_notices(state, test_island.NAMES)
         self.assertEqual(state["events"], [])
+        self.assertFalse(state.get("event_meta"))  # becoming a juror unlocks no record of what you missed
         self.assertEqual(state["_heard"]["You"], [])
         self.assertFalse(casting_board.human_can_see(state, state["action_notices"][0]))
 
@@ -48,8 +49,8 @@ class JuryVisibilityTests(unittest.TestCase):
         self.assertEqual(state["_heard"]["You"], state["events"])
         island_engine.flush_notices(state, test_island.NAMES)
         self.assertEqual(len(state["events"]), 1)
-        island_engine._show_line(state, "WORDS AT THE BEACH", "Beach")  # watching the Fire Pit
-        self.assertNotIn("WORDS AT THE BEACH", state["events"])
+        self.assertEqual(island_engine.watched_room(state), "Fire Pit")  # until the juror picks a room
+        self.assertFalse(any("WORDS" in e for e in state["events"]))
 
     def test_previously_observed_notice_remains_authorized(self):
         state = self.state()
@@ -62,15 +63,17 @@ class JuryVisibilityTests(unittest.TestCase):
         state = self.state()
         state["waiting_for"] = "jury_watch"
         tree = ast.parse(Path(__file__).with_name("app.py").read_text(encoding="utf-8"))
-        function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "show_island")
+        wanted = {"show_island", "island_moment", "map_rooms", "ROOM_SLOT"}
+        nodes = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in wanted) or
+                 (isinstance(n, ast.Assign) and any(getattr(t, "id", None) in wanted for t in n.targets))]
         rendered = []
         st = SimpleNamespace(session_state=SimpleNamespace(state=state),
                              container=lambda **kw: nullcontext(), markdown=lambda *a, **kw: None,
                              columns=lambda n: [nullcontext() for _ in range(n)])
         namespace = {"st": st, "island": island, "island_engine": island_engine, "HUMAN_NAME": "You",
-                     "room_card": lambda state, room, mine, actions, talking: rendered.append((room, mine, actions)),
+                     "room_card": lambda state, room, mine, moment, talking: rendered.append((room, mine, moment["actions"])),
                      "players_turn": lambda: False}
-        exec(compile(ast.Module(body=[function], type_ignores=[]), "app.py", "exec"), namespace)
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), "app.py", "exec"), namespace)
         with patch.object(island, "agent_view", side_effect=AssertionError("Jurors cannot act.")):
             namespace["show_island"]()
         self.assertEqual([r[0] for r in rendered], list(island.ROOMS))
@@ -91,8 +94,9 @@ class JurorWatchesARoomTests(unittest.TestCase):
         state.update(phase="island_hour", dialogue_log=[], private_log=[])
         adapters = test_engine.full_island_services(hidden=True)
         adapters["names"] = dict(test_island.NAMES)
-        adapters["island_offscreen"] = lambda convo, shared: [
-            {"speaker": convo["people"][i % 2], "text": f"HIDDEN-{i}"} for i in range(convo["lines_left"])]
+        adapters["island_offscreen"] = lambda convo, shared: [  # the engine's speaking order
+            {"speaker": who, "text": (f"HIDDEN-{i}" if convo["kind"] == "private" else f"FIRE-{i}")}
+            for i, who in enumerate(convo["slots"][convo["slot_index"]:])]
         adapters["decode_island_offscreen"] = lambda value: value
         answer, provided, asked = None, False, 0
         for _ in range(300):
@@ -114,6 +118,10 @@ class JurorWatchesARoomTests(unittest.TestCase):
         self.assertEqual([e for e in state["events"] if "HIDDEN-" in e],
                          ["Selena: HIDDEN-0", "Dylan: HIDDEN-1", "Selena: HIDDEN-2", "Dylan: HIDDEN-3"])
         self.assertTrue(all(c.get("visible_to_player") for c in state["private_log"]))  # not "missed" in the reveal
+        # each watched line is filed as watched, in the room the juror watched, at its own hour
+        records = {state["events"][r["at"]]: r for r in state["event_meta"] if r["at"] < len(state["events"])}
+        for event in (e for e in state["events"] if "HIDDEN-" in e):
+            self.assertEqual((records[event]["scope"], records[event]["room"]), ("watched", "Beach"))
         # Invisible: nobody on the island gains a listener, a memory or a hint that someone watched
         self.assertTrue(all(r["listeners"] == ["Villain", "Loyalist"] for r in hidden))
         for name, memory in state["_heard"].items():
@@ -121,7 +129,7 @@ class JurorWatchesARoomTests(unittest.TestCase):
                 self.assertFalse(any("HIDDEN-" in line for line in memory), name)
 
     def test_the_juror_hears_nothing_from_rooms_they_are_not_watching(self):
-        state, _ = self.watch_island_time("Kitchen")
+        state, _ = self.watch_island_time("Hot Tub")
         self.assertFalse(any("HIDDEN-" in e for e in state["events"]))
         self.assertFalse(any(r.get("watched") for r in state["dialogue_log"]))
         self.assertFalse(any("HIDDEN-" in line for line in state["_heard"]["You"]))
@@ -140,7 +148,7 @@ class JurorWatchesARoomTests(unittest.TestCase):
     def test_the_replay_counts_a_watched_line_as_heard(self):
         import replay
         row = {"round": 2, "clock": 1, "speaker": "Villain", "text": "Psst.", "scope": "private",
-               "listeners": ["Villain", "Loyalist"], "room": "Kitchen", "convo_id": 3,
+               "listeners": ["Villain", "Loyalist"], "room": "Hot Tub", "convo_id": 3,
                "participants": ["Villain", "Loyalist"]}
         heard = replay.build_scenes({"dialogue_log": [dict(row, watched=True)], "show_names": test_island.NAMES})
         unheard = replay.build_scenes({"dialogue_log": [row], "show_names": test_island.NAMES})

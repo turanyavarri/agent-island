@@ -44,13 +44,12 @@ class WebIntegrationTests(unittest.TestCase):
                 if kind == "name":
                     at.text_input[0].set_value("Bella")
                     at.text_input[1].set_value("I once won a pie-eating contest.")
-                    for radio in at.radio[:3]:
+                    for radio in at.radio[:4]:  # pronouns, then the three casting picks
                         radio.set_value(radio.options[0])
                     label = "Join the island"
                 elif kind == "jury_watch":  # pick a different room each hour, then watch it
-                    rooms = at.radio(key=f"jury_room_{state['round']}_{state['clock']}")
-                    rooms.set_value(["Fire Pit", "Beach", "Kitchen", "Hammocks"][state["clock"] % 4]).run()
-                    next(b for b in at.button if b.label.startswith("Watch the ")).click().run()
+                    room = ["firepit", "beach", "hottub", "hammocks"][state["clock"] % 4]
+                    at.button(key=f"watch_{room}").click().run()  # Watch the ... on that room's map card
                     continue
                 elif kind == "notebook":
                     next(b for b in at.button if b.label == "Skip notebook").click().run()
@@ -72,22 +71,26 @@ class WebIntegrationTests(unittest.TestCase):
                     continue
                 elif kind == "partner_wish":
                     candidates = [p for p in state["players"] if p != "You"]
-                    at.radio(key="partner_wish_choice").set_value(candidates[0])
-                    label = "Send wish to Caesar"
+                    at.button(key="wish_" + candidates[0]).click().run()  # choose them on their casting card
+                    assert at.session_state["wish_pick"] == candidates[0]
+                    label = "Send wish to Caesar ▸"
                 elif kind == "island_action":
-                    # buttons live in the room cards: "Walk here" (key walk_<room>), "Talk to X", stay/leave
+                    # buttons live in the Your Turn box: Move (walk_<room>), Start private chat (talk_<X>), Stay
                     buttons = list(at.button)
                     walk = next((b for b in buttons if b.key == "walk_beach"), None)
-                    talk = next((b for b in buttons if b.label.startswith("Talk to ")), None)
-                    stay = next((b for b in buttons if b.label in ("Stay and listen", "Stay put and listen", "Stay in the conversation", "Stay here")), None)
+                    talk = next((b for b in buttons if (b.key or "").startswith("talk_")), None)
+                    stay = next((b for b in buttons if b.key == "act_stay"), None)
                     pick = walk if (state["clock"] == 0 and walk) else (talk or stay)
                     assert pick is not None, [b.label for b in buttons]
                     pick.click().run()
                     continue
+                elif kind == "island_answer":  # invited after your turn: say yes
+                    at.button(key="answer_yes").click().run()
+                    continue
                 elif kind in ("vote", "jury_vote"):
                     # the button stays disabled until a pair is picked (no accidental default vote)
                     assert next(b for b in at.button if b.label in ("Cast vote", "Cast jury vote")).disabled
-                    at.radio[0].set_value(game.eligible_pairs(state, "You")[0] if kind == "vote" else 0).run()
+                    at.button(key=f"vote_pick_{game.eligible_pairs(state, 'You')[0]}" if kind == "vote" else "jury_pick_0").click().run()
                     label = "Cast vote" if kind == "vote" else "Cast jury vote"
                 else:
                     raise AssertionError(f"Unhandled input: {kind}")
@@ -107,8 +110,16 @@ class WebIntegrationTests(unittest.TestCase):
                 card.click().run()
             next(b for b in at.button if b.label == "Open the reveal").click().run()
             assert not at.exception, str(at.exception)
-            assert len(at.tabs) == 8  # a live game: the reveal's own tabs only
-            assert any(tab.label.endswith(" Who wanted whom") for tab in at.tabs)
+            # the verdict first, then the discoveries one at a time, listed on the left
+            assert any(b.key == "reveal_open" for b in at.button)
+            at.button(key="reveal_open").click().run()
+            nav = [b.key for b in at.button if b.key and b.key.startswith("reveal_nav_")]
+            assert len(nav) == 9, nav  # a live game: the 8 discoveries, then That's a wrap
+            assert any(b.label.endswith(" Partner wishes") for b in at.button)
+            for _ in range(8):  # Next discovery walks through all of them without an error
+                at.button(key="reveal_next").click().run()
+                assert not at.exception, str(at.exception)
+            assert at.session_state["reveal_view"] == "wrap"
             wish = next(row for row in state["reveal_data"]["partner_wishes"] if row["wisher"] == "You")
             assert wish["wish"] == state["player_partner_wish"]
         records = [json.loads(p.read_text(encoding="utf-8")) for p in Path("games").glob("*/*.json")]
@@ -144,16 +155,23 @@ class WebIntegrationTests(unittest.TestCase):
             assert at.button(key="replay_next").disabled
             at.button(key="replay_reveal").click().run()
             assert not at.exception, str(at.exception)
-            assert len(at.tabs) == 11  # the 8 reveal tabs, then the board and both notebooks
-            labels = [tab.label for tab in at.tabs]
-            assert [label.split(" ", 1)[1] for label in labels[8:]] == ["Casting board", "Caesar's notebook", "Bella's notebook"], labels
-            text = " ".join(m.value for m in at.markdown)
+            top = " ".join(m.value for m in at.markdown)  # the verdict
+            assert "Win #1 · the jury vote" in top and "Win #2 · the secret mission" in top
+            at.button(key="reveal_open").click().run()
+            labels = [b.label for b in at.button if b.key and b.key.startswith("reveal_nav_")]
+            assert len(labels) == 12, labels  # the 8 discoveries, the board, both notebooks, That's a wrap
+            assert [label.split(" ", 1)[1] for label in labels[8:11]] == ["Casting board", "Caesar's notebook", "Bella's notebook"], labels
+            text = ""
+            for key in ("caesar_notes", "player_notes", "chats"):
+                at.button(key="reveal_nav_" + key).click().run()
+                assert not at.exception, str(at.exception)
+                text += " ".join(m.value for m in at.markdown)
             assert "What Caesar noticed" in text or "keeping" in text, "Caesar's notebook is empty"
             assert "Round 1" in text, "the player's notebook is empty"
             overheard = [e.label for e in at.expander if e.label.startswith("Round 1 · Fire Pit, 2 pm")]
             assert overheard and overheard[0].endswith("mentions you"), [e.label for e in at.expander]
+            at.button(key="reveal_verdict").click().run()
             top = " ".join(m.value for m in at.markdown)
-            assert "Win #1 · the jury vote" in top and "Win #2 · the secret mission" in top
             import show_words
             import reveal as reveal_rules  # the headline follows the recorded outcome, whichever of the four it is
             expected = show_words.REVEAL_RESULTS[reveal_rules.final_outcome(replay.load(mode))["key"]][0]

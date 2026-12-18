@@ -73,6 +73,8 @@ class DemoFixTests(unittest.TestCase):
         def answer(prompt):
             if ("private partner wish" in prompt or "before voting?" in prompt):
                 return "skip"
+            if "Go? [yes/no]" in prompt:
+                return "yes"
             if "name" in prompt.lower():
                 return "Bella"
             if "What do you do?" in prompt:
@@ -154,12 +156,14 @@ class DemoFixTests(unittest.TestCase):
             legal = view["action_options"]
             if legal["start_with"]:
                 return {"action": "start", "with": legal["start_with"][0]}
-            return {"action": "say"} if legal["speak"] else {"action": "listen"}
+            return {"action": "listen"}
         inputs = []
         def answer(prompt):
             if ("private partner wish" in prompt or "before voting?" in prompt):
                 return "skip"
             inputs.append((state["round"], state["waiting_for"]))
+            if "Go? [yes/no]" in prompt:
+                return "yes"
             if "name" in prompt.lower():
                 return "Bella"
             if "pair home" in prompt:
@@ -184,7 +188,7 @@ class DemoFixTests(unittest.TestCase):
         assert state["jury_votes"]["You"] == 0
         assert len(state["opinion_history"]) == 2
         assert any(round_ == 2 and kind == "jury_vote" for round_, kind in inputs)
-        assert not any(round_ == 2 and kind in ("island_action", "island_line", "confess", "vote") for round_, kind in inputs)
+        assert not any(round_ == 2 and kind in ("island_action", "island_answer", "island_line", "confess", "vote") for round_, kind in inputs)
         ''')
 
 

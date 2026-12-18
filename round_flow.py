@@ -73,9 +73,13 @@ def chat_line(state, convo, actor, text, services, audience):
     state["dialogue_log"][-1]["clock"] = None
     if HUMAN in audience:
         state["events"].append(message)
+        island.tag_event(state, "line", scope=convo["kind"], convo=convo.get("id"), convo_kind=convo["kind"],
+                         people=list(convo["people"]), speaker=actor, clock=None)
     elif convo["kind"] in ("partner", "vote_huddle") and set(convo["people"]) == set(state.get("_pair_chat", {}).get("listen") or []):
         # A juror listening in, invisibly: only the player's own feed, memory and the record change.
         state["events"].append(message)
+        island.tag_event(state, "line", scope="watched", convo=convo.get("id"), convo_kind=convo["kind"],
+                         people=list(convo["people"]), speaker=actor, clock=None)
         state.setdefault("_heard", {}).setdefault(HUMAN, []).append(message)
         state["dialogue_log"][-1]["watched"] = True
         convo["visible_to_player"] = True  # the reveal won't list it as missed

@@ -62,7 +62,7 @@ class TwoGamesAtOnceTests(unittest.TestCase):
             if kind == "name":
                 at.text_input[0].set_value(player)
                 at.text_input[1].set_value("I once won a pie-eating contest.")
-                for radio in at.radio[:3]:
+                for radio in at.radio[:4]:  # pronouns, then the three casting picks
                     radio.set_value(radio.options[0])
                 label = "Join the island"
             elif kind == "jury_watch":
@@ -84,15 +84,17 @@ class TwoGamesAtOnceTests(unittest.TestCase):
                 next(b for b in at.button if b.key == "jury_listen_go").click().run()
                 return True
             elif kind == "partner_wish":
-                at.radio(key="partner_wish_choice").set_value([p for p in state["players"] if p != "You"][0])
-                label = "Send wish to Caesar"
+                at.button(key="wish_" + [p for p in state["players"] if p != "You"][0]).click().run()  # choose on the card
+                label = "Send wish to Caesar ▸"
             elif kind == "island_action":
-                stay = next(b for b in at.button if b.label in (
-                    "Stay and listen", "Stay put and listen", "Stay in the conversation", "Stay here"))
+                stay = next(b for b in at.button if b.key == "act_stay")
                 stay.click().run()
                 return True
+            elif kind == "island_answer":
+                at.button(key="answer_yes").click().run()
+                return True
             elif kind in ("vote", "jury_vote"):
-                at.radio[0].set_value(game.eligible_pairs(state, "You")[0] if kind == "vote" else 0).run()
+                at.button(key=f"vote_pick_{game.eligible_pairs(state, 'You')[0]}" if kind == "vote" else "jury_pick_0").click().run()
                 label = "Cast vote" if kind == "vote" else "Cast jury vote"
             else:
                 raise AssertionError(f"Unhandled input: {kind}")

@@ -12,7 +12,7 @@ NAMES = {"You": "jittt", "Charmer": "Abel", "Villain": "Selena", "Loyalist": "Dy
 def island(**extra):
     state = {"phase": "island_hour", "clock": 0, "settings": {"beats": 4}, "eliminated": [], "immune_pairs": [],
              "pairs": [("Charmer", "Loyalist"), ("Chaos Agent", "Villain"), ("Paranoid", "You")],
-             "rooms": {"Fire Pit": [], "Beach": [], "Kitchen": [], "Hammocks": []}, "convos": [],
+             "rooms": {"Fire Pit": [], "Beach": [], "Hot Tub": [], "Hammocks": []}, "convos": [],
              "moves_left": {"You": 1}, "convos_left": {"You": 1}}
     state.update(extra)
     return state
@@ -36,7 +36,7 @@ class PhaseCardTests(unittest.TestCase):
         second = show_words.phase_guide("island_hour", standard=True, round_number=2,
                                         settings={"beats": 6, "max_moves": 2, "max_convos": 2})
         self.assertTrue(any("are back" in p for p in second["points"]))
-        self.assertTrue(any("2 moves and 2 private chats" in p for p in second["points"]))
+        self.assertTrue(any("2 moves and 2 private chat invitations" in p for p in second["points"]))
         self.assertFalse(any("are back" in p for p in show_words.phase_guide("island_hour", standard=True)["points"]))
 
     def test_vote_card_mentions_immunity_only_when_there_is_one(self):
@@ -65,27 +65,33 @@ class LastLineTests(unittest.TestCase):
 
 class HelpingHandTests(unittest.TestCase):
     def test_it_reads_the_map_and_your_allowances(self):
-        state = island(rooms={"Fire Pit": ["You", "Charmer", "Loyalist"], "Beach": [], "Kitchen": [],
+        state = island(rooms={"Fire Pit": ["You", "Charmer", "Loyalist"], "Beach": [], "Hot Tub": [],
                               "Hammocks": ["Paranoid", "Villain", "Chaos Agent"]})
         line = casting_board.helping_hand(state, NAMES)
         self.assertIn("Fire Pit with Abel and Dylan", line)
         self.assertIn("Your partner Justin is at the Hammocks", line)
-        state = island(clock=1, rooms={"Fire Pit": [], "Beach": ["You", "Villain"], "Kitchen": [], "Hammocks": []})
+        state = island(clock=1, rooms={"Fire Pit": [], "Beach": ["You", "Villain"], "Hot Tub": [], "Hammocks": []})
         self.assertIn("Selena is here with you", casting_board.helping_hand(state, NAMES))
 
     def test_a_quiet_fire_pit_gets_an_icebreaker_until_someone_speaks(self):
-        rooms = {"Fire Pit": ["You", "Charmer"], "Beach": [], "Kitchen": [], "Hammocks": []}
+        rooms = {"Fire Pit": ["You", "Charmer"], "Beach": [], "Hot Tub": [], "Hammocks": []}
         quiet = casting_board.helping_hand(island(round=1, rooms=rooms, dialogue_log=[]), NAMES)
-        self.assertIn("nobody's said anything yet", quiet)
+        self.assertIn("break the ice", quiet)
+        self.assertIn("Once everyone has taken their turn", quiet)  # the talking comes after the turns
         said = [{"room": "Fire Pit", "round": 1, "clock": 0, "speaker": "Abel", "text": "Hi."}]
         talking = casting_board.helping_hand(island(round=1, rooms=rooms, dialogue_log=said), NAMES)
-        self.assertNotIn("nobody's said anything yet", talking)
+        self.assertNotIn("break the ice", talking)
         self.assertIn("Fire Pit with Abel", talking)
 
     def test_last_call_and_a_chat_in_progress(self):
         self.assertIn("Last call", casting_board.helping_hand(island(clock=3), NAMES))
         state = island(clock=1, rooms={"Beach": ["You", "Villain"]}, convos=[{"people": ["You", "Villain"]}])
         self.assertIn("talking with Selena", casting_board.helping_hand(state, NAMES))
+        invited = island(clock=1, rooms={"Beach": ["You", "Villain"]},
+                         convos=[{"people": ["Villain", "You"], "status": "pending"}])
+        self.assertIn("Selena wants a private chat", casting_board.helping_hand(invited, NAMES))
+        mine = island(clock=1, rooms={"Beach": ["You", "Villain"]}, convos=[{"people": ["You", "Villain"], "status": "pending"}])
+        self.assertIn("you get the invitation back", casting_board.helping_hand(mine, NAMES))
 
     def test_the_ballot_hint_lists_only_legal_pairs(self):
         line = casting_board.helping_hand(island(phase="vote", immune_pairs=[0]), NAMES)
@@ -130,9 +136,9 @@ class GroundingTests(unittest.TestCase):
         from unittest.mock import patch
         import llm
         weights = {"listen": 1, "say": 1, "start": 1, "join": 1, "leave": 1, "move": 1}
-        convo = {"id": 2, "people": ["You", "Charmer"], "lines": [], "room": "Kitchen"}
-        game = {"convos": [convo], "rooms": {"Kitchen": ["You", "Charmer"]}, "opinions": {}}
-        legal = {"stay": True, "leave": True}
+        convo = {"id": 2, "people": ["You", "Charmer"], "lines": [], "room": "Hot Tub"}
+        game = {"convos": [convo], "rooms": {"Hot Tub": ["You", "Charmer"]}, "opinions": {}}
+        legal = {"stay": True, "leave": True, "invited_by": "You"}  # Julia invited Abel: his turn
         asked = []
         with patch.object(llm, "FAKE_AI", False), patch.dict(agents.SHOW_NAMES, {"You": "Julia"}):
             for reply, expected in (("LEAVE", "leave"), ("STAY", "listen"), ("hmm", "listen")):
@@ -140,15 +146,28 @@ class GroundingTests(unittest.TestCase):
                     self.assertEqual(agents.choose_from_options("Charmer", game, legal, weights)["action"], expected)
         self.assertIn("Julia just pulled you aside", asked[0])
 
-    def test_nobody_talks_to_an_empty_fire_pit(self):
+    def test_anyone_at_the_fire_pit_may_stay_quiet_but_a_private_chat_is_opened_by_its_inviter(self):
+        from unittest.mock import patch
+        seen = []
+        with patch.object(agents, "ask_ai", side_effect=lambda i, q, **k: seen.append(q) or "PASS"):
+            fire = agents.agent_say("Charmer", {"people": ["Charmer", "Villain"], "room": "Fire Pit", "lines": []},
+                                    {"round": 1, "pairs": []}, may_pass=True)
+            chat = agents.agent_say("Charmer", {"people": ["Charmer", "Villain"], "room": "Hammocks", "lines": []},
+                                    {"round": 1, "pairs": []}, may_pass=True)
+        self.assertEqual(fire, "PASS")
+        self.assertIn("reply with exactly PASS", seen[0])
+        self.assertNotIn("reply with exactly PASS", seen[1])
+        self.assertNotEqual(chat, "PASS")  # the inviter's opening words, never a pass
+
+    def test_a_turn_never_includes_talking(self):
+        # Talking happens after everyone's turn (the Fire Pit conversation, private chats),
+        # so an AI's turn is only ever stay, move or start a private chat.
         weights = {"listen": 1, "say": 50, "start": 1, "join": 1, "leave": 1, "move": 1}
-        alone = {"convos": [], "rooms": {"Fire Pit": ["Loyalist"]}, "opinions": {}}
-        speak = {"stay": True, "speak": True}
-        picks = {agents.choose_from_options("Loyalist", alone, speak, weights)["action"] for _ in range(40)}
+        game = {"convos": [], "rooms": {"Fire Pit": ["Loyalist", "Paranoid"], "Beach": []}, "opinions": {}}
+        legal = {"stay": True, "move_to": ["Beach"], "start_with": [], "invited_by": None, "leave": False}
+        picks = {agents.choose_from_options("Loyalist", game, legal, weights)["action"] for _ in range(60)}
+        self.assertLessEqual(picks, {"listen", "move"})
         self.assertNotIn("say", picks)
-        alone["rooms"]["Fire Pit"].append("Paranoid")
-        picks = {agents.choose_from_options("Loyalist", alone, speak, weights)["action"] for _ in range(40)}
-        self.assertIn("say", picks)
 
     def test_finalists_pitch_from_their_own_memories_to_a_named_jury(self):
         from unittest.mock import patch
@@ -229,9 +248,8 @@ class NotepadMemoryTests(unittest.TestCase):
     def test_island_lines_see_their_own_earlier_chat_but_not_anyone_elses(self):
         import island
         from unittest.mock import patch
-        from test_island import private_fixture, NAMES as ISLAND_NAMES
-        state = private_fixture()
-        first = island.start(state, "Villain", "Loyalist")
+        from test_island import beach_conversation, NAMES as ISLAND_NAMES
+        state, first = beach_conversation()
         island.conversation_line(state, first, "Villain", "MY-EARLIER-SECRET with Dylan.", ISLAND_NAMES)
         state["_heard"]["Charmer"].append("Somebody: OTHER-PRIVATE-CHAT")
         view = island.dialogue_view(state, "Villain")
@@ -246,16 +264,15 @@ class NotepadMemoryTests(unittest.TestCase):
         # one AI call writes both sides, so check what it is actually sent
         import island
         import island_engine
-        from test_island import private_fixture, NAMES as ISLAND_NAMES
-        state = private_fixture()
+        from test_island import beach_conversation, NAMES as ISLAND_NAMES
+        state, convo = beach_conversation()
         state["notes"]["Villain"] = ["VILLAIN-PRIVATE-NOTE"]
         state["_heard"]["Villain"].append("Selena: VILLAIN-PRIVATE-MEMORY")
-        convo = island.start(state, "Villain", "Loyalist")
         sent = []
         def offscreen(convo_view, view):
             sent.append(view)
             return "raw"
-        speakers = [convo["people"][i % 2] for i in range(convo["lines_left"])]
+        speakers = convo["slots"][convo["slot_index"]:]
         services = {"island_offscreen": offscreen,
                     "decode_island_offscreen": lambda raw: [{"speaker": s, "text": "Hi."} for s in speakers]}
         self.assertTrue(island_engine._batch(state, services, convo, "Villain"))
@@ -396,10 +413,10 @@ class FinalWordingTests(unittest.TestCase):
     def test_island_card_teaches_the_turn_loop(self):
         for standard in (False, True):
             points = " ".join(show_words.phase_guide("island_hour", standard=standard)["points"])
-            self.assertIn("ONE action", points)
-            self.assertIn("separate turns", points)
+            self.assertIn("Take your turn", points)
+            self.assertIn("Socialize", points)
             self.assertIn("not each hour", points)
-            self.assertIn("doesn't use your chats", points)
+            self.assertIn("doesn't use yours", points)
             self.assertIn("jury", points)
 
     def test_last_call_says_what_comes_next(self):
@@ -454,3 +471,72 @@ class MemoryTrimTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IslandHelpSituationTests(unittest.TestCase):
+    """Caesar's Island Time tip matches the room you're in and what you can still do."""
+
+    def state(self, rooms, convos=(), moves=1, chats=1, clock=1, seats=3):
+        return {"phase": "island_hour", "round": 1, "clock": clock, "rooms": rooms, "convos": list(convos),
+                "settings": {"beats": 4, "fire_pit_seats": seats}, "moves_left": {"You": moves},
+                "convos_left": {"You": chats}, "pairs": [("You", "Paranoid")], "players": ["You"], "eliminated": []}
+
+    def tip(self, *args, **kwargs):
+        return casting_board.helping_hand(self.state(*args, **kwargs), NAMES)
+
+    def test_genuinely_alone(self):
+        tip = self.tip({"Hot Tub": ["You"], "Beach": ["Villain"], "Fire Pit": [], "Hammocks": []})
+        self.assertIn("You're alone at the Hot Tub", tip)
+
+    def test_people_here_who_are_free(self):
+        tip = self.tip({"Hot Tub": ["You", "Villain"], "Beach": [], "Fire Pit": [], "Hammocks": []})
+        self.assertIn("Selena is here with you", tip)
+
+    def test_people_here_who_are_already_paired_up_are_not_called_alone(self):
+        rooms = {"Hot Tub": ["You", "Villain", "Loyalist"], "Beach": [], "Fire Pit": [], "Hammocks": []}
+        tip = self.tip(rooms, convos=[{"people": ["Villain", "Loyalist"], "status": "active"}])
+        self.assertNotIn("alone", tip)
+        self.assertIn("Selena and Dylan are already in a private chat", tip)
+
+    def test_company_but_no_invitations_left(self):
+        tip = self.tip({"Hot Tub": ["You", "Villain"], "Beach": [], "Fire Pit": [], "Hammocks": []}, chats=0)
+        self.assertIn("used your invitations", tip)
+        self.assertNotIn("Invite one", tip)
+
+    def test_out_of_moves_and_invitations(self):
+        tip = self.tip({"Hot Tub": ["You"], "Beach": [], "Fire Pit": [], "Hammocks": []}, moves=0, chats=0)
+        self.assertIn("used your moves and invitations", tip)
+
+    def test_never_points_to_a_full_fire_pit(self):
+        rooms = {"Hot Tub": ["You"], "Fire Pit": ["Villain", "Loyalist", "Charmer"], "Beach": ["Paranoid"], "Hammocks": []}
+        tip = self.tip(rooms, seats=3)
+        self.assertNotIn("Fire Pit has the most people", tip)
+        self.assertIn("The Beach has the most people", tip)
+
+    def test_no_moves_means_no_walking_advice(self):
+        tip = self.tip({"Hot Tub": ["You"], "Beach": ["Villain", "Loyalist"], "Fire Pit": [], "Hammocks": []}, moves=0)
+        self.assertNotIn("has the most people", tip)
+        self.assertIn("out of moves", tip)
+
+    def test_an_invitation_comes_first_even_in_the_final_hour(self):
+        rooms = {"Hot Tub": ["You", "Villain"], "Beach": [], "Fire Pit": [], "Hammocks": []}
+        tip = self.tip(rooms, convos=[{"people": ["Villain", "You"], "status": "pending"}], clock=3)
+        self.assertIn("Selena wants a private chat", tip)
+
+
+class IslandHelpUsesTheEngineRuleTests(unittest.TestCase):
+    """Caesar's tip and the Your Turn buttons come from the same rule (island.can_invite)."""
+
+    def test_never_suggests_inviting_someone_you_already_chatted_with(self):
+        import island
+        import test_island
+        state = test_island.private_fixture()
+        test_island.order(state, "You")
+        state["_island"]["met_pairs"].append(sorted(("You", "Villain")))
+        for room in state["rooms"]:  # just You and Selena at the Beach
+            state["rooms"][room] = [p for p in state["rooms"][room] if p in ("You", "Villain")]
+        options = island.action_options(state, "You")
+        self.assertNotIn("Villain", options["start_with"])
+        tip = casting_board.helping_hand(dict(state, phase="island_hour", clock=0), test_island.NAMES)
+        self.assertNotIn("Invite one", tip)
+        self.assertIn("already had your private chat", tip)

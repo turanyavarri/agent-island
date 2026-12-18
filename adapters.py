@@ -12,7 +12,8 @@ import host
 import human
 
 HEARD_LIMIT = 40
-ACTION_KINDS = {"listen": "stay", "say": "speak", "start": "start", "leave": "leave", "move": "move"}
+# The AI's words for the three turns. "leave" is Leave & stay: turning down an invitation and staying put.
+ACTION_KINDS = {"listen": "stay", "stay": "stay", "start": "start", "leave": "stay", "move": "move"}
 
 
 def own(view, key, actor, default):
@@ -32,13 +33,13 @@ def other_person(convo, speaker):
 
 def decode_island_action(raw):
     if not isinstance(raw, dict) or raw.get("action") not in ACTION_KINDS:
-        raise ValueError("Unsupported action; joining existing conversations is cut.")
+        raise ValueError("Unsupported action: a turn is stay, move or start a private chat.")
     kind = ACTION_KINDS[raw["action"]]
     if kind == "move":
         return {"kind": "move", "room": raw.get("to")}
     if kind == "start":
         return {"kind": "start", "target": raw.get("with")}
-    return {"kind": kind}
+    return {"kind": "stay", "leave": True} if raw["action"] == "leave" else {"kind": "stay"}
 
 
 def island_action(actor, view):
@@ -50,53 +51,72 @@ def island_action(actor, view):
         allowed = action["room"] in options.get("move_to", [])
     elif kind == "start":
         allowed = action["target"] in options.get("start_with", [])
+    elif action.get("leave"):
+        allowed = options.get("leave", False)
     else:
-        allowed = options.get(kind, False)
+        allowed = options.get("stay", False)
     if not allowed:
         raise ValueError("The proposed action is not in the engine's legal menu.")
     return raw
 
 
 def island_line(actor, convo, view):
-    if convo is None:
-        convo = {"room": agents.PUBLIC_ROOM,
-                 "people": view["rooms"].get(agents.PUBLIC_ROOM, [actor]),
-                 "lines": view.get("transcript", [])[-4:]}
-    return agents.agent_say(actor, deepcopy(convo), deepcopy(view))
+    """One speaking opportunity: words, or "PASS" to stay quiet, or "END" to walk out of a private chat."""
+    return agents.agent_say(actor, deepcopy(convo), deepcopy(view), may_pass=True)
+
+
+def island_answer(actor, convo, view):
+    """Someone invited this contestant after their turn: yes or no, in character."""
+    return agents.agent_answer_invite(actor, deepcopy(convo), deepcopy(view))
 
 
 def island_offscreen(convo, view):
-    """Keep the valid batch prefix; fill missing lines without exposing them."""
+    """A conversation the player can't hear, written in one AI call: one entry per remaining speaking
+    opportunity, in order. Each entry's text is the words, None (they passed) or "END" (walked out).
+    A batch that comes back short or unusable is filled one opportunity at a time."""
     people = convo["people"]
-    needed = convo["lines_left"]
-    if len(people) != 2 or "You" in people or any(p not in agents.PERSONALITIES for p in people):
-        raise ValueError("Hidden dialogue requires two enabled AI participants.")
-    if type(needed) is not int or not 1 <= needed <= 4:
-        raise ValueError("A hidden one-to-one needs between one and four remaining lines.")
-    expected = people[0] if convo.get("last_speaker") is None else other_person(convo, convo["last_speaker"])
-    raw = agents.agent_offscreen_convo(deepcopy(convo), deepcopy(view))
+    if "slots" in convo:
+        order = convo["slots"][convo.get("slot_index", 0):]
+    else:  # an older caller without the engine's speaking order: strict back and forth
+        needed = convo.get("lines_left")
+        if type(needed) is not int or not 1 <= needed <= 4 or len(people) != 2:
+            raise ValueError("A hidden one-to-one needs between one and four remaining lines.")
+        first = people[0] if convo.get("last_speaker") is None else other_person(convo, convo["last_speaker"])
+        order = [first if i % 2 == 0 else other_person(convo, first) for i in range(needed)]
+    if len(people) < 2 or "You" in people or any(p not in agents.PERSONALITIES for p in people):
+        raise ValueError("Hidden dialogue requires enabled AI participants only.")
+    if not order:
+        raise ValueError("A hidden conversation needs at least one speaking opportunity left.")
+    raw = agents.agent_offscreen_convo(deepcopy(convo), deepcopy(view), order=order)
     lines = []
-    for text in raw if isinstance(raw, list) else []:
-        if not isinstance(text, str):
+    for entry in raw if isinstance(raw, list) else []:
+        if len(lines) == len(order):
             break
-        label, _, words = text.partition(":")
-        speaker = role_from_label(label, people)
-        if speaker != expected or not words.strip():
+        expected = order[len(lines)]
+        if entry is None:
+            lines.append({"speaker": expected, "text": None})
+            continue
+        if not isinstance(entry, str):
             break
-        lines.append({"speaker": speaker, "text": words.strip()})
-        expected = other_person(convo, speaker)
-        if len(lines) == needed:
+        if entry.strip().upper() == "END":
+            if convo.get("kind") == "private":
+                lines.append({"speaker": expected, "text": "END"})
+                lines += [{"speaker": who, "text": None} for who in order[len(lines):]]  # nothing after a walk-out
             break
+        label, _, words = entry.partition(":")
+        if role_from_label(label, people) != expected or not words.strip():
+            break
+        lines.append({"speaker": expected, "text": words.strip()})
     so_far = deepcopy(convo)
-    so_far["lines"] += [f"{agents.SHOW_NAMES[row['speaker']]}: {row['text']}" for row in lines]
-    while len(lines) < needed:
+    so_far["lines"] += [f"{agents.SHOW_NAMES[row['speaker']]}: {row['text']}" for row in lines if row["text"] not in (None, "END")]
+    while len(lines) < len(order):
+        expected = order[len(lines)]
         words = agents.agent_say(expected, deepcopy(so_far), deepcopy(view))
         if not isinstance(words, str) or not words.strip():
             raise ValueError("An off-screen fallback line must contain text.")
         words = words.strip()
         lines.append({"speaker": expected, "text": words})
         so_far["lines"].append(f"{agents.SHOW_NAMES[expected]}: {words}")
-        expected = other_person(convo, expected)
     return lines
 
 
@@ -105,10 +125,11 @@ def decode_island_offscreen(raw):
         raise ValueError("Off-screen lines should be a list.")
     result = []
     for line in raw:
+        text = line.get("text") if isinstance(line, dict) else ""
         if (not isinstance(line, dict) or line.get("speaker") not in agents.PERSONALITIES
-                or not isinstance(line.get("text"), str) or not line["text"].strip()):
-            raise ValueError("Each hidden line requires a known AI speaker and spoken text.")
-        result.append({"speaker": line["speaker"], "text": line["text"].strip()})
+                or not (text is None or (isinstance(text, str) and text.strip()))):
+            raise ValueError("Each hidden entry needs a known AI speaker and words, a pass (None) or END.")
+        result.append({"speaker": line["speaker"], "text": None if text is None else text.strip()})
     return result
 
 
@@ -206,6 +227,7 @@ def island_hooks():
         "island_action": island_action,
         "decode_island_action": decode_island_action,
         "island_line": island_line,
+        "island_answer": island_answer,
         "island_offscreen": island_offscreen,
         "decode_island_offscreen": decode_island_offscreen,
         "island_reflect": island_reflect,
