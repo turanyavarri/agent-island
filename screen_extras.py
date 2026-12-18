@@ -172,7 +172,7 @@ def render_hints(state, names):
         items = "".join(f"<li style='margin-bottom:4px'>{_esc(h)}</li>" for h in hints)
         st.markdown(f"<div style='background:{PAPER};border:2px solid {LINE};padding:8px 12px;margin-top:10px'>"
                     f"<div style='font-size:.72rem;letter-spacing:1.5px;text-transform:uppercase;color:{NOTE}'>"
-                    f"The Island's Read on You</div><ul style='margin:4px 0 0;padding-left:18px;font-size:.85rem;"
+                    f"The Island's Read</div><ul style='margin:4px 0 0;padding-left:18px;font-size:.85rem;"
                     f"color:{INK}'>{items}</ul></div>", unsafe_allow_html=True)
 
 

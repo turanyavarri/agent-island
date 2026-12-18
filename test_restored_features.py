@@ -1,5 +1,5 @@
 """Screen-level checks for features that once existed in helper code but had dropped off the screen:
-THE ISLAND'S READ ON YOU, Caesar's helping hand in Island Time, Room history, the talking line on the
+THE ISLAND'S READ, Caesar's helping hand in Island Time, Room history, the talking line on the
 map, and who you're talking to (pronouns, your partner) in a private chat. A helper passing its unit
 tests doesn't prove the player can see it; these tests look at what the app actually draws."""
 import html
@@ -132,8 +132,58 @@ class RestoredFeaturesTests(unittest.TestCase):
                 break
         listing = re.search(r"ai-met-list'>.*", shown, re.S).group(0)
         self.assertIn("<b>You</b>", listing)  # the player is part of the cast
+        # once you've been interviewed, your row has Caesar's impression of you, as the casting board does
+        import casting_board
+        for _ in range(60):
+            mine = re.search(r"<b>You</b>.*?ai-met-line'>(.*?)</div>", markdown(at), re.S)
+            if mine and "coming up" not in mine.group(1) and "On stage" not in mine.group(1):
+                break
+            nb = next((b for b in at.button if b.key in ("feed_next", "phase_card_continue")), None)
+            if nb:
+                nb.click().run()
+            elif at.session_state["state"]["waiting_for"] == "intro":  # your own interview, if it's last
+                at.text_area[0].set_value("I love a bonfire."); next(b for b in at.button if b.label == "Answer Caesar").click().run()
+            else:
+                break
+        state, names = at.session_state["state"], at.session_state["services"]["names"]
+        me = next(c for c in casting_board.casting_board(state, names, casting_board.EVERYTHING)
+                  if c.get("name") == names.get("You", "You"))
+        self.assertTrue(me.get("read"))  # the fake game gives everyone a read, you included
+        # (the fake game gives everyone the same read, which the list leaves out once two people have
+        # it: it says nothing. The test above, with a read each, checks yours is shown.)
+        self.assertIn(mine.group(1), (me["read"].replace("'", "&#x27;"), "You&#x27;ve been interviewed"))
         self.assertIn("casting board", listing)
         self.assertNotIn("…", listing)  # a few words, never a cut-off sentence
+
+    def test_first_impressions_show_yours_and_the_last_ones_before_moving_on(self):
+        import host, casting_board, ui_test_steps
+        from streamlit.testing.v1 import AppTest
+        original = host.host_interview_close
+
+        def close(name, lines, answers, earlier=None):  # a different read for each, like a live game
+            result = original(name, lines, answers, earlier)
+            if result.get("entry"):
+                result["entry"]["observation"] = f"A read on {name}."
+            return result
+        host.host_interview_close = close
+        self.addCleanup(setattr, host, "host_interview_close", original)
+        at = AppTest.from_file(str(Path(__file__).with_name("app.py")), default_timeout=30).run()
+        ui_test_steps.start_from_welcome(at, "quick")
+        self.at = at
+
+        def last_one_done(at, state):
+            order, logs = state.get("interview_order") or [], state.get("interview_log") or {}
+            if not order or len(logs.get(order[-1]) or []) < 4 or "class='ai-met-list'" not in markdown(at):
+                return False
+            seen = [t for k, t in at.session_state["feed"][:at.session_state["shown"]] if k == "line"]
+            return logs[order[-1]][-1] in seen
+
+        state = self.play_until(last_one_done)
+        self.assertTrue(last_one_done(self.at, state), "never saw the last interview finish")
+        listing = re.search(r"ai-met-list'>.*", markdown(self.at), re.S).group(0)
+        self.assertNotIn("On stage now", listing)
+        for person in state["interview_order"]:
+            self.assertIn(f"A read on {person}.", listing)  # everyone's, yours ("You") and the last one's too
 
     def test_your_turn_shows_the_islands_read_on_you_and_caesars_help(self):
         import screen_extras, casting_board, show_words
@@ -150,7 +200,7 @@ class RestoredFeaturesTests(unittest.TestCase):
         hints = screen_extras.relationship_hints(state, names)
         self.assertTrue(hints)  # someone is here with you, so there's a read
         shown = markdown(at)
-        self.assertIn("The Island's Read on You", shown)
+        self.assertIn("The Island's Read", shown)
         read = re.search(r"<div class='ai-read'>.*?</div>", shown, re.S).group(0)
         for hint in hints[:2]:
             self.assertIn(hint.replace("'", "&#x27;"), read)
@@ -180,7 +230,7 @@ class RestoredFeaturesTests(unittest.TestCase):
         shown = markdown(at)
         if not waiting_with_company(at, state):
             self.skipTest("no moment off-turn with company in this seed")
-        self.assertTrue("The Island's Read on You" in shown, "no read off-turn")
+        self.assertTrue("The Island's Read" in shown, "no read off-turn")
         read = re.search(r"<div class='ai-read'>.*?</div>", shown, re.S).group(0)
         self.assertLessEqual(read.count("ai-read-hint'"), 2)
         self.assertNotRegex(re.sub(r"<[^>]+>", "", read), r"\d")

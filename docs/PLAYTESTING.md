@@ -24,7 +24,7 @@ Thanks for playtesting! You play the one hidden human among AI contestants. Your
    - spend an hour at the Fire Pit and talk (or pass) when it's your turn to speak.
    Each hour is the same two steps: everyone takes a turn, then everyone talks. Your moves and
    invitations left are in the strip at the top; the **Round rules** board under the map explains the
-   rules. On your turn, read **The Island's Read on You** and Caesar's helping hand, and open
+   rules. On your turn, read **The Island's Read** and Caesar's helping hand, and open
    **Room history** (it's free). Open **Feed** too: it's your own record of the game, by phase and hour.
 3. Open **Rules**, **Cast**, **Notebook** and **Feed** in the middle of typing a message, then close them.
 4. Use Caesar's suggested prompts in a partner chat.

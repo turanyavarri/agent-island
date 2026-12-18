@@ -1279,6 +1279,11 @@ def agent_say(agent, convo, game, may_pass=False):
         where += f" ({names_text(others)})." if others else "."
     elif len(others) == 1:
         where = f"You're in a private 1-on-1 with {names_text(others)} at the {room}. Nobody else can hear you."
+        # who started it, so nobody thanks the other for "coming over" when it was their own invitation
+        starter = (convo.get("people") or [None])[0]
+        where += (f" You started this chat: you invited {names_text(others)} and pulled them aside."
+                  if starter == agent else
+                  f" {names_text(others)} started this chat: they invited you and pulled you aside.")
     else:
         where = (f"You're in a private group conversation at the {room} with {names_text(others)}. "
                  "Only the people in this conversation can hear you.")

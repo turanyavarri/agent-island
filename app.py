@@ -887,7 +887,7 @@ def inject_css():
 @media (max-width: 760px) {{ .ai-results {{ grid-template-columns: 1fr; }} .ai-finale-title {{ font-size: 1.9rem; }} }}
 .ai-pron {{ font-family: 'Space Mono', monospace; font-size: .72rem; font-weight: 400; color: #8a6d45; }}
 .ai-partner-tag {{ font-family: 'Space Mono', monospace; font-size: .72rem; font-weight: 700; color: var(--teal); white-space: nowrap; margin-left: 4px; }}
-/* Your turn: Caesar's helping hand (in place of the "who's here" line) and THE ISLAND'S READ ON YOU */
+/* Your turn: Caesar's helping hand (in place of the "who's here" line) and THE ISLAND'S READ */
 .ai-help-line {{ font-size: .72rem; color: #5e4428; line-height: 1.28; background: #fbf1dc; border: 1.5px dashed #c9ad7b;
   padding: 2px 8px; margin: 2px 0 5px; }}
 .ai-help-badge {{ display: inline-flex; align-items: center; gap: 4px; font-size: .66rem; font-weight: 700; letter-spacing: .06em;
@@ -1696,7 +1696,7 @@ def helping_hand_html():
 
 
 def read_on_you_html():
-    """THE ISLAND'S READ ON YOU as html, all through Island Time ("" when there's nothing to say):
+    """THE ISLAND'S READ as html, all through Island Time ("" when there's nothing to say):
     how the people here with you seem to feel about you, in words, at most two, never a number.
     Who you're talking with comes first. Hidden when you're alone or on the jury. From what's
     already known: no AI call, nothing hidden revealed."""
@@ -1704,7 +1704,7 @@ def read_on_you_html():
     if HUMAN_NAME not in state.get("players", []):
         return ""
     hints = screen_extras.relationship_hints(state, st.session_state.services["names"])
-    return (f"<div class='ai-read'><span class='ai-read-title'>The Island's Read on You</span> "
+    return (f"<div class='ai-read'><span class='ai-read-title'>The Island's Read</span> "
             + " ".join(f"<span class='ai-read-hint'>{esc(h)}</span>" for h in hints) + "</div>") if hints else ""
 
 
@@ -2985,7 +2985,7 @@ def room_view(moment):
     privacy = ("Public: everyone sitting here talks together and hears everything." if room == "Fire Pit"
                else "You hear what's said in this room, never other people's private chats.")
     # Your turn: Caesar's helping hand takes the "who's here" line (his tip says who's here and what
-    # you could do). THE ISLAND'S READ ON YOU sits under the picture whenever someone's here with you
+    # you could do). THE ISLAND'S READ sits under the picture whenever someone's here with you
     help_tip = helping_hand_html() if moment["my_turn"] else ""
     read = read_on_you_html() if moment["playing"] else ""
     with st.container(key="panel_room"):
@@ -3840,11 +3840,19 @@ def first_impressions():
     names = st.session_state.services["names"]
     order = state.get("interview_order") or []
     seen = revealed_lines(current_phase_start())
-    on_stage = casting_board.interview_on_stage(order, state.get("interview_log") or {}, seen) if seen and order else None
+    logs = state.get("interview_log") or {}
+    on_stage = casting_board.interview_on_stage(order, logs, seen) if seen and order else None
     met = order[:order.index(on_stage[0])] if on_stage else []
-    cards = {c["name"]: c for c in casting_board.casting_board(state, names, board_shown()) if c.get("name")}
-    same_read = len({c.get("read") for c in cards.values() if c.get("read")}) <= 1  # one read for all says nothing
     now = on_stage[0] if on_stage else None
+    notebook = state.get("caesar_notebook") or {}
+    # the interview is over (Caesar's reaction, which writes his notebook card, is in its log) and
+    # all of it is on your screen: show their impression now, before the show moves on
+    if now and now in notebook and on_stage[1] >= len(logs.get(now) or []):
+        met, now = met + [now], None
+    # Caesar's first impression of each person you've met, straight from his notebook: they're in
+    # `met` only once their whole interview, his reaction included, has reached your screen
+    reads = {p: casting_board._card_read(notebook.get(p), name_of(p)) for p in met if p in notebook}
+    same_read = len(set(reads.values())) <= 1 and len(reads) > 1  # one read for all says nothing
     with st.container(key="panel_turn"):
         card_heading("First impressions", "The cast")
         rows = ""
@@ -3856,9 +3864,8 @@ def first_impressions():
             you = person == HUMAN_NAME
             label = "You" if you else name
             if person in met:
-                card = cards.get(name, {})
-                status, note = "met", ("You've been interviewed" if you else
-                                       (card.get("read") if not same_read else "") or "Interviewed")
+                status, note = "met", ((reads.get(person) if not same_read else "")
+                                       or ("You've been interviewed" if you else "Interviewed"))
             elif person == now:
                 status, note = "now", "On stage now"
             else:

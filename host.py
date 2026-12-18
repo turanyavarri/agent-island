@@ -731,6 +731,19 @@ def _fit(text, limit):
     return kept if kept[-1:] in ".!?" else kept + "."
 
 
+def _fit_question(text, limit):
+    """A question is kept whole or not at all. _fit cuts at a comma and adds a full stop, which
+    turned "Be honest: when things go up in flames out here, do you run or grab the hose?" into
+    "Be honest: when things go up in flames out here." Too long: cut after the last "?" inside the
+    limit. No question mark left: "" (the caller uses a stock question)."""
+    text = " ".join(str(text or "").split()).strip().strip('"').strip()
+    words = text.split()
+    if len(words) > limit:
+        head = " ".join(words[:limit])
+        text = head[:head.rfind("?") + 1] if "?" in head else ""
+    return text if text.endswith("?") else ""
+
+
 def _plain(text):
     return re.sub(r"[^a-z0-9' ]+", " ", str(text).lower()).split()
 
@@ -764,7 +777,7 @@ def host_interview_question(name, intro, rng=random):
         "Say their name. Never quote their whole line back. Never mention a personality type, a secret, "
         "a strategy you couldn't know, or who might be human. Reply with only the question."
     )
-    reply = _fit(str(ask_ai(HOST_PERSONALITY, question, max_tokens=200) or ""), 30)  # fake mode: usually the stock question
+    reply = _fit_question(str(ask_ai(HOST_PERSONALITY, question, max_tokens=200) or ""), 40)  # fake mode: usually the stock question
     if not reply or NOTEBOOK_BANNED.search(reply) or who.lower() not in reply.lower():
         text = rng.choice(FALLBACK_QUESTIONS).format(name=who)
         reply = text[0].upper() + text[1:]

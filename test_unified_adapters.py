@@ -193,6 +193,28 @@ class UnifiedAdapterTests(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
+class WhoStartedTheChatTests(unittest.TestCase):
+    """Hailey invited Julia, then opened with "I'm glad you came over": agents are told who started it."""
+
+    def prompt_for(self, agent, convo):
+        import agents
+        seen = {}
+        def capture(instructions, question, **kwargs):
+            seen["q"] = question
+            return "Fine."
+        with patch.object(agents, "ask_ai", side_effect=capture):
+            agents.agent_say(agent, convo, {}, may_pass=True)
+        return seen["q"]
+
+    def test_the_inviter_knows_they_started_it_and_the_guest_knows_they_were_invited(self):
+        convo = {"people": ["Chaos Agent", "You"], "room": "Hot Tub", "lines": []}
+        self.assertIn("You started this chat: you invited", self.prompt_for("Chaos Agent", convo))
+        convo = {"people": ["You", "Chaos Agent"], "room": "Hot Tub", "lines": ["Julia: Hi."]}
+        q = self.prompt_for("Chaos Agent", convo)
+        self.assertIn("started this chat: they invited you and pulled you aside", q)
+        self.assertNotIn("started this chat: you invited", q)
+
+
 class LastWordTests(unittest.TestCase):
     """Agents know when a message is their last word in the conversation this hour."""
 

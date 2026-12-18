@@ -124,6 +124,22 @@ class NoCutOffTests(unittest.TestCase):
                          "Values competence and prefers being in control.")
         self.assertEqual(host._fit("one two three four five six seven eight nine ten", 5), "")
 
+    def test_caesars_question_is_never_cut_into_a_statement(self):
+        """Julia's game: "Hailey, you set a towel on fire and still demanded clean plates. Be honest:
+        when things go up in flames out here." The question had been cut at a comma."""
+        who = host.host_name("Loyalist")
+        long = (f"{who}, you set a towel on fire and still demanded clean plates. Be honest: when things go up "
+                "in flames out here, are you the one grabbing the extinguisher, or the one handing out plates and "
+                "pretending nothing's burning at all, darling?")
+        with patch.object(host, "ask_ai", return_value=long):
+            text = host.host_interview_question("Loyalist", "Hi, I'm Hailey.")
+        self.assertTrue(text.startswith(who) and text.endswith("?"), text)
+        self.assertNotIn("out here.", text)
+        with patch.object(host, "ask_ai", return_value=f"{who}, two sentences? Then a third that runs on, " + "and on " * 30):
+            text = host.host_interview_question("Loyalist", "Hi, I'm Hailey.")
+        self.assertEqual(text, f"{who}, two sentences?")  # cut after the last whole question
+        self.assertEqual(host._fit_question("Short, sweet?", 40), "Short, sweet?")
+
     def test_long_notebook_fields_are_cut_cleanly(self):
         long = ("Sets a high bar for everyone, then quietly watches who can keep up "
                 "with her pace across the whole first night")
