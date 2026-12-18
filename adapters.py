@@ -11,7 +11,7 @@ import agents
 import host
 import human
 
-HEARD_LIMIT = 40
+HEARD_LIMIT = None  # how much of what they heard a reflection or vote sees: all of it (their own memory only)
 # The AI's words for the three turns. "leave" is Leave & stay: turning down an invitation and staying put.
 ACTION_KINDS = {"listen": "stay", "stay": "stay", "start": "start", "leave": "stay", "move": "move"}
 
@@ -133,9 +133,16 @@ def decode_island_offscreen(raw):
     return result
 
 
+def heard(view):
+    """Everything this contestant heard (their own memory: island.agent_view only holds what they
+    were there for), or its latest HEARD_LIMIT lines if a limit is ever set again."""
+    lines = list(view.get("transcript", []))
+    return lines[-HEARD_LIMIT:] if HEARD_LIMIT else lines
+
+
 def island_reflect(actor, view):
     my_opinions = own(view, "opinions", actor, {})
-    return agents.agent_reflect(actor, view.get("transcript", [])[-HEARD_LIMIT:],
+    return agents.agent_reflect(actor, heard(view),
                                 list(my_opinions), own(view, "notes", actor, []), my_opinions)
 
 
@@ -161,7 +168,7 @@ def island_vote(actor, view):
     ranked = agents.ranked_votes_on()
     for _ in range(2):
         raw = agents.agent_vote(
-            actor, view.get("transcript", [])[-HEARD_LIMIT:], deepcopy(pairs),
+            actor, heard(view), deepcopy(pairs),
             own(view, "confessionals", actor, ""),
             my_notes=own(view, "notes", actor, []),
             my_opinions=own(view, "opinions", actor, {}),
@@ -228,8 +235,11 @@ def island_hooks():
         "decode_island_action": decode_island_action,
         "island_line": island_line,
         "island_answer": island_answer,
-        "island_offscreen": island_offscreen,
-        "decode_island_offscreen": decode_island_offscreen,
+        # Hidden conversations are written one line at a time, each speaker with only their own
+        # memory (Julia's call: every contestant remembers everything they were part of, like the
+        # human). island_offscreen still exists for anyone who wants one-call batches back.
+        "island_offscreen": None,
+        "decode_island_offscreen": None,
         "island_reflect": island_reflect,
         "decode_island_reflection": decode_island_reflection,
         "island_vote": island_vote,

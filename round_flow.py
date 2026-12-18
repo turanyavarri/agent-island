@@ -14,7 +14,10 @@ def own_view(state, actor):
     """One actor's context, with no guesses, coaching, notebook or other secrets."""
     return {"notes": {actor: deepcopy(state.get("notes", {}).get(actor, []))},
             "opinions": {actor: deepcopy(state.get("opinions", {}).get(actor, {}))},
-            "transcript": state.get("_heard", {}).get(actor, state["transcript"])[:]}
+            "transcript": state.get("_heard", {}).get(actor, state["transcript"])[:],
+            # public facts, so the agent knows who's still in and who's immune THIS round
+            "round": state.get("round"), "players": list(state.get("players") or []),
+            "pairs": deepcopy(state.get("pairs") or []), "immune_pairs": list(state.get("immune_pairs") or [])}
 
 
 def call(callback, *args, **kwargs):

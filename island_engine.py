@@ -63,6 +63,9 @@ def _batch(state, services, convo, actor):
     shared["confessionals"] = {}
     shared["opinions"] = {}
     shared["memory"] = {}  # one call writes EVERYONE's lines, so nobody's private notepad goes in
+    # ...but the Fire Pit's earlier public talk this afternoon does, marked with who heard each line,
+    # so the people still sitting there carry the conversation on
+    shared["earlier_here"] = island.earlier_room_talk(state, convo)
     raw = _call(services["island_offscreen"], island.conversation_view(convo), shared)
     lines = _call(services["decode_island_offscreen"], raw)
     order = convo["slots"][convo["slot_index"]:]
@@ -182,9 +185,9 @@ def _advance(state, services, player_input, provided):
             text = player_input
         else:
             if "_pending_lines" not in convo and _hidden(state, convo):
-                if not _batch(state, services, convo, actor) and convo["kind"] == "private":
-                    return _blocked(state, "Waiting for agreed off-screen conversation adapters.")
-                # (a hidden Fire Pit without a batch writer is simply written one line at a time)
+                _batch(state, services, convo, actor)
+                # (without a batch writer, a hidden conversation is written one line at a time, like
+                # one you're in: each speaker in their own call, with only their own memory)
             if convo.get("_pending_lines"):
                 line = convo["_pending_lines"][0]
                 if line["speaker"] != actor:

@@ -560,6 +560,7 @@ def agent_view(state, actor):
         "round": state["round"], "clock": state["clock"],
         "settings": state["settings"], "players": sorted(state["players"], key=lambda p: str(state.get("public_order", {}).get(p, p))),
         "pairs": state["pairs"], "rooms": state["rooms"],
+        "immune_pairs": list(state.get("immune_pairs") or []),  # public: who can't be voted out this round
         "transcript": state["_heard"][actor],
         "convos": [conversation_view(convo) for convo in visible],
         "opinions": {actor: state["opinions"].get(actor, {})},
@@ -596,6 +597,26 @@ def action_options(state, actor):
     }
 
 
+def earlier_room_talk(state, convo, limit=None):
+    """The Fire Pit's earlier talk, every round so far (nothing resets between rounds), for continuity:
+    [{"speaker", "text", "heard_by", "round", "clock"}], oldest first. heard_by: who in THIS
+    conversation actually heard that line (they were there then), so nobody recalls talk they missed.
+    Only public Fire Pit lines; private chats never come along. limit: the latest lines only (None: all)."""
+    if convo is None or convo.get("kind") != "group":
+        return []
+    out, now = [], (state.get("round", 0), state.get("clock", 0))
+    for row in state.get("dialogue_log") or []:
+        # (the Fire Pit's talk is logged with scope "room"; "public" kept for older records)
+        if (row.get("room") != convo.get("room") or row.get("scope") not in ("room", "public")
+                or row.get("clock") is None or (row.get("round", 0), row["clock"]) >= now):
+            continue
+        heard_by = [p for p in convo["people"] if p in (row.get("listeners") or []) or p == row.get("speaker")]
+        if heard_by:
+            out.append({"speaker": row["speaker"], "text": row["text"], "heard_by": heard_by,
+                        "round": row.get("round"), "clock": row.get("clock")})
+    return out[-limit:] if limit else out
+
+
 def dialogue_view(state, actor, convo=None):
     """Keep line-call context short: current dialogue and the last two own notes."""
     if convo is not None and not _visible(state, convo, actor):
@@ -613,6 +634,8 @@ def dialogue_view(state, actor, convo=None):
     # wrote. Only their own experience, never anyone else's private history.
     view["memory"] = {"heard": list(state.get("_heard", {}).get(actor, [])),
                       "notes": list(state["notes"].get(actor, []))}
+    # the Fire Pit's earlier hours this afternoon, so a conversation picks up where it left off
+    view["earlier_here"] = [row for row in earlier_room_talk(state, convo) if actor in row["heard_by"]]
     return view
 
 

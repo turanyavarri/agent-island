@@ -652,3 +652,47 @@ class ReflectionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class FirePitContinuityTests(unittest.TestCase):
+    """Whoever stays at the Fire Pit carries its earlier talk this afternoon into the next hour;
+    a newcomer doesn't, and private chats never come along."""
+
+    def test_continuity_from_a_real_hour_at_the_fire_pit(self):
+        """Through the engine itself (the old test wrote records by hand with a scope the engine
+        never used, so the real game passed nothing on): talk at the Fire Pit at noon, everyone stays,
+        and at 1 pm each of them is given the noon talk; someone who wasn't there isn't."""
+        state = place(fixture(), Fire_Pit=["Villain", "Loyalist", "Charmer"])
+        play_hour(state, line=lambda actor, convo: f"{NAMES.get(actor, actor)} at noon.")
+        self.assertEqual(state["clock"], 1)
+        finish_turns(state)  # 1 pm: they're still there, so the Fire Pit talks again
+        fire = next(c for c in state["convos"] if c["kind"] == "group")
+        speaker = island.speaking_order(fire)["current"]
+        earlier = island.dialogue_view(state, speaker, fire)["earlier_here"]
+        self.assertIn("Selena at noon.", [row["text"] for row in earlier])
+        self.assertTrue(all(row["clock"] == 0 for row in earlier))
+        newcomer = island.earlier_room_talk(state, dict(fire, people=["Observer"]))
+        self.assertEqual(newcomer, [])  # Zayn wasn't at the Fire Pit at noon
+
+    def test_earlier_fire_pit_talk_goes_only_to_those_who_heard_it(self):
+        state = fixture()
+        state["clock"] = 2
+        log = state.setdefault("dialogue_log", [])
+        log += [{"round": 1, "clock": 0, "speaker": "Villain", "text": "Noon talk.", "scope": "public",
+                 "listeners": ["Villain", "Loyalist"], "room": "Fire Pit"},
+                {"round": 1, "clock": 1, "speaker": "Loyalist", "text": "One o'clock talk.", "scope": "public",
+                 "listeners": ["Loyalist", "Charmer"], "room": "Fire Pit"},
+                {"round": 1, "clock": 1, "speaker": "Villain", "text": "A secret.", "scope": "private",
+                 "listeners": ["Villain", "Observer"], "room": "Beach"},
+                {"round": 1, "clock": 2, "speaker": "Villain", "text": "Now.", "scope": "public",
+                 "listeners": ["Villain", "Loyalist"], "room": "Fire Pit"}]
+        convo = {"kind": "group", "room": "Fire Pit", "people": ["Villain", "Loyalist", "Paranoid"], "lines": []}
+        rows = island.earlier_room_talk(state, convo)
+        self.assertEqual([(r["text"], r["heard_by"]) for r in rows],
+                         [("Noon talk.", ["Villain", "Loyalist"]), ("One o'clock talk.", ["Loyalist"])])
+        self.assertEqual(island.earlier_room_talk(state, dict(convo, kind="private")), [])  # Fire Pit only
+        import agents
+        text = agents.earlier_here_text(rows, everyone=True)
+        self.assertIn("[heard by: Dylan]", text)
+        self.assertNotIn("A secret.", text)
+        self.assertNotIn("Now.", text)  # this hour's lines are the conversation itself

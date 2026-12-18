@@ -255,3 +255,51 @@ class FeedNavigationTests(unittest.TestCase):
         ns = self.ns([("line", "Caesar: The vote is close.")],
                      state={"settings": {"beats": 4}, "island_citations": {"The vote is close.": 1}})
         self.assertIn("From earlier on the island", ns["feed_record_html"](ns["seen_events"](0)))
+
+
+class WhoIsTypingTests(unittest.TestCase):
+    """The "…" bubble: in Island Time it's the island moving on (or the person speaking next in your
+    own chat), never your partner from the morning's strategy chat."""
+
+    def ns(self, phase, convos=()):
+        partner_chat = {"people": ["You", "Strategist"]}
+        session = Session(state={"convos": list(convos)})
+        return load({"replying_now"}, {"st": SimpleNamespace(session_state=session), "HUMAN_NAME": "You",
+                                       "island": island, "shown_phase": lambda: phase,
+                                       "my_partner_chat": lambda: partner_chat})["replying_now"]
+
+    def test_island_time_shows_the_island_not_your_partner(self):
+        self.assertEqual(self.ns("island_hour")(), "Island")
+        self.assertEqual(self.ns("last_call")(), "Island")
+
+    def test_your_own_chat_shows_whoever_speaks_next(self):
+        convo = {"people": ["Villain", "You"], "status": "active", "kind": "private",
+                 "slots": ["Villain", "You", "Villain", "You"], "slot_index": 0}
+        self.assertEqual(self.ns("island_hour", [convo])(), "Villain")
+
+    def test_the_partner_chat_still_shows_your_partner(self):
+        self.assertEqual(self.ns("partner_chat")(), "Strategist")
+        self.assertIsNone(self.ns("vote")())
+
+
+class FirePitCarriesOnTests(unittest.TestCase):
+    def test_earlier_fire_pit_talk_you_heard_shows_across_rounds(self):
+        import html
+        feed = [("line", "Abel: Round one."), ("line", "Dylan: Private bit."), ("line", "Selena: Earlier today."),
+                ("line", "Hailey: Right now.")]
+        meta = {0: {"id": 1, "kind": "line", "scope": "public", "room": "Fire Pit", "round": 1, "clock": 2},
+                1: {"id": 2, "kind": "line", "scope": "private", "room": "Beach", "round": 1, "clock": 2},
+                2: {"id": 3, "kind": "line", "scope": "public", "room": "Fire Pit", "round": 2, "clock": 0},
+                3: {"id": 4, "kind": "line", "scope": "public", "room": "Fire Pit", "round": 2, "clock": 1}}
+        state = {"round": 2, "clock": 1, "settings": {"beats": 6}}
+        session = Session(feed=feed, feed_meta=meta, shown=len(feed), state=state)
+        ns = load({"earlier_fire_pit_html", "seen_events", "feed_hour_label"},
+                  {"st": SimpleNamespace(session_state=session), "esc": html.escape,
+                   "line_html": lambda t, **k: f"[{t}]",
+                   "human": SimpleNamespace(island_clock=lambda v: f"h{v['clock']}")})
+        out = ns["earlier_fire_pit_html"](state)
+        self.assertIn("[Abel: Round one.]", out)  # last round's Fire Pit: still there
+        self.assertIn("Round 1 · h2", out)
+        self.assertIn("[Selena: Earlier today.]", out)
+        self.assertNotIn("Private bit", out)  # never a private chat
+        self.assertNotIn("Right now", out)  # this hour is the conversation itself

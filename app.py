@@ -742,8 +742,13 @@ def inject_css():
 .ai-wish-pair span {{ color: #d0465c; font-size: 1.4rem; }}
 .st-key-panel_wish_board [data-testid="stExpander"] summary {{ padding: 4px 10px; }}
 .st-key-panel_wish_board [data-testid="stExpander"] {{ margin: 0; }}
-.ai-wish-quote {{ font-size: .78rem; line-height: 1.4; margin: 8px 0 4px; color: var(--ink);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }}
+.ai-wish-quote {{ font-size: .78rem; line-height: 1.4; margin: 6px 0 4px; color: var(--ink); }}  /* Caesar's whole line, never cut */
+/* smaller "View interview" and "Choose", so the whole read fits on each card */
+.st-key-panel_wish_board [data-testid="stExpander"] summary {{ padding: 2px 8px !important; min-height: 0 !important; }}
+.st-key-panel_wish_board [data-testid="stExpander"] summary p {{ font-size: .78rem !important; }}
+[class*="st-key-wish_card_"] button[data-testid^="stBaseButton"] {{ min-height: 1.8rem !important; padding: 1px 8px !important; }}
+[class*="st-key-wish_card_"] button[data-testid^="stBaseButton"] p {{ font-size: .85rem !important; }}
+[class*="st-key-wish_card_"] [data-testid="stVerticalBlock"] {{ gap: .35rem; }}
 .ai-wish-read {{ font-size: .75rem; color: #5a3d1c; margin-bottom: 4px; }}
 .ai-met {{ display: flex; gap: 8px; align-items: flex-start; margin: 0 0 8px; font-size: .84rem; }}
 .ai-met-list {{ display: flex; flex-direction: column; gap: 4px; }}
@@ -753,8 +758,7 @@ def inject_css():
 .ai-met.next {{ opacity: .55; }}
 .ai-met.next .ai-bub-tile {{ filter: grayscale(.8); }}
 .ai-met .ai-bub-tile {{ width: 40px; height: 40px; flex-basis: 40px; }}
-.ai-met-line {{ font-size: .76rem; color: #5a3d1c; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical; overflow: hidden; }}
+.ai-met-line {{ font-size: .76rem; color: #5a3d1c; line-height: 1.35; }}  /* Caesar's whole first impression, never cut */
 /* speech bubbles: faces on the left, yours on the right */
 .ai-bub-pro {{ font-weight: 400; opacity: .7; font-size: .9em; }}
 .ai-bub-row {{ display: flex; gap: 8px; align-items: flex-end; margin: 0 0 8px; }}
@@ -783,6 +787,8 @@ def inject_css():
 .ai-sys span {{ display: inline-block; font-size: .74rem; color: #6b4a22; background: #efe0bd; padding: 2px 10px;
   border-radius: 10px; }}
 .ai-dots {{ display: flex; gap: 4px; padding: 6px 2px; }}
+.ai-sys .ai-dots {{ display: inline-flex; padding: 0 0 0 4px; vertical-align: middle; }}
+.ai-sys .ai-dots i {{ width: 5px; height: 5px; }}
 .ai-dots i {{ width: 7px; height: 7px; background: #6b4a22; border-radius: 50%; animation: ai-dot 1s infinite ease-in-out; }}
 .ai-dots i:nth-child(2) {{ animation-delay: .15s; }}
 .ai-dots i:nth-child(3) {{ animation-delay: .3s; }}
@@ -891,6 +897,7 @@ def inject_css():
 .ai-read-title {{ font-family: 'Pixelify Sans', sans-serif; font-size: .74rem; letter-spacing: .08em; text-transform: uppercase;
   color: var(--teal); margin-right: 6px; }}
 .ai-read-hint + .ai-read-hint::before {{ content: "·"; margin: 0 6px; color: #8a6d45; }}
+.st-key-panel_chat .ai-read {{ margin: 4px 0 6px; }}
 [data-testid="stMain"] .st-key-here_head button[data-testid^="stBaseButton"] {{ border: none !important; box-shadow: none !important;
   background: transparent !important; min-height: 0 !important; height: auto !important; padding: 0 2px !important; }}
 .st-key-here_head button p {{ font-size: .74rem !important; text-decoration: underline; color: var(--rust-dark); }}
@@ -900,6 +907,14 @@ def inject_css():
 .st-key-panel_room div:has(> .ai-feed-phase) {{ display: none; }}
 /* on your turn the room's list takes only what it holds, leaving the space to the Your Turn box */
 .st-key-panel_room:has(.st-key-acts_here) .ai-scroll {{ min-height: 0 !important; }}
+/* a long conversation (and the Fire Pit's earlier talk above it) scrolls inside its box: the message box,
+   Send, Pass and End chat always stay in view */
+@media (min-width: 920px) and (min-height: 600px) {{
+  .st-key-stage_island .st-key-panel_chat .ai-chat {{ max-height: calc(100vh - var(--ai-chrome) - 230px) !important; }}
+  .st-key-stage_island .st-key-panel_chat:has(textarea) .ai-chat {{ max-height: calc(100vh - var(--ai-chrome) - 360px) !important; }}
+  .st-key-stage_island .st-key-panel_chat:has(.ai-read) .ai-chat {{ max-height: calc(100vh - var(--ai-chrome) - 258px) !important; }}
+  .st-key-stage_island .st-key-panel_chat:has(.ai-read):has(textarea) .ai-chat {{ max-height: calc(100vh - var(--ai-chrome) - 388px) !important; }}
+}}
 /* MAP FIT: every face, name, star, seat count, YOU tag and "talking" line stays inside its card,
    even with all eight contestants in one room */
 @media (min-width: 920px) and (min-height: 600px) {{
@@ -1271,6 +1286,8 @@ def line_html(line, new=False, note="", dim=False, right_speaker=None):
 
 def typing_html(person=None):
     """The "…" bubble shown while the next line is being written (person: who's replying, if known)."""
+    if person == "Island":  # the island's own narration: a small centred note, no face
+        return "<div class='ai-sys typing'><span>Island <span class='ai-dots'><i></i><i></i><i></i></span></span></div>"
     kind = " host" if person == "Caesar" else ""
     return (f"<div class='ai-bub-row typing{kind}'>{bubble_face(person)}<div class='ai-bub'>"
             "<div class='ai-dots'><i></i><i></i><i></i></div></div></div>")
@@ -1304,7 +1321,12 @@ def replying_now():
         if HUMAN_NAME in (convo.get("people") or []) and convo.get("status") == "active":
             who = island.speaking_order(convo)["current"]
             return who if who and who != HUMAN_NAME else None
-    convo = my_partner_chat()
+    phase = shown_phase()
+    if phase in ("island_hour", "last_call", "talk"):
+        return "Island"  # turns, moves and other people's chats: the island moves on, nobody is "typing" to you
+    if phase not in ("partner_chat", "vote_huddle"):
+        return None
+    convo = my_partner_chat()  # (the partner chat is kept after it ends, so only during its own phase)
     if convo and HUMAN_NAME in (convo.get("people") or []):
         others = [p for p in convo["people"] if p != HUMAN_NAME]
         if len(others) == 1:
@@ -1665,18 +1687,25 @@ HAND_ICON = ("<svg aria-hidden='true' width='12' height='12' viewBox='0 0 24 24'
              "<path d='M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15'/></svg>")
 
 
-def island_insights_html():
-    """Your turn in Island Time: (Caesar's helping hand, THE ISLAND'S READ ON YOU) as html, either
-    one "" when there's nothing to say. The read: how the people near you seem to feel about you, in
-    words, at most two, never a number. Both from what's already known: no AI call, nothing hidden."""
-    state, names = st.session_state.state, st.session_state.services["names"]
-    tip = casting_board.helping_hand(state, names)
-    hints = screen_extras.relationship_hints(state, names)
-    help_html = (f"<div class='ai-help-line'><span class='ai-help-badge'>{HAND_ICON}{esc(show_words.HELPING_HAND)}</span> "
-                 f"{esc(tip)}</div>") if tip else ""
-    read_html = (f"<div class='ai-read'><span class='ai-read-title'>The Island's Read on You</span> "
-                 + " ".join(f"<span class='ai-read-hint'>{esc(h)}</span>" for h in hints) + "</div>") if hints else ""
-    return help_html, read_html
+def helping_hand_html():
+    """Your turn in Island Time: Caesar's helping hand as html ("" when there's nothing to say).
+    Action advice, so it's for your turn only."""
+    tip = casting_board.helping_hand(st.session_state.state, st.session_state.services["names"])
+    return (f"<div class='ai-help-line'><span class='ai-help-badge'>{HAND_ICON}{esc(show_words.HELPING_HAND)}</span> "
+            f"{esc(tip)}</div>") if tip else ""
+
+
+def read_on_you_html():
+    """THE ISLAND'S READ ON YOU as html, all through Island Time ("" when there's nothing to say):
+    how the people here with you seem to feel about you, in words, at most two, never a number.
+    Who you're talking with comes first. Hidden when you're alone or on the jury. From what's
+    already known: no AI call, nothing hidden revealed."""
+    state = st.session_state.state
+    if HUMAN_NAME not in state.get("players", []):
+        return ""
+    hints = screen_extras.relationship_hints(state, st.session_state.services["names"])
+    return (f"<div class='ai-read'><span class='ai-read-title'>The Island's Read on You</span> "
+            + " ".join(f"<span class='ai-read-hint'>{esc(h)}</span>" for h in hints) + "</div>") if hints else ""
 
 
 def feed_sections():
@@ -2534,7 +2563,11 @@ def next_label():
         on_stage = casting_board.interview_on_stage(order, logs, seen) if seen and order else None
         if on_stage:
             current, count = on_stage
-            if count >= len(logs.get(current) or []):  # this interview is over
+            # over when every line of it is on screen AND the engine has moved on to the next person
+            # (the log grows a line at a time, so "all of the log shown" alone isn't the end: with
+            # the intro and question shown, the answer and Caesar's reaction just aren't written yet)
+            finished = state.get("phase") != "intro" or order.index(current) < int(state.get("turn_index") or 0)
+            if finished and count >= len(logs.get(current) or []):  # this interview is over
                 after = order[order.index(current) + 1:]
                 if not after:
                     return "Continue ▸"
@@ -2952,8 +2985,9 @@ def room_view(moment):
     privacy = ("Public: everyone sitting here talks together and hears everything." if room == "Fire Pit"
                else "You hear what's said in this room, never other people's private chats.")
     # Your turn: Caesar's helping hand takes the "who's here" line (his tip says who's here and what
-    # you could do), and THE ISLAND'S READ ON YOU sits under the picture
-    help_tip, read = (island_insights_html() if moment["my_turn"] else ("", ""))
+    # you could do). THE ISLAND'S READ ON YOU sits under the picture whenever someone's here with you
+    help_tip = helping_hand_html() if moment["my_turn"] else ""
+    read = read_on_you_html() if moment["playing"] else ""
     with st.container(key="panel_room"):
         st.markdown(f"<div class='ai-room-head'><span class='ai-h' style='margin:0;font-size:1.3rem'>"
                     f"{ROOM_ICON.get(room, '')} The {esc(room or 'island')}</span>"
@@ -3143,6 +3177,26 @@ def revealed_convo_lines(convo):
     return lines
 
 
+def earlier_fire_pit_html(state):
+    """The Fire Pit talk you heard before this hour, every round (nothing resets between rounds),
+    under small "Earlier here" headings: from the events' own records, only what you were there for
+    (or watched as a juror) and have already been shown."""
+    earlier, last = "", None
+    now = (state.get("round", 0), state.get("clock", 0))
+    for _, kind, text, meta in seen_events():
+        if not (meta and meta.get("kind") == "line" and meta.get("room") == "Fire Pit"
+                and meta.get("scope") in ("public", "watched") and meta.get("clock") is not None
+                and (meta.get("round", 0), meta["clock"]) < now):
+            continue
+        stamp = (meta.get("round", 0), meta["clock"])
+        if stamp != last:
+            last = stamp
+            earlier += (f"<div class='ai-kicker' style='margin:6px 0 2px'>Earlier here · "
+                        f"{'' if stamp[0] == now[0] else f'Round {stamp[0]} · '}{esc(feed_hour_label(stamp[1]))}</div>")
+        earlier += line_html(text)
+    return earlier
+
+
 def show_conversation(convo):
     """A conversation you're in, in the room panel's place: the Fire Pit's public conversation or a
     private chat. Same pattern for both: who hears it, the speaking order, the lines, your messages
@@ -3167,12 +3221,17 @@ def show_conversation(convo):
     opened = [text for _, text, meta in this_hour_here(convo["room"])
               if meta and meta.get("kind") == "notice" and set(meta.get("people") or []) == set(convo["people"])]
     body = "".join(line_html(line) for line in opened + revealed_convo_lines(convo)) or (
-        "<div class='ai-empty'>Nobody has said anything yet.</div>")
+        "<div class='ai-empty'>Nobody has said anything yet this hour.</div>")
+    if group:  # the Fire Pit carries on, every round (nothing resets): what you heard here before, faded, above
+        earlier = earlier_fire_pit_html(state)
+        if earlier:  # (heard, so not the replay's "unheard" look: just faded)
+            body = (f"<div style='opacity:.7'>{earlier}</div>"
+                    "<div class='ai-kicker' style='margin:8px 0 2px'>This hour</div>" + body)
     with st.container(key="panel_chat"):
         st.markdown(
             f"<div class='ai-chat-head'>{face}<div style='flex:1'><div class='ai-h' style='margin:0;font-size:1.15rem'>{title}</div>"
             f"<div class='ai-tip' style='margin:0'>{'🔥' if group else '🔒'} {who}</div></div></div>"
-            + speaking_order_html(convo)
+            + speaking_order_html(convo) + read_on_you_html()
             + f"<div class='ai-scroll ai-chat'><div>{body}</div></div>", unsafe_allow_html=True)
         typing_slot()  # the "…" bubble of whoever is writing appears here
         with st.container(key="chat_bottom"):  # anchored at the bottom of the panel
@@ -3381,7 +3440,8 @@ def partner_wish_board():
     board, side = st.columns([3.3, 1.3], gap="medium")
     with board, st.container(key="panel_wish_board"):
         st.markdown("<div class='ai-h' style='margin:0'>Choose your potential partner</div>"
-                    "<div class='ai-tip'>Based on your interviews, who would you like to team up with?</div>",
+                    "<div class='ai-tip'>Based on your interviews, who would you like to team up with? "
+                    "More on everyone on the casting board (<b>Cast</b>, at the top).</div>",
                     unsafe_allow_html=True)
         for row_start in range(0, len(candidates), 3):
             for column, person in zip(st.columns(3), candidates[row_start:row_start + 3]):
@@ -3788,26 +3848,27 @@ def first_impressions():
     with st.container(key="panel_turn"):
         card_heading("First impressions", "The cast")
         rows = ""
-        # Everyone in interview order: the people you've met with their first line, whoever is on stage
-        # now, and the rest greyed out until their turn (names and faces only: nothing said yet).
+        # Everyone in interview order, you included: the people you've met with Caesar's whole first
+        # impression (it's short: never cut off), whoever is on stage now, and the rest greyed
+        # out until their turn (names and faces only: nothing said yet).
         for person in order:
-            if person == HUMAN_NAME:
-                continue
             name = name_of(person)
+            you = person == HUMAN_NAME
+            label = "You" if you else name
             if person in met:
                 card = cards.get(name, {})
-                said = [line.partition(": ")[2] for line in (card.get("profile") or {}).get("interview", [])
-                        if line.startswith(name + ": ")]
-                line = (card.get("read") if not same_read else "") or (said[0] if said else "")
-                status, note = "met", line
+                status, note = "met", ("You've been interviewed" if you else
+                                       (card.get("read") if not same_read else "") or "Interviewed")
             elif person == now:
                 status, note = "now", "On stage now"
             else:
-                status, note = "next", "Not interviewed yet"
-            rows += (f"<div class='ai-met {status}'>{bubble_face(person)}<div><b>{esc(name)}</b> "
+                status, note = "next", "Your interview is coming up" if you else "Not interviewed yet"
+            rows += (f"<div class='ai-met {status}{' me' if you else ''}'>{bubble_face(person)}<div><b>{esc(label)}</b> "
                      f"<span class='ai-note'>{esc(card_pronouns(name))}</span>"
                      + (f"<div class='ai-met-line'>{esc(note)}</div>" if note else "") + "</div></div>")
-        st.markdown(f"<div class='ai-met-list'>{rows}</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='ai-met-list'>{rows}</div>"
+                    "<div class='ai-tip' style='margin:6px 0 0'>More on everyone, with Caesar's notes, on the "
+                    "casting board: open <b>Cast</b> at the top.</div>", unsafe_allow_html=True)
 
 
 def waiting_card():

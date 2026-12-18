@@ -1372,6 +1372,10 @@ def _step(state, services, player_input=NO_INPUT):
         state["transcript"].append(
             f"Game: {official}"
         )
+        # everyone heard it announced at the bonfire: it goes in every contestant's memory too, so
+        # nobody keeps talking about last round's immunity as if it still held
+        for heard in state.get("_heard", {}).values():
+            heard.append(f"Game: {official}")
         state["events"].append(official)
 
         state["round_history"].append({

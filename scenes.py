@@ -292,10 +292,12 @@ SCENE_CSS = """
   position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); z-index: 1; }
 .ai-scene-person:has(.ai-partner-mark) .ai-scene-tag { bottom: calc(100% + 8px); }  /* clear of the partner's star */
 .ai-scene-say { position: absolute; top: 8px; max-width: 58%; background: #fffaf0; border: 2px solid var(--line);
-  box-shadow: 2px 2px 0 rgba(42,26,12,.35); padding: 4px 9px 5px; z-index: 2;
-  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  box-shadow: 2px 2px 0 rgba(42,26,12,.35); padding: 4px 9px 5px; z-index: 2; }
 .ai-scene-say.left { left: 10px; } .ai-scene-say.right { right: 10px; } .ai-scene-say.center { left: 50%; transform: translateX(-50%); }
-.ai-scene-say .ai-bub-text { font-size: .8rem; line-height: 1.35; }
+/* a long line is cut after three lines of its words (the name sits above); the cut is inside the
+   text itself, so no half-line ever shows under the bubble. The whole line is in the list below. */
+.ai-scene-say .ai-bub-text { font-size: .8rem; line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ai-scene-label { position: absolute; top: 6px; left: 8px; font-family: 'Pixelify Sans', sans-serif; font-size: .7rem;
   letter-spacing: 1px; text-transform: uppercase; color: var(--ink); background: var(--cream); border: 2px solid var(--line);
   padding: 0 6px; z-index: 1; }

@@ -107,7 +107,7 @@ class UnifiedAdapterTests(unittest.TestCase):
                 raise AssertionError("Invalid hidden dialogue accepted.")
         ''')
 
-    def test_reflection_retains_julias_history_cap_and_own_private_data(self):
+    def test_reflection_gets_its_whole_memory_and_only_its_own_private_data(self):
         self.run_contract('''
         view = {"transcript": [f"Line {i}" for i in range(100)],
                 "opinions": {"Charmer": {"You": 2}, "Villain": {"You": -5}},
@@ -115,7 +115,7 @@ class UnifiedAdapterTests(unittest.TestCase):
         with patch.object(agents, "agent_reflect", return_value={"opinions": {}, "note": "Remember."}) as reflect:
             adapters.island_reflect("Charmer", view)
         args = reflect.call_args.args
-        assert args[1] == view["transcript"][-40:]
+        assert args[1] == view["transcript"]  # all of it now (Julia's call), still only their own
         assert args[3] == ["OWN"] and args[4] == {"You": 2}
         assert "OTHER-SECRET" not in str(args)
         ''')
@@ -192,3 +192,159 @@ class UnifiedAdapterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class LastWordTests(unittest.TestCase):
+    """Agents know when a message is their last word in the conversation this hour."""
+
+    def prompt_for(self, agent, convo):
+        import agents
+        seen = {}
+        def capture(instructions, question, **kwargs):
+            seen["q"] = question
+            return "Fine."
+        with patch.object(agents, "ask_ai", side_effect=capture):
+            agents.agent_say(agent, convo, {}, may_pass=True)
+        return seen["q"]
+
+    def test_the_last_line_of_the_chat_asks_no_question(self):
+        convo = {"people": ["Villain", "You"], "room": "Beach", "lines": ["Selena: Hi.", "Julia: Hey.", "Selena: So?"],
+                 "slots": ["Villain", "You", "Villain", "You"], "slot_index": 3}
+        self.assertIn("THIS IS THE LAST LINE OF THIS CHAT", self.prompt_for("Villain", dict(convo, slots=["You", "Villain", "You", "Villain"])))
+
+    def test_your_second_message_is_your_last_word_even_if_they_reply(self):
+        convo = {"people": ["Chaos Agent", "You"], "room": "Beach", "lines": ["Hailey: Hi.", "Julia: Hey."],
+                 "slots": ["Chaos Agent", "You", "Chaos Agent", "You"], "slot_index": 2}
+        q = self.prompt_for("Chaos Agent", convo)
+        self.assertIn("THIS IS YOUR LAST MESSAGE IN THIS CONVERSATION THIS HOUR", q)
+        self.assertNotIn("THIS IS THE LAST LINE OF THIS CHAT", q)
+
+    def test_a_first_message_gets_no_closing_note(self):
+        convo = {"people": ["Chaos Agent", "You"], "room": "Beach", "lines": [],
+                 "slots": ["Chaos Agent", "You", "Chaos Agent", "You"], "slot_index": 0}
+        q = self.prompt_for("Chaos Agent", convo)
+        self.assertNotIn("LAST MESSAGE", q)
+        self.assertNotIn("LAST LINE", q)
+
+    def test_the_fire_pits_second_pass_is_everyones_last_word(self):
+        order = ["Villain", "Loyalist", "You"]
+        convo = {"people": order, "room": "Fire Pit", "kind": "group", "lines": ["Selena: A.", "Dylan: B.", "Julia: C."],
+                 "slots": order * 2, "slot_index": 3}
+        self.assertIn("LAST MESSAGE IN THIS CONVERSATION", self.prompt_for("Villain", convo))
+        self.assertIn("THIS IS THE LAST LINE", self.prompt_for("Villain", dict(convo, slot_index=5, slots=["Loyalist", "You", "Villain"] * 2)))
+
+
+class FirePitMemoryPromptTests(unittest.TestCase):
+    def test_a_fire_pit_speaker_hears_where_the_talk_left_off(self):
+        import agents
+        seen = {}
+        def capture(instructions, question, **kwargs):
+            seen["q"] = question
+            return "Fine."
+        convo = {"people": ["Villain", "Loyalist"], "room": "Fire Pit", "kind": "group", "lines": [],
+                 "slots": ["Villain", "Loyalist"] * 2, "slot_index": 0}
+        view = {"earlier_here": [{"speaker": "Loyalist", "text": "We should watch Abel.", "heard_by": ["Villain", "Loyalist"], "clock": 0}]}
+        with patch.object(agents, "ask_ai", side_effect=capture):
+            agents.agent_say("Villain", convo, view, may_pass=True)
+        self.assertIn("EARLIER AT THE FIRE PIT", seen["q"])
+        self.assertIn("Dylan: We should watch Abel.", seen["q"])
+        with patch.object(agents, "ask_ai", side_effect=capture):  # a private chat never gets it
+            agents.agent_say("Villain", dict(convo, room="Beach", kind="private"), view, may_pass=True)
+        self.assertNotIn("EARLIER AT THE FIRE PIT", seen["q"])
+
+
+class ImmunityIsCurrentTests(unittest.TestCase):
+    """Playtest: in round 2's check-in Taylor said Selena and Dylan were "both immune this round".
+    Their immunity was round 1's, and the elimination that ended it never reached her memory."""
+
+    def test_the_check_in_view_says_who_is_immune_now(self):
+        import agents
+        import round_flow
+        state = {"round": 2, "players": ["You", "Strategist", "Villain", "Loyalist"],
+                 "pairs": [("You", "Strategist"), ("Villain", "Loyalist")], "immune_pairs": [],
+                 "transcript": [], "notes": {}, "opinions": {},
+                 "_heard": {"Strategist": ["Game: IMMUNITY: Selena & Dylan"]}}  # an old line, nothing since
+        text = agents.game_progress(round_flow.own_view(state, "Strategist"))
+        self.assertIn("Nobody has immunity this round", text)
+        self.assertNotIn("Immune this round: Selena", text)
+
+    def test_island_views_carry_this_rounds_immunity(self):
+        import island
+        import test_island
+        state = test_island.fixture()
+        state["immune_pairs"] = []
+        self.assertEqual(island.agent_view(state, "Villain")["immune_pairs"], [])
+
+
+class JuryTalkWordsTests(unittest.TestCase):
+    """Playtest: Taylor said "I'm voting Abel & Justin" meaning they should win, while the player's
+    ballot sends a pair home. The jury's talk now says both halves."""
+
+    def test_deliberation_explains_the_send_home_vote(self):
+        import agents
+        seen = {}
+        def capture(instructions, question, **kwargs):
+            seen["q"] = question
+            return "Fine."
+        convo = {"people": ["Strategist", "You"], "lines": []}
+        with patch.object(agents, "ask_ai", side_effect=capture):
+            agents.agent_deliberation_line("Strategist", convo, {}, [("Charmer", "Paranoid"), ("Villain", "Loyalist")],
+                                           ["Abel & Justin: We fought.", "Selena & Dylan: We planned."])
+        self.assertIn("SEND ONE finalist pair HOME, and the other pair WINS", seen["q"])
+        self.assertIn("never just", seen["q"])
+
+
+class PlayerIntroStyleTests(unittest.TestCase):
+    """The player's intro is told like everyone else's (live AI), from their own fact only."""
+
+    def test_the_fun_fact_is_retold_in_the_same_shape(self):
+        import agents, llm
+        seen = {}
+        def write(instructions, prompt, **kwargs):
+            seen["p"] = prompt
+            return "Hi, I'm Julia, and I've broken my foot three times, which says plenty about how I commit to things."
+        with patch.object(llm, "FAKE_AI", False), patch.object(agents, "ask_ai", side_effect=write), \
+                patch.dict(agents.SHOW_NAMES, {"You": "Julia"}):
+            line = agents.player_self_intro("I've broken my foot three times", ["Leader", "Talker"])
+        self.assertTrue(line.startswith("Hi, I'm Julia, and"))
+        self.assertIn("broken my foot three times", seen["p"])
+        self.assertIn("don't invent new events", seen["p"])
+
+    def test_without_a_live_ai_or_on_a_bad_reply_it_keeps_the_plain_line(self):
+        import agents, llm
+        with patch.dict(agents.SHOW_NAMES, {"You": "Julia"}):
+            self.assertEqual(agents.player_self_intro("I've broken my foot three times"),
+                             "Hi, I'm Julia, and I've broken my foot three times.")  # simulated replies
+            with patch.object(llm, "FAKE_AI", False), patch.object(agents, "ask_ai", return_value=""):
+                self.assertEqual(agents.player_self_intro("I've broken my foot three times"),
+                                 "Hi, I'm Julia, and I've broken my foot three times.")
+
+
+class DecisionsSeeAllTheirMemoryTests(unittest.TestCase):
+    """Votes, reflections and the jury vote get everything the contestant heard, not the last few lines."""
+
+    def capture(self, call):
+        import agents
+        seen = {}
+        def answer(instructions, question, **kwargs):
+            seen["q"] = question
+            return "VOTE: 0"
+        with patch.object(agents, "ask_ai", side_effect=answer), \
+                patch.object(agents, "ask_ai_json", side_effect=lambda i, q, **k: seen.update(q=q) or {"opinions": {}, "note": "x"}):
+            call()
+        return seen["q"]
+
+    def test_the_jury_vote_remembers_the_first_line_of_the_game(self):
+        import agents
+        heard = ["Abel: The very first promise."] + [f"Zayn: filler {i}" for i in range(60)]
+        q = self.capture(lambda: agents.agent_jury_vote("Strategist", heard, [("Charmer", "Paranoid"), ("Villain", "Loyalist")]))
+        self.assertIn("The very first promise.", q)
+
+    def test_votes_and_reflections_get_the_whole_memory(self):
+        import adapters
+        heard = ["Abel: The very first promise."] + [f"Zayn: filler {i}" for i in range(60)]
+        view = {"transcript": heard, "pairs": [("Charmer", "Paranoid"), ("Villain", "Loyalist"), ("You", "Strategist")],
+                "immune_pairs": [], "opinions": {"Strategist": {"Charmer": 0}}, "notes": {"Strategist": []},
+                "confessionals": {"Strategist": ""}}
+        self.assertEqual(adapters.heard(view), heard)
+        q = self.capture(lambda: adapters.island_reflect("Strategist", view))
+        self.assertIn("The very first promise.", q)

@@ -687,15 +687,41 @@ def _intro_sentence(name, fact):
 
 def player_self_intro(fun_fact=None, player_picks=None):
     """The human's line 1, from their casting answers: their fun fact if they gave one,
-    otherwise their this-or-that picks. No extra typing."""
+    otherwise their this-or-that picks. No extra typing.
+    Playtest: a bare "Hi, I'm Julia, and I've broken my foot three times." stood out next to the
+    AI contestants' playful little stories, and two of them named her as the human because of it.
+    So with a live AI the fact is retold in the same shape, length and tone as theirs: the same
+    fact (nothing new is invented about the player), just told the way the others tell theirs."""
     name = SHOW_NAMES.get("You", "You")  # set_player_name() fills this in the real game
-    if fun_fact and str(fun_fact).strip():
-        return _intro_sentence(name, fun_fact)
     picks = [str(p).strip() for p in (player_picks or []) if str(p).strip()]
-    if picks:
-        described = picks[0] if len(picks) == 1 else ", ".join(picks[:-1]) + " and " + picks[-1]
-        return _intro_sentence(name, f"people say I'm {described}")
-    return _intro_sentence(name, "")
+    plain = (_intro_sentence(name, fun_fact) if fun_fact and str(fun_fact).strip() else
+             _intro_sentence(name, "people say I'm " + (picks[0] if len(picks) == 1 else
+                                                         ", ".join(picks[:-1]) + " and " + picks[-1])) if picks else
+             _intro_sentence(name, ""))
+    import llm
+    if llm.FAKE_AI or not ((fun_fact and str(fun_fact).strip()) or picks):
+        return plain
+    prompt = (
+        "It's opening day of a reality show. Each contestant introduces themselves to the whole island in ONE "
+        f"sentence, in exactly this shape:\n\"Hi, I'm {name}, and <one fun fact about you>.\"\n\n"
+        "The other contestants' intros are playful little stories under 22 words, like \"Hi, I'm Zayn, and as a kid I "
+        "once talked my way out of a locked school office by convincing the janitor he'd already given me the key.\"\n\n"
+        f"Write {name}'s intro in that same style and length, in first person, from what they told the casting team:\n"
+        + (f"Their fun fact: {str(fun_fact).strip()}\n" if fun_fact and str(fun_fact).strip() else "")
+        + (f"How they describe themselves: {', '.join(picks)}\n" if picks else "")
+        + "Keep their fact true: you may give it a playful, personal turn of phrase, but don't invent new events, "
+        "people, places or details they didn't give. Under 22 words. Reply with only the sentence."
+    )
+    try:
+        reply = clean_line("You", ask_ai(f"You write one line for {name}, a contestant on a reality show.", prompt,
+                                         max_tokens=LINE_TOKENS) or "")
+    except Exception:
+        return plain
+    if not reply or reply == "..." or len(reply.split()) > 34:
+        return plain
+    if not reply.lower().startswith(SELF_INTRO_START.lower()):
+        reply = f"{SELF_INTRO_START}{name}, and {reply[0].lower() + reply[1:]}"
+    return reply
 
 
 def agent_self_intro(name, bio="", fun_fact=None, player_picks=None, rng=random):
@@ -949,7 +975,7 @@ MAX_NOTES = 6
 
 # Turns an agent's notes into a block of text for its prompt.
 # Returns "" if there are no notes yet (like in round 1).
-MEMORY_LINES = 30   # how much of their notepad a contestant rereads before speaking
+MEMORY_LINES = None  # how much of their notepad a contestant rereads before speaking: all of it
 MEMORY_LINE_CHARS = 280
 
 
@@ -981,14 +1007,14 @@ def memory_text(heard, notes, exclude=()):
     heard = [str(line) for line in heard or [] if line not in exclude]
     intros = [line for line in heard if f": {SELF_INTRO_START}" in line][:8]  # every intro is forced into this shape
     rest = [line for line in heard if line not in intros]
-    cut = len(rest) > MEMORY_LINES
-    rest = rest[-MEMORY_LINES:]
-    trim = trim_memory_line
+    cut = bool(MEMORY_LINES) and len(rest) > MEMORY_LINES
+    if cut:
+        rest = rest[-MEMORY_LINES:]
+    trim = lambda line: line  # whole lines: everything they heard, as it was said (Julia's call)
     if not (intros or rest or notes):
         return ""
-    out = ("\n\nYOUR MEMORY OF THE GAME (only what you personally heard or saw; nobody else can see this). "
-           "Long lines are shortened here and marked [...]: the speaker said more, they did not stop or cut "
-           "themselves off, so never treat a [...] as something they said or didn't say:")
+    out = ("\n\nYOUR MEMORY OF THE GAME (everything you personally heard or saw, word for word; nobody else "
+           "can see this):")
     if intros:
         out += "\nHow everyone introduced themselves:\n" + "\n".join(trim(line) for line in intros)
     if rest:
@@ -1198,10 +1224,46 @@ def last_line_note(remaining):
             "wait for an answer. Close it out: a decision, a promise, a warning or a parting shot.")
 
 
+def closing_note(agent, after, others):
+    """after: who speaks after this line this hour, in order. Nobody: the very last line (no
+    questions). Others but not you: your last word, and they may get one reply."""
+    if not after:
+        return last_line_note(1)
+    if agent in after:
+        return ""
+    replies = [SHOW_NAMES.get(p, p) for p in dict.fromkeys(after) if p in others]
+    who = names_text([p for p in dict.fromkeys(after) if p in others]) if replies else "the others"
+    return (f"\n\nTHIS IS YOUR LAST MESSAGE IN THIS CONVERSATION THIS HOUR: {who} may answer once more, "
+            "but you won't get to respond. Don't leave anything you need answered hanging: make your point, "
+            "a promise or a request they can act on later.")
+
+
 PASS_NOTE = ("\n\nYou don't have to talk: if your personality would honestly stay quiet right now, reply "
              "with exactly PASS instead.")
 END_NOTE = (" If you'd rather walk out of this private chat now, reply with exactly END "
             "(the other person will notice).")
+
+
+def earlier_here_text(rows, everyone=False):
+    """The Fire Pit's earlier talk this afternoon, for continuity. everyone=True (one call writes the
+    whole conversation): each line says who here heard it, and only they may refer to it."""
+    if not rows:
+        return ""
+    def line(row):
+        said = f"{SHOW_NAMES.get(row['speaker'], row['speaker'])}: {row['text']}"
+        return said + (f"  [heard by: {names_text(row['heard_by'])}]" if everyone else "")
+    head = ("\n\nEARLIER AT THE FIRE PIT (" + ("each line says who here heard it; only they can "
+            "refer to it, and anyone who just arrived didn't hear it" if everyone else "you were here for this")
+            + "). Pick the conversation up from there when it fits; don't repeat it:")
+    out, when = head, None
+    for row in rows:  # a small heading for each Island Time hour (rounds carry on, nothing resets)
+        stamp = (row.get("round"), row.get("clock"))
+        if stamp != when and row.get("clock") is not None:
+            when = stamp
+            out += (f"\n[Round {row['round']} · hour {row['clock'] + 1}]" if row.get("round")
+                    else f"\n[Hour {row['clock'] + 1}]")
+        out += "\n" + line(row)
+    return out
 
 
 def agent_say(agent, convo, game, may_pass=False):
@@ -1224,6 +1286,7 @@ def agent_say(agent, convo, game, may_pass=False):
     so_far = "\n".join(convo.get("lines", [])[-8:]) or OPENING_LINE
     question = (
         where
+        + (earlier_here_text(game.get("earlier_here")) if room == PUBLIC_ROOM else "")
         + "\n\nThe conversation so far:\n" + so_far
         + "\n\nSay your next line: 1-2 sentences that react to what was just said. "
         "If someone just talked to you, asked you something, or said your name, answer them directly. "
@@ -1234,7 +1297,10 @@ def agent_say(agent, convo, game, may_pass=False):
     )
     question += game_progress(game)
     private = room != PUBLIC_ROOM
-    if len(others) == 1:  # a private 1-on-1 has a fixed number of lines
+    slots, at = convo.get("slots") or [], convo.get("slot_index", 0)
+    if slots:  # the engine's speaking order: tell them when this is their last word this hour
+        question += closing_note(agent, slots[at + 1:], others)
+    elif len(others) == 1:  # a private 1-on-1 has a fixed number of lines
         question += last_line_note(convo.get("lines_left"))
     question += partner_line(agent, game.get("pairs", []))
     question += opinion_text(agent, game.get("opinions", {}).get(agent), about=others or None)
@@ -1355,12 +1421,15 @@ def agent_offscreen_convo(convo, game, rng=random, order=None):
             silence += (f"{SHOW_NAMES[order[0]]} started this chat, so their first line must be words, "
                         "not PASS or END. ")
     question = (
-        setting + "\n\nSo far:\n" + so_far
+        setting + (earlier_here_text(game.get("earlier_here"), everyone=True) if group else "")
+        + "\n\nSo far:\n" + so_far
         + game_progress(game)
         + feelings
         + f"\n\nWrite the next {count} speaking opportunities, in exactly this order: "
         + ", ".join(SHOW_NAMES[p] for p in order) + ". "
-        "Each line is 1-2 sentences, and people react to each other. " + silence +
+        "Each line is 1-2 sentences, and people react to each other. "
+        "That's the whole conversation for this hour: nobody can answer the last line, so it shouldn't ask "
+        "a question, and each person's own last line is their last word. " + silence +
         'Reply as JSON: {"lines": ["<what the first speaker says>", "<the second>", ...]}, '
         "with only the spoken words (no names in front)."
     )
@@ -1404,7 +1473,7 @@ def agent_reflect(name, heard, others, own_notes=None, my_opinions=None):
 
     current = "\n".join(f"- {SHOW_NAMES.get(o, o)}: {my_opinions.get(o, 0):+d}" for o in others)
     question = (
-        "Here's everything you heard this round:\n"
+        "Here's everything you've heard and seen this game, oldest first (this round's at the end):\n"
         + ("\n".join(heard) or "(You didn't hear much this round.)")
         + "\n\nYour current opinion of each contestant, from -5 (enemy) to +5 (close ally):\n" + current
         + "\n\nBased only on what you actually heard, how did your opinion of each person change? "
@@ -1698,7 +1767,7 @@ def agent_pitch_idea(partner, heard, notes=None, opinions=None, jurors=()):
 def agent_jury_vote(name, transcript, pairs, my_confessional="", my_notes=None, my_opinions=None):
     instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
     question = (
-        "Here's what everyone has said:\n" + "\n".join(transcript[-30:])
+        "Everything you heard and saw this game:\n" + "\n".join(transcript)
         + "\n\nYou were voted out, and now you're on the jury. The finalists are:\n" + format_pairs(pairs)
         + "\n\nVote for the pair you want to WIN. Think about who treated you well, who betrayed you, "
         "and who played the best game. Give one sentence of private reasoning, then end with exactly: "
@@ -1798,7 +1867,7 @@ def agent_partner_wish(name, heard, candidates):
     random.shuffle(options)  # the cast list puts the human first; shuffled so position isn't a clue
     instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
     question = (
-        "Today's interviews:\n" + "\n".join(heard[-40:])
+        "Today's interviews:\n" + "\n".join(heard)
         + "\n\nCaesar, the host, is about to pair everyone up for the rest of the game. Privately, "
         "only Caesar will hear this: who would you most like as your partner? Choose from: "
         + names_text(options) + ". Base it only on what you heard in the interviews. "
@@ -1877,6 +1946,15 @@ def agent_partner_line(agent, convo, game):
 # disagreement included. The jury vote afterwards stays individual.
 # pair_talk = for stage "spokespeople", the lines this agent's own jury pair said privately,
 # so the spokesperson remembers what they're speaking for.
+# The human's jury ballot is "send this pair home" (the other pair wins); the agents' was "who
+# should win". In one chat, "I'm voting Abel & Justin" then meant opposite things to the two of
+# them. So in the jury's talk everyone says it the way the human's ballot reads.
+JURY_VOTE_WORDS = ("How the jury votes: each juror votes to SEND ONE finalist pair HOME, and the other pair WINS. "
+                   "When you say how you'll vote, say it in both halves, like \"I'm sending X & Y home, so Z & W "
+                   "win\", never just \"I'm voting X & Y\", which could mean either. If your partner's words could "
+                   "mean either, check what they meant. ")
+
+
 def agent_deliberation_line(agent, convo, game, finalists, pitches, stage="pair", pair_talk=None):
     others = [p for p in convo["people"] if p != agent]
     instructions = f"Your name on the show is {SHOW_NAMES[agent]}. " + GAME_RULES + " " + PERSONALITIES[agent]
@@ -1898,6 +1976,7 @@ def agent_deliberation_line(agent, convo, game, finalists, pitches, stage="pair"
         + "\n\nThe conversation so far:\n" + so_far
         + "\n\nSay your next line: 1-2 sentences. " + NO_REPEAT + "Judge the finalists by what actually happened: "
         "who treated you well, who betrayed you, who played the best game. "
+        + JURY_VOTE_WORDS +
         "Reply with only what you say out loud, without your name in front."
     )
     question += last_line_note(PAIR_CHAT_LINES - len(convo.get("lines", [])))

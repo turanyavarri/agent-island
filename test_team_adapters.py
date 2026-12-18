@@ -132,6 +132,11 @@ class TeamAdapterTests(unittest.TestCase):
         convo = {"id": 1, "round": 1, "people": ["Charmer", "Villain"], "room": "Beach",
                  "lines": [], "lines_left": 4, "last_speaker": None}
         services = game.load_services()
+        # the game writes hidden chats one line at a time now (each speaker with their own memory),
+        # so no batch writer is wired in; the batch adapter itself is still there and still strict
+        assert services["island_offscreen"] is None and services["decode_island_offscreen"] is None
+        services = dict(services, island_offscreen=adapters.island_offscreen,
+                        decode_island_offscreen=adapters.decode_island_offscreen)
         view = island.dialogue_view(state, "Charmer")
         view.update(notes={}, opinions={}, confessionals={})
         result = services["decode_island_offscreen"](services["island_offscreen"](convo, view))

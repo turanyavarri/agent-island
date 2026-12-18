@@ -234,14 +234,14 @@ class GroundingTests(unittest.TestCase):
 class NotepadMemoryTests(unittest.TestCase):
     """Contestants reread their own growing notepad before they speak."""
 
-    def test_the_notepad_keeps_intros_recent_lines_and_every_note(self):
+    def test_the_notepad_keeps_everything_they_were_part_of_and_every_note(self):
         heard = ["Selena: Hi, I'm Selena, and I run a book club.", "Caesar: Bold!"] + \
                 [f"Abel: line {i}" for i in range(50)]
         text = agents.memory_text(heard, ["Note one.", "Note two.", "Note three."], exclude=["Abel: line 49"])
         self.assertIn("Hi, I'm Selena", text)  # the intro survives however long the game gets
         self.assertIn("Abel: line 48", text)
         self.assertNotIn("Abel: line 49", text)  # already in the current conversation
-        self.assertNotIn("Abel: line 5\n", text)  # older lines drop off, newest kept
+        self.assertIn("Abel: line 5\n", text)  # nothing drops off: everything they were part of (Julia's call)
         self.assertIn("- Note one.", text)  # every note, not just the last two
         self.assertEqual(agents.memory_text([], []), "")
 
@@ -452,8 +452,9 @@ class MemoryTrimTests(unittest.TestCase):
         short = agents.trim_memory_line(line)
         self.assertTrue(short.endswith("already getting loud. [...]"), short)  # never "the vote is going to..."
         self.assertNotIn("the vote is going to", short)
-        memory = agents.memory_text([line], [])
-        self.assertIn("did not stop or cut themselves off", memory)
+        memory = agents.memory_text([line], [])  # memory itself now keeps every line whole
+        self.assertIn("the best episode of the season, and you don't want to miss it from the bench.", memory)
+        self.assertNotIn("[...]", memory)
 
     def test_one_banned_pair_line_no_longer_wipes_out_the_announcement(self):
         from unittest.mock import patch

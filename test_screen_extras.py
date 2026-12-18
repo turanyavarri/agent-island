@@ -73,6 +73,22 @@ class PlayTests(unittest.TestCase):
         hints = extras.relationship_hints(state, NAMES)
         self.assertEqual(hints, [show_words.relationship_hint("Abel", 4)])
 
+    def test_who_youre_talking_with_comes_first_and_only_if_still_here(self):
+        opinions = {"Charmer": {"You": 4}, "Villain": {"You": -5}, "Loyalist": {"You": 1}}
+        state = {"players": ["You", "Charmer", "Villain", "Loyalist"],
+                 "rooms": {"Beach": ["You", "Charmer", "Villain", "Loyalist"]}, "opinions": opinions,
+                 "convos": [{"kind": "private", "room": "Beach", "people": ["You", "Loyalist"]}]}
+        hints = extras.relationship_hints(state, NAMES)
+        self.assertEqual(len(hints), 2)  # never more than two
+        self.assertEqual(hints[0], show_words.relationship_hint(NAMES["Loyalist"], 1))  # your chat partner first
+        # they walked off: the people still here instead
+        state["rooms"] = {"Beach": ["You", "Charmer", "Villain"], "Hot Tub": ["Loyalist"]}
+        hints = extras.relationship_hints(state, NAMES)
+        self.assertNotIn(show_words.relationship_hint(NAMES["Loyalist"], 1), hints)
+        # alone: nothing
+        state["rooms"] = {"Beach": ["You"], "Hot Tub": ["Charmer", "Villain", "Loyalist"]}
+        self.assertEqual(extras.relationship_hints(state, NAMES), [])
+
     def test_no_hints_after_youre_voted_out(self):
         state = {"players": ["Charmer"], "rooms": {"Beach": ["Charmer"]}, "convos": [],
                  "opinions": {"Charmer": {"You": 4}}}

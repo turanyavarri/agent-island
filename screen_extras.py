@@ -150,9 +150,10 @@ def relationship_hints(state, names, limit=2):
     my_room = next((r for r, people in rooms.items() if HUMAN in people), None)
     nearby = [p for p in rooms.get(my_room, []) if p != HUMAN]
     chat = next((c for c in state.get("convos", []) if HUMAN in c.get("people", [])), None)
-    if chat:  # the person you're talking to comes first
-        partner = next(p for p in chat["people"] if p != HUMAN)
-        nearby = [partner] + [p for p in nearby if p != partner]
+    if chat:  # the people you're talking with come first (your private chat's partner, the Fire Pit's
+        # speakers), as long as they're still here with you
+        talking = [p for p in chat["people"] if p != HUMAN and p in nearby]
+        nearby = talking + [p for p in nearby if p not in talking]
     hints = []
     for person in nearby:
         score = state.get("opinions", {}).get(person, {}).get(HUMAN)

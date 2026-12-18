@@ -73,6 +73,68 @@ class RestoredFeaturesTests(unittest.TestCase):
                 self.fail("the game left Island Time before the check: " + str(kind))
         self.fail("never reached the state to check")
 
+    def test_meet_the_next_contestant_only_after_the_whole_interview(self):
+        """The Next button said "Meet Dylan" while Zayn had only introduced himself and heard Caesar's
+        question: his answer and Caesar's reaction were still to come."""
+        at = self.at
+        labels = 0
+        for _ in range(400):
+            state = at.session_state["state"]
+            if state["phase"] not in ("name", "opening", "intro"):
+                break
+            nb = next((b for b in at.button if b.key == "feed_next"), None)
+            if nb is not None and nb.label.startswith("Meet "):
+                labels += 1
+                order, logs = state["interview_order"], state["interview_log"]
+                shown = [t for k, t in at.session_state["feed"][:at.session_state["shown"]] if k == "line"]
+                nxt = next(p for p in order if at.session_state["services"]["names"].get(p) == nb.label[5:].rstrip(" ▸"))
+                before = order[order.index(nxt) - 1]
+                self.assertEqual(len(logs[before]), 4, logs[before])  # intro, question, answer, reaction
+                self.assertTrue(all(line in shown for line in logs[before]))
+            card = next((b for b in at.button if b.key == "phase_card_continue"), None)
+            if card:
+                card.click().run(); continue
+            if nb is not None:
+                nb.click().run(); continue
+            kind = state["waiting_for"]
+            if kind == "name":
+                at.text_input[0].set_value("Bella"); at.text_input[1].set_value("I once won a pie-eating contest.")
+                for r in at.radio[:4]:
+                    r.set_value(r.options[0])
+                next(b for b in at.button if b.label == "Join the island").click().run()
+            elif kind == "intro":
+                at.text_area[0].set_value("I love a bonfire."); next(b for b in at.button if b.label == "Answer Caesar").click().run()
+            else:
+                break
+        self.assertGreater(labels, 0)
+
+    def test_the_cast_list_includes_you_and_points_to_the_casting_board(self):
+        at = self.at
+        for _ in range(200):
+            state = at.session_state["state"]
+            shown = markdown(at)
+            if "class='ai-met-list'" in shown and "<b>You</b>" in shown.split("class='ai-met-list'", 1)[1]:
+                break
+            card = next((b for b in at.button if b.key == "phase_card_continue"), None)
+            nb = next((b for b in at.button if b.key == "feed_next"), None)
+            if card:
+                card.click().run()
+            elif nb:
+                nb.click().run()
+            elif state["waiting_for"] == "name":
+                at.text_input[0].set_value("Bella"); at.text_input[1].set_value("I once won a pie-eating contest.")
+                for r in at.radio[:4]:
+                    r.set_value(r.options[0])
+                next(b for b in at.button if b.label == "Join the island").click().run()
+            elif state["waiting_for"] == "intro":
+                at.text_area[0].set_value("I love a bonfire."); next(b for b in at.button if b.label == "Answer Caesar").click().run()
+            else:
+                break
+        listing = re.search(r"ai-met-list'>.*", shown, re.S).group(0)
+        self.assertIn("<b>You</b>", listing)  # the player is part of the cast
+        self.assertIn("casting board", listing)
+        self.assertNotIn("…", listing)  # a few words, never a cut-off sentence
+
     def test_your_turn_shows_the_islands_read_on_you_and_caesars_help(self):
         import screen_extras, casting_board, show_words
         at = self.at
@@ -98,6 +160,31 @@ class RestoredFeaturesTests(unittest.TestCase):
         self.assertIn(show_words.HELPING_HAND, shown)
         self.assertIn(tip.replace("'", "&#x27;"), shown)
         self.assertNotIn("nobody's said anything yet", shown)  # the old pre-turns wording is gone
+
+    def test_the_read_stays_up_all_island_time_but_caesars_help_is_for_your_turn(self):
+        import screen_extras, show_words
+        at = self.at
+
+        def waiting_with_company(at, state):
+            if state["waiting_for"] == "island_action" or state.get("graduated") or "You" not in state.get("players", []):
+                return False
+            drawn = markdown(at)
+            if not any(m in drawn for m in ("YOU ARE HERE", "Only you and", "Everyone sitting at the Fire Pit hears this")):
+                return False  # not in Island Time
+            room = next((r for r, people in (state.get("rooms") or {}).items() if "You" in people), None)
+            if not room or len(state["rooms"][room]) < 2:
+                return False
+            return bool(screen_extras.relationship_hints(state, at.session_state["services"]["names"]))
+
+        state = self.play_until(waiting_with_company)
+        shown = markdown(at)
+        if not waiting_with_company(at, state):
+            self.skipTest("no moment off-turn with company in this seed")
+        self.assertTrue("The Island's Read on You" in shown, "no read off-turn")
+        read = re.search(r"<div class='ai-read'>.*?</div>", shown, re.S).group(0)
+        self.assertLessEqual(read.count("ai-read-hint'"), 2)
+        self.assertNotRegex(re.sub(r"<[^>]+>", "", read), r"\d")
+        self.assertNotIn(f"{show_words.HELPING_HAND}</span>", shown)  # not your turn: no action advice
 
     def test_room_history_is_free_and_only_holds_what_you_saw_there(self):
         at = self.at

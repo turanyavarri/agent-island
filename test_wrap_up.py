@@ -116,3 +116,55 @@ class BridgeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class HiddenChatsLineByLineTests(unittest.TestCase):
+    """With the game's own hooks (no batch writer), a chat the human can't hear is written one line at
+    a time, and each speaker gets their own memory only, the same as in a chat the human is in."""
+
+    def test_each_hidden_speaker_gets_only_their_own_memory(self):
+        import adapters as real_adapters
+        self.assertIsNone(real_adapters.island_hooks()["island_offscreen"])
+        state, adapters = setup(ai_action=lambda actor, view: (
+            {"kind": "start", "target": "Loyalist"} if view["clock"] == 0 and actor == "Villain" else {"kind": "stay"}))
+        adapters["island_offscreen"] = None
+        adapters["decode_island_offscreen"] = None
+        test_island.place(state, Beach=["Villain", "Loyalist"], Hammocks=["You"])
+        test_island.order(state, "Villain", "Loyalist", "You")
+        state["_heard"]["Villain"].append("Abel: A secret only Selena heard.")
+        calls = []
+        def line(actor, convo, view):
+            calls.append((actor, list(view["memory"]["heard"])))
+            return f"{actor} line {len(calls)}."
+        adapters["island_line"] = line
+        bridge(state, adapters, lambda kind, s: {"kind": "stay"} if kind == "island_action" else island.PASS)
+        hidden = [(actor, heard) for actor, heard in calls if actor in ("Villain", "Loyalist")]
+        self.assertEqual([actor for actor, _ in hidden][:4], ["Villain", "Loyalist", "Villain", "Loyalist"])
+        self.assertTrue(any("A secret only Selena heard." in h for actor, heard in hidden if actor == "Villain" for h in heard))
+        self.assertFalse(any("A secret only Selena heard." in h for actor, heard in hidden if actor == "Loyalist" for h in heard))
+        self.assertFalse(any("line" in e and "Villain" in e for e in state["events"]))  # the human still never sees it
+
+
+class MemoryReachTests(unittest.TestCase):
+    def test_memory_keeps_everything_you_were_part_of(self):
+        import agents
+        heard = [f"Abel: Line number {i}." for i in range(80)]
+        text = agents.memory_text(heard, [])
+        self.assertIn("Line number 0.", text)
+        self.assertIn("Line number 79.", text)
+        self.assertNotIn("most recent part", text)
+
+    def test_the_fire_pit_remembers_earlier_rounds_for_those_who_were_there(self):
+        state = test_island.fixture()
+        state.update(round=2, clock=1)
+        state["dialogue_log"] = [
+            {"room": "Fire Pit", "scope": "room", "round": 1, "clock": 2, "speaker": "Charmer", "text": "Round one talk.",
+             "listeners": ["Charmer", "Villain"]},
+            {"room": "Fire Pit", "scope": "room", "round": 2, "clock": 0, "speaker": "Loyalist", "text": "Earlier today.",
+             "listeners": ["Loyalist", "You"]},
+            {"room": "Beach", "scope": "private", "round": 1, "clock": 1, "speaker": "Charmer", "text": "Private.",
+             "listeners": ["Charmer", "Villain"]}]
+        fire = {"kind": "group", "room": "Fire Pit", "people": ["Villain", "You"]}
+        rows = island.earlier_room_talk(state, fire)
+        self.assertEqual([(r["text"], r["heard_by"]) for r in rows],
+                         [("Round one talk.", ["Villain"]), ("Earlier today.", ["You"])])
