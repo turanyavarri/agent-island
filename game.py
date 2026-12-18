@@ -61,6 +61,7 @@ def future_hooks():
         "decode_island_offscreen": None,
         "island_reflect": None,
         "decode_island_reflection": None,
+        "island_read": None,  # THE ISLAND'S READ on the player after each chat with them
         "island_vote": None,
         "decode_island_vote": None,
         "human_island_action": None,

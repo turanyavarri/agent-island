@@ -352,6 +352,16 @@ def _fake_names_from_pairs(question):
     return names
 
 
+# THE ISLAND'S READ in fake mode: a contestant's take on the player right after a chat.
+FAKE_READS = [
+    "Talks a big game. Let's see if any of it holds.",
+    "Sweet, sure, but that was a lot of promises for one chat.",
+    "Honestly? Kind of refreshing. Didn't dodge a single question.",
+    "Came in hot. I like it, but I'm keeping an eye out.",
+    "Smooth. Maybe a little too smooth.",
+]
+
+
 def _fake_reply(instructions, question):
     """Build a reply in whatever format the prompt asks for."""
     rng = _fake_rng
@@ -363,6 +373,9 @@ def _fake_reply(instructions, question):
             match = re.search(r"next (\d+) lines", q)
             count = int(match.group(1)) if match else 4
             return json.dumps({"lines": rng.sample(FAKE_LINES, min(count, len(FAKE_LINES)))})
+
+        if '"read"' in q and '"change"' in q:  # agent_read_on_player
+            return json.dumps({"read": rng.choice(FAKE_READS), "change": rng.choice([-1, 0, 0, 1])})
 
         if '"opinions"' in q:  # agent_reflect
             names = re.findall(r"^- (.+?): [+-]\d+$", q, re.MULTILINE)

@@ -115,6 +115,7 @@ def _advance(state, services, player_input, provided):
     if supported is not None and policies["private_visibility"] != supported:
         return _blocked(state, "Align team dialogue prompts before enabling room-wide private visibility.")
 
+    state["_island"]["reads_on"] = callable(services.get("island_read"))  # THE ISLAND'S READ after your chats
     old_clock = state["clock"]
     request = island.next_request(state)
     flush_notices(state, services["names"])
@@ -211,6 +212,19 @@ def _advance(state, services, player_input, provided):
                 for row in state.get("private_log", []):  # the chat may have just finished
                     if row.get("id") == convo.get("id") and row.get("round") == convo.get("round"):
                         row["visible_to_player"] = True
+
+    elif kind == "read":  # THE ISLAND'S READ: one person's take on you after your chat with them
+        task = state["_island"]["reads_due"][0]
+        reader = services.get("island_read")
+        result = None
+        if callable(reader):
+            try:
+                result = _call(reader, actor, island.agent_view(state, actor), task["lines"])
+                island.submit_read(state, actor, result)
+            except (ValueError, TypeError, KeyError, AttributeError):
+                result = None
+        if result is None or (state["_island"].get("reads_due") or [{}])[0] is task:
+            island.skip_read(state, actor)  # no reader, or a bad reply: the game goes on without it
 
     elif kind == "reflection":
         if _missing(services, "island_reflect", "decode_island_reflection"):

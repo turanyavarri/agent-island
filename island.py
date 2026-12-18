@@ -367,6 +367,41 @@ def _close(state, convo, reason="finished"):
             _notice(state, reason, convo["people"], convo["room"])
         state["private_log"].append(conversation_view(convo))
     state["convos"].remove(convo)
+    _queue_reads(state, convo)
+
+
+def _queue_reads(state, convo):
+    """A chat you were in just ended (anything was said): each other person in it gives THE ISLAND'S
+    READ on you, one short line, and their feeling for you moves by -1, 0 or +1 (Julia's call).
+    Done next, before anything else, by next_request's "read" step."""
+    if HUMAN not in convo["people"] or not convo.get("lines") or not state["_island"].get("reads_on"):
+        return  # reads_on: the engine has a reader to ask (island_engine sets it)
+    due = state["_island"].setdefault("reads_due", [])
+    for person in convo["people"]:
+        if person != HUMAN and person in state["players"]:
+            due.append({"actor": person, "convo_id": convo["id"], "kind": convo["kind"],
+                        "room": convo["room"], "lines": convo["lines"][:]})
+
+
+def submit_read(state, actor, result):
+    """result: {"change": -1|0|1, "read": "<one short line>"}. Saved in state["island_reads"]."""
+    due = state["_island"].get("reads_due") or []
+    if not due or due[0]["actor"] != actor:
+        raise ValueError("The engine is not waiting for this contestant's read.")
+    change, text = result.get("change"), result.get("read")
+    if type(change) is not int or change not in (-1, 0, 1) or not isinstance(text, str) or not text.strip():
+        raise ValueError("A read needs a change of -1, 0 or 1 and one line.")
+    task = due.pop(0)
+    nudge(state, actor, HUMAN, change, "chat_read")
+    state.setdefault("island_reads", []).append({
+        "round": state["round"], "clock": state["clock"], "observer": actor, "convo_id": task["convo_id"],
+        "room": task["room"], "change": change, "text": text.strip()})
+
+
+def skip_read(state, actor):
+    due = state["_island"].get("reads_due") or []
+    if due and due[0]["actor"] == actor:
+        due.pop(0)
 
 
 def next_speaker(convo):
@@ -646,6 +681,9 @@ def next_request(state):
     return format. A team-agreed adapter must translate AI output first.
     """
     control = state["_island"]
+    if control.get("reads_due"):  # a chat with you just ended: their read on you comes first
+        task = control["reads_due"][0]
+        return {"kind": "read", "actor": task["actor"], "convo_id": task["convo_id"]}
     while True:
         stage = control["stage"]
         if stage == "actions":

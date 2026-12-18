@@ -1014,7 +1014,10 @@ def memory_text(heard, notes, exclude=()):
     if not (intros or rest or notes):
         return ""
     out = ("\n\nYOUR MEMORY OF THE GAME (everything you personally heard or saw, word for word; nobody else "
-           "can see this):")
+           "can see this. \"Island:\" lines are things you watched happen with your own eyes. Talk about "
+           "them that way (\"I saw Dylan pull Abel aside\"), never as a log, record, memory or transcript. "
+           "You only know who talked to whom if you saw it here or someone told you; otherwise ask, don't "
+           "assume, and never accuse anyone of something this memory doesn't show):")
     if intros:
         out += "\nHow everyone introduced themselves:\n" + "\n".join(trim(line) for line in intros)
     if rest:
@@ -1510,6 +1513,42 @@ def agent_reflect(name, heard, others, own_notes=None, my_opinions=None):
     return {"opinions": changes, "note": note or "Nothing new worth remembering this round."}
 
 
+def agent_read_on_player(name, heard, chat_lines, my_opinions=None):
+    """THE ISLAND'S READ (Julia's call): right after a chat with the human player, this contestant's
+    honest take on them, one short spicy line in their own voice, and whether the chat warmed (+1),
+    cooled (-1) or didn't move (0) how they feel. Shown to the player; the change is real.
+    Returns {"change": int, "read": str}, or None on a bad reply (the game goes on without it)."""
+    player = SHOW_NAMES.get("You", "the other contestant")
+    instructions = f"Your name on the show is {SHOW_NAMES[name]}. " + GAME_RULES + " " + PERSONALITIES[name]
+    feeling = (my_opinions or {}).get("You", 0)
+    question = (
+        memory_text(heard, [])
+        + f"\n\nTHE CHAT YOU JUST HAD WITH {player.upper()}:\n" + "\n".join(chat_lines)
+        + f"\n\nHow you felt about {player} before this chat, from -5 (enemy) to +5 (close ally): {feeling:+d}."
+        f"\n\nThe cameras catch you right after that chat. In ONE short line (under 15 words), in your own "
+        f"voice, say what you honestly make of {player} now. Make it spicy, specific to what was just said, "
+        f"and talk about {player} in the third person (\"{player} came in hot with that alliance pitch.\"). "
+        "Never mention votes or who you'll vote for, whether anyone is human or an AI, or anything said in "
+        f"a chat {player} wasn't part of. Then say whether the chat made you like {player} more (1), less (-1) "
+        'or no different (0). Reply as JSON: {"read": "<your line>", "change": <1, 0 or -1>}'
+    )
+    result = ask_ai_json(instructions, question, max_tokens=JSON_TOKENS)
+    if not isinstance(result, dict) or not isinstance(result.get("read"), str):
+        return None
+    read = " ".join(result["read"].split()).strip().strip('"').strip()
+    try:
+        change = int(round(float(result.get("change", 0))))
+    except (TypeError, ValueError):
+        change = 0
+    if not read or len(read.split()) > 25 or BANNED_IN_READ.search(read):
+        return None
+    return {"read": read, "change": max(-1, min(1, change))}
+
+
+# A read never gives away a vote or the human question.
+BANNED_IN_READ = re.compile(r"\b(vot\w*|ballot|human|robot|a\.?i\.?|artificial|bot)\b", re.IGNORECASE)
+
+
 # ---------- choosing actions (code, not AI: fast, free, always valid) ----------
 # How likely each personality is to pick each action. Bigger number = more likely.
 ACTION_WEIGHTS = {
@@ -1906,7 +1945,9 @@ def agent_partner_line(agent, convo, game):
     already = any(str(line).startswith(SHOW_NAMES[agent] + ": ") for line in convo.get("lines", []))
     if convo.get("kind") == "vote_huddle":
         pick = ("You've already told your partner who you're voting for. Don't repeat your pick or your "
-                "reasons: answer what your partner just said. You can stick with your pick or change your mind. "
+                "reasons: answer what your partner just said. You can stick with your pick or change your mind, "
+                "but if you change it, say so plainly (\"Actually, I'm switching to X, because...\"); never "
+                "name a different target as if it had been your plan all along. "
                 if already else
                 "Say who you plan to vote to send home tonight and why, "
                 "and if your partner has already said theirs, react to it. Name one person; don't put the decision off or say you'll decide later. ")

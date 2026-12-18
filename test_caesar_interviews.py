@@ -140,6 +140,16 @@ class NoCutOffTests(unittest.TestCase):
         self.assertEqual(text, f"{who}, two sentences?")  # cut after the last whole question
         self.assertEqual(host._fit_question("Short, sweet?", 40), "Short, sweet?")
 
+    def test_an_everyday_word_no_longer_costs_abel_his_own_question(self):
+        """Julia's game: Abel got the stock question, most likely for "paranoid about the eggs"."""
+        who = host.host_name("Chaos Agent")
+        asked = f"{who}, narrating your groceries and paranoid about the eggs? Who on this island gets the documentary voice?"
+        with patch.object(host, "ask_ai", return_value=asked):
+            self.assertEqual(host.host_interview_question("Chaos Agent", "Hi."), asked)
+        with patch.object(host, "ask_ai", return_value=f"{who}, are you secretly an AI?"):
+            self.assertNotIn(" AI", host.host_interview_question("Chaos Agent", "Hi."))  # still never that
+        self.assertEqual(host._fit_question(f'"{who}, eggs or cameras?" *leans in*', 40), f"{who}, eggs or cameras?")
+
     def test_long_notebook_fields_are_cut_cleanly(self):
         long = ("Sets a high bar for everyone, then quietly watches who can keep up "
                 "with her pace across the whole first night")

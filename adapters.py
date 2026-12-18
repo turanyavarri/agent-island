@@ -146,6 +146,11 @@ def island_reflect(actor, view):
                                 list(my_opinions), own(view, "notes", actor, []), my_opinions)
 
 
+def island_read(actor, view, chat_lines):
+    """THE ISLAND'S READ on the player after a chat: from this contestant's own memory only."""
+    return agents.agent_read_on_player(actor, heard(view), chat_lines, own(view, "opinions", actor, {}))
+
+
 def decode_island_reflection(raw):
     if not isinstance(raw, dict) or not isinstance(raw.get("opinions"), dict):
         raise ValueError("Reflection requires an opinion-change dictionary.")
@@ -240,6 +245,7 @@ def island_hooks():
         # human). island_offscreen still exists for anyone who wants one-call batches back.
         "island_offscreen": None,
         "decode_island_offscreen": None,
+        "island_read": island_read,
         "island_reflect": island_reflect,
         "decode_island_reflection": decode_island_reflection,
         "island_vote": island_vote,

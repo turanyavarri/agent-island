@@ -221,6 +221,29 @@ class ShowSceneryTests(unittest.TestCase):
             self.assertNotIn("darling", line.lower())
 
 
+class ChatShowsWhatHappensAroundItTests(unittest.TestCase):
+    """Julia's test run: in a private chat at the Hammocks, "Zayn pulls Taylor aside at the Hammocks"
+    was revealed but drawn nowhere, so that Next looked dead."""
+
+    def test_another_chat_starting_in_your_room_shows_in_yours_in_order(self):
+        import ast
+        source = Path(__file__).with_name("app.py").read_text(encoding="utf-8")
+        node = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == "chat_entries")
+        scope = {}
+        exec(compile(ast.Module([node], []), "app.py", "exec"), scope)
+        h = type("App", (), {"chat_entries": staticmethod(scope["chat_entries"])})
+        convo = {"id": 4, "people": ["You", "Loyalist"]}
+        here = [(1, "Island: Hailey pulls Julia aside at the Hammocks.", {"kind": "notice", "people": ["Loyalist", "You"]}),
+                (2, "Island: Zayn pulls Taylor aside at the Hammocks.", {"kind": "notice", "people": ["Charmer", "Paranoid"]}),
+                (3, "Hailey: Hi.", {"kind": "line", "convo": 4}),
+                (4, "Zayn: Psst.", {"kind": "line", "convo": 5}),  # their private line: never yours
+                (5, "Island: Zayn and Taylor finish their conversation at the Hammocks.", {"kind": "notice", "people": ["Charmer", "Paranoid"]})]
+        self.assertEqual(h.chat_entries(here, convo, ["Hailey: Hi."]), [
+            "Island: Hailey pulls Julia aside at the Hammocks.", "Island: Zayn pulls Taylor aside at the Hammocks.",
+            "Hailey: Hi.", "Island: Zayn and Taylor finish their conversation at the Hammocks."])
+        self.assertEqual(h.chat_entries([], convo, ["Hailey: Hi."]), ["Hailey: Hi."])  # no opening seen yet
+
+
 class NoDeadClicksTests(unittest.TestCase):
     def test_every_next_click_changes_the_screen(self):
         """Julia sometimes had to click twice: a Next revealed a line the current screen didn't

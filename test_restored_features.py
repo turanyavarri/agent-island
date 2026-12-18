@@ -155,6 +155,34 @@ class RestoredFeaturesTests(unittest.TestCase):
         self.assertIn("casting board", listing)
         self.assertNotIn("…", listing)  # a few words, never a cut-off sentence
 
+    def test_after_a_chat_with_you_their_read_shows_and_moves_how_they_feel(self):
+        """Julia: "after every conversation with someone I want to get their read on me"."""
+        import random, llm  # a fixed game: by chance, a game can pass without a chat that includes you
+        random.seed(11)
+        llm._fake_rng.seed(11)
+        at = self.at
+
+        def read_in_view(at, state):
+            if not state.get("island_reads") or state["waiting_for"] == "island_action":
+                return False
+            row = state["island_reads"][-1]
+            room = next((r for r, people in (state.get("rooms") or {}).items() if "You" in people), None)
+            return (row["round"] == state["round"] and room and row["observer"] in state["rooms"][room]
+                    and "YOU ARE HERE" in markdown(at))
+
+        state = self.play_until(read_in_view)
+        row = state["island_reads"][-1]
+        names = at.session_state["services"]["names"]
+        shown = markdown(at)
+        self.assertIn(html.escape(f"{names[row['observer']]}: \u201c{row['text']}\u201d", quote=True), shown)
+        nudges = [e for e in state["_island"]["opinion_events"]
+                  if e["reason"] == "chat_read" and e["observer"] == row["observer"] and e["target"] == "You"]
+        self.assertTrue(nudges)  # the read's change is real (a 0 is logged too, as no change)
+        chat = next(c for c in state["private_log"] + [] if c["id"] == row["convo_id"]) \
+            if any(c["id"] == row["convo_id"] for c in state["private_log"]) else None
+        if chat:
+            self.assertIn("You", chat["people"])  # only chats you were in
+
     def test_first_impressions_show_yours_and_the_last_ones_before_moving_on(self):
         import host, casting_board, ui_test_steps
         from streamlit.testing.v1 import AppTest
@@ -205,7 +233,7 @@ class RestoredFeaturesTests(unittest.TestCase):
         for hint in hints[:2]:
             self.assertIn(hint.replace("'", "&#x27;"), read)
         self.assertLessEqual(read.count("ai-read-hint'"), 2)
-        self.assertNotRegex(re.sub(r"<[^>]+>", "", read), r"\d")  # words only, never a score
+        self.assertNotRegex(html.unescape(re.sub(r"<[^>]+>", "", read)), r"\d")  # words only, never a score
         tip = casting_board.helping_hand(state, names)
         self.assertIn(show_words.HELPING_HAND, shown)
         self.assertIn(tip.replace("'", "&#x27;"), shown)
@@ -233,7 +261,7 @@ class RestoredFeaturesTests(unittest.TestCase):
         self.assertTrue("The Island's Read" in shown, "no read off-turn")
         read = re.search(r"<div class='ai-read'>.*?</div>", shown, re.S).group(0)
         self.assertLessEqual(read.count("ai-read-hint'"), 2)
-        self.assertNotRegex(re.sub(r"<[^>]+>", "", read), r"\d")
+        self.assertNotRegex(html.unescape(re.sub(r"<[^>]+>", "", read)), r"\d")
         self.assertNotIn(f"{show_words.HELPING_HAND}</span>", shown)  # not your turn: no action advice
 
     def test_room_history_is_free_and_only_holds_what_you_saw_there(self):
@@ -283,6 +311,9 @@ class RestoredFeaturesTests(unittest.TestCase):
                 self.assertNotIn(row["text"], text)
 
     def test_the_map_says_who_is_talking_and_the_chat_header_says_who_you_are_with(self):
+        import random, llm  # a fixed game: by chance, a game can pass without a single chat that includes you
+        random.seed(11)
+        llm._fake_rng.seed(11)
         at = self.at
 
         def in_a_private_chat(at, state):

@@ -215,6 +215,58 @@ class WhoStartedTheChatTests(unittest.TestCase):
         self.assertNotIn("started this chat: you invited", q)
 
 
+class IslandReadTests(unittest.TestCase):
+    """THE ISLAND'S READ: after a chat with the player, one short line and a -1/0/+1 change."""
+
+    def ask(self, reply):
+        import agents
+        seen = {}
+        def capture(instructions, question, **kwargs):
+            seen["q"] = question
+            return reply
+        with patch.object(agents, "ask_ai_json", side_effect=capture):
+            result = agents.agent_read_on_player("Chaos Agent", ["Island: Julia walks to the Beach."],
+                                                 ["Julia: Want to team up?", "Abel: Maybe."], {"You": 1})
+        return result, seen["q"]
+
+    def test_a_good_reply_is_kept_and_its_change_clamped(self):
+        result, question = self.ask({"read": "Came in hot with that alliance pitch.", "change": 3})
+        self.assertEqual(result, {"read": "Came in hot with that alliance pitch.", "change": 1})
+        self.assertIn("Julia: Want to team up?", question)  # the chat they just had
+        self.assertIn("Island: Julia walks to the Beach.", question)  # their own memory
+        self.assertIn("Never mention votes", question)
+
+    def test_votes_and_the_human_question_never_get_out(self):
+        for line in ("I'm voting her out tonight.", "Pretty sure she's the human.", "Feels like an AI to me."):
+            self.assertIsNone(self.ask({"read": line, "change": 0})[0], line)
+        self.assertIsNone(self.ask(None)[0])  # a bad reply: no read, the game goes on
+        self.assertIsNone(self.ask({"read": "word " * 30, "change": 0})[0])  # far too long
+
+    def test_the_engine_skips_a_missing_or_bad_read(self):
+        import island
+        state = {"_island": {"reads_due": [{"actor": "Charmer", "convo_id": 1}]}}
+        island.skip_read(state, "Charmer")
+        self.assertEqual(state["_island"]["reads_due"], [])
+
+
+class NoSilentSwitchTests(unittest.TestCase):
+    """Julia's game: Dylan said "I'm voting Justin tonight", then "Stay with me on Selena"."""
+
+    def test_a_changed_pick_is_said_plainly(self):
+        import agents
+        seen = {}
+        convo = {"kind": "vote_huddle", "people": ["Villain", "Chaos Agent"], "round": 1,
+                 "lines": [f"{agents.SHOW_NAMES['Villain']}: I'm voting Justin tonight."]}
+        with patch.object(agents, "ask_ai", side_effect=lambda i, q, **k: seen.setdefault("q", q) and "Fine."):
+            agents.agent_partner_line("Villain", convo, {"round": 1, "transcript": [], "notes": {}, "opinions": {}})
+        self.assertIn("never name a different target as if it had been your plan all along", seen["q"])
+
+    def test_memory_says_ask_dont_assume_who_talked_to_whom(self):
+        import agents
+        memory = agents.memory_text(["Island: Dylan pulls Abel aside at the Hammocks."], [])
+        self.assertIn("otherwise ask, don't assume", memory)
+
+
 class LastWordTests(unittest.TestCase):
     """Agents know when a message is their last word in the conversation this hour."""
 

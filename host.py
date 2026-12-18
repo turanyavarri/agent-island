@@ -731,16 +731,25 @@ def _fit(text, limit):
     return kept if kept[-1:] in ".!?" else kept + "."
 
 
+# Caesar's public question: no talk of humans, AI or game mechanics. Unlike his private notebook it may
+# use everyday words that happen to be personality names: "paranoid about the eggs" sent Abel the
+# stock question in Julia's game.
+QUESTION_BANNED = re.compile(
+    r"\b(human|robot|bot|ai|archetype|personality type|immun\w*|predict\w*|rank\w*|eliminat\w*)\b", re.I)
+
+
 def _fit_question(text, limit):
     """A question is kept whole or not at all. _fit cuts at a comma and adds a full stop, which
     turned "Be honest: when things go up in flames out here, do you run or grab the hose?" into
     "Be honest: when things go up in flames out here." Too long: cut after the last "?" inside the
     limit. No question mark left: "" (the caller uses a stock question)."""
-    text = " ".join(str(text or "").split()).strip().strip('"').strip()
+    text = " ".join(str(text or "").split()).strip().strip('"*_').strip()
     words = text.split()
     if len(words) > limit:
         head = " ".join(words[:limit])
         text = head[:head.rfind("?") + 1] if "?" in head else ""
+    elif "?" in text and not text.endswith("?"):  # a tag after the question ('?" *grins*'): keep the question
+        text = text[:text.rfind("?") + 1]
     return text if text.endswith("?") else ""
 
 
@@ -778,7 +787,7 @@ def host_interview_question(name, intro, rng=random):
         "a strategy you couldn't know, or who might be human. Reply with only the question."
     )
     reply = _fit_question(str(ask_ai(HOST_PERSONALITY, question, max_tokens=200) or ""), 40)  # fake mode: usually the stock question
-    if not reply or NOTEBOOK_BANNED.search(reply) or who.lower() not in reply.lower():
+    if not reply or QUESTION_BANNED.search(reply) or who.lower() not in reply.lower():
         text = rng.choice(FALLBACK_QUESTIONS).format(name=who)
         reply = text[0].upper() + text[1:]
     return reply

@@ -408,6 +408,10 @@ RELATIONSHIP_HINTS = {
 }
 
 
+# THE ISLAND'S READ after a chat: their own words about you. {read} is their one line.
+READ_LINE = "{who}: \u201c{read}\u201d"
+
+
 def relationship_hint(who, score):
     """A gameplay hint for one contestant, or "" when there's no score (like yourself)."""
     if score is None:

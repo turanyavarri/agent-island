@@ -1695,7 +1695,7 @@ def helping_hand_html():
             f"{esc(tip)}</div>") if tip else ""
 
 
-def read_on_you_html():
+def read_on_you_html(limit=2):
     """THE ISLAND'S READ as html, all through Island Time ("" when there's nothing to say):
     how the people here with you seem to feel about you, in words, at most two, never a number.
     Who you're talking with comes first. Hidden when you're alone or on the jury. From what's
@@ -1703,7 +1703,7 @@ def read_on_you_html():
     state = st.session_state.state
     if HUMAN_NAME not in state.get("players", []):
         return ""
-    hints = screen_extras.relationship_hints(state, st.session_state.services["names"])
+    hints = screen_extras.relationship_hints(state, st.session_state.services["names"], limit=limit)
     return (f"<div class='ai-read'><span class='ai-read-title'>The Island's Read</span> "
             + " ".join(f"<span class='ai-read-hint'>{esc(h)}</span>" for h in hints) + "</div>") if hints else ""
 
@@ -3197,6 +3197,28 @@ def earlier_fire_pit_html(state):
     return earlier
 
 
+def chat_entries(here, convo, lines):
+    """What your chat panel shows, in order: how the chat began ("Bella pulls Hailey aside"), its
+    lines, and anything else you saw happen in this room from then on ("Zayn pulls Taylor aside at
+    the Hammocks") in its place, so every Next shows something. here: this_hour_here(room) rows."""
+    start = next((i for i, (_, _, meta) in enumerate(here) if meta and meta.get("kind") == "notice"
+                  and set(meta.get("people") or []) == set(convo["people"])), None)
+    if start is None:
+        return list(lines)
+    notices, said = [], 0
+    for _, text, meta in here[start + 1:]:
+        if meta and meta.get("kind") == "line" and meta.get("convo") == convo.get("id"):
+            said += 1
+        elif meta and meta.get("kind") == "notice":
+            notices.append((min(said, len(lines)), text))  # after the lines said before it
+    entries = [here[start][1]]
+    for count in range(len(lines) + 1):
+        entries += [text for at, text in notices if at == count]
+        if count < len(lines):
+            entries.append(lines[count])
+    return entries
+
+
 def show_conversation(convo):
     """A conversation you're in, in the room panel's place: the Fire Pit's public conversation or a
     private chat. Same pattern for both: who hears it, the speaking order, the lines, your messages
@@ -3218,9 +3240,8 @@ def show_conversation(convo):
         who = f"Only you and {esc(name_of(other))} hear this · {ROOM_ICON.get(convo['room'], '')} {esc(convo['room'])}"
         face = bubble_face(other)
     # how this chat began ("Bella pulls Hailey aside"), once it's been shown, then its lines
-    opened = [text for _, text, meta in this_hour_here(convo["room"])
-              if meta and meta.get("kind") == "notice" and set(meta.get("people") or []) == set(convo["people"])]
-    body = "".join(line_html(line) for line in opened + revealed_convo_lines(convo)) or (
+    entries = chat_entries(this_hour_here(convo["room"]), convo, revealed_convo_lines(convo))
+    body = "".join(line_html(line) for line in entries) or (
         "<div class='ai-empty'>Nobody has said anything yet this hour.</div>")
     if group:  # the Fire Pit carries on, every round (nothing resets): what you heard here before, faded, above
         earlier = earlier_fire_pit_html(state)
@@ -3231,7 +3252,7 @@ def show_conversation(convo):
         st.markdown(
             f"<div class='ai-chat-head'>{face}<div style='flex:1'><div class='ai-h' style='margin:0;font-size:1.15rem'>{title}</div>"
             f"<div class='ai-tip' style='margin:0'>{'🔥' if group else '🔒'} {who}</div></div></div>"
-            + speaking_order_html(convo) + read_on_you_html()
+            + speaking_order_html(convo) + read_on_you_html(limit=1)  # one line: the controls stay in view
             + f"<div class='ai-scroll ai-chat'><div>{body}</div></div>", unsafe_allow_html=True)
         typing_slot()  # the "…" bubble of whoever is writing appears here
         with st.container(key="chat_bottom"):  # anchored at the bottom of the panel

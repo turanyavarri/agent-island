@@ -456,6 +456,12 @@ class MemoryTrimTests(unittest.TestCase):
         self.assertIn("the best episode of the season, and you don't want to miss it from the bench.", memory)
         self.assertNotIn("[...]", memory)
 
+    def test_island_lines_are_things_they_saw_not_a_log(self):
+        """Julia's Quick game: Zayn said "the log says Dylan and then Julia both pulled Abel aside"."""
+        memory = agents.memory_text(["Island: Dylan pulls Abel aside at the Hammocks."], [])
+        self.assertIn("things you watched happen with your own eyes", memory)
+        self.assertIn("never as a log", memory)
+
     def test_one_banned_pair_line_no_longer_wipes_out_the_announcement(self):
         from unittest.mock import patch
         import host

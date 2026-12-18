@@ -181,7 +181,7 @@ class WebIntegrationTests(unittest.TestCase):
             at.button(key="replay_leave").click().run()
             assert not at.exception, str(at.exception)
             assert "replay_mode" not in at.session_state
-        ''', timeout=240)
+        ''', timeout=600)  # a full Quick and Standard game plus both replays: ~4.5 min on a laptop
 
 
 if __name__ == "__main__":
