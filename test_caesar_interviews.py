@@ -150,6 +150,23 @@ class NoCutOffTests(unittest.TestCase):
             self.assertNotIn(" AI", host.host_interview_question("Chaos Agent", "Hi."))  # still never that
         self.assertEqual(host._fit_question(f'"{who}, eggs or cameras?" *leans in*', 40), f"{who}, eggs or cameras?")
 
+    def test_after_a_tie_break_caesar_says_goodbye_once_without_fresh_suspense(self):
+        """Julia's game: a 3-3 vote; Caesar's tie-break ended with "your island vacation is over",
+        then his announcement rebuilt the suspense ("the votes are counted... let the silence hang")."""
+        import llm
+        a, b = host.host_name("Chaos Agent"), host.host_name("Villain")
+        seen = []
+        def capture(instructions, question, **kwargs):
+            seen.append(question)
+            return {"pair_number": 1, "reason": f"{a} and {b} pressed hardest.", "announcement": f"Goodbye, {a} and {b}."}
+        with patch.object(host, "ask_ai_json", side_effect=capture), patch.object(llm, "FAKE_AI", False):
+            host.host_break_tie(["Caesar: Last call!"], [["You", "Charmer"], ["Chaos Agent", "Villain"]], [0, 1], "eliminate")
+            host.host_announce_elimination(["Chaos Agent", "Villain"], [f"Caesar: {a} and {b} pressed hardest."])
+            host.host_announce_elimination(["Chaos Agent", "Villain"], ["Caesar: Last call, islanders!"])
+        self.assertIn("don't say goodbye", seen[0])
+        self.assertIn("skip the vote-count suspense", seen[1])  # straight after his tie-break
+        self.assertIn("suspense first", seen[2])  # a normal vote: suspense as always
+
     def test_long_notebook_fields_are_cut_cleanly(self):
         long = ("Sets a high bar for everyone, then quietly watches who can keep up "
                 "with her pace across the whole first night")

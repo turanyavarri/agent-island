@@ -386,11 +386,18 @@ def host_announce_elimination(pair, transcript=None, memory=None):
                                   memory, transcript, k=4)
     # Same prompt and format with or without memories (retrieval off = no memory block),
     # so the with/without comparison changes only one thing.
+    # Right after his own tie-break (his last line named them both), the result is out: no suspense
+    last = (transcript or [""])[-1]
+    after_tie = (last.startswith("Caesar:") and host_name(a).lower() in last.lower()
+                 and host_name(b).lower() in last.lower())
+    how = ("You've just broken the tie and named them, so skip the vote-count suspense: in 2-3 sentences, "
+           "a warm, composed goodbye to both, by name. " if after_tie else
+           "Announce it as Caesar in 3-5 sentences: suspense first (no names in your first sentence), "
+           "then reveal both names clearly, then a warm, composed goodbye. ")
     question = (
         caesar_memory.evidence_text(hits)
         + f"OFFICIAL GAME INFORMATION:\nThe votes are counted. The eliminated pair is {host_name(a)} "
-        f"and {host_name(b)}.\n\nAnnounce it as Caesar in 3-5 sentences: suspense first (no names in "
-        "your first sentence), then reveal both names clearly, then a warm, composed goodbye. If one "
+        f"and {host_name(b)}.\n\n" + how + "If one "
         "memory above really fits, call back to it, preserving exactly who said what; if none fits, "
         "don't force it. Never invent events, motives or feelings. "
         'Reply as JSON: {"announcement": "<what you say out loud>", "used": ["<ids you called back to>"]}'
@@ -489,7 +496,10 @@ def host_break_tie(transcript, pairs, tied, purpose, memory=None):
         + "WHOLE GAME SO FAR, FOR EACH TIED PAIR:\n" + summaries
         + "\n\nRECENT PUBLIC DIALOGUE:\n" + "\n".join(transcript[-12:])
         + f"\n\nOFFICIAL GAME INFORMATION:\nThe vote is tied between:\n{tied_text}\n\n"
-        f"As host, you break the tie: choose which pair to {goal}. Weigh their whole game, "
+        f"As host, you break the tie: choose which pair to {goal}. "
+        + ("Only explain your choice: don't say goodbye or tell them their time is over, because your "
+           "farewell to them comes right after this. " if purpose == "eliminate" else "")
+        + "Weigh their whole game, "
         "not just the last few lines, and base it only on what happened in public. Line counts are "
         "context, not a reason on their own. Never invent events. Name the pair by their names, "
         "never by pair number. "
