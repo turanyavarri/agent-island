@@ -50,4 +50,3 @@ Thanks for playtesting! You play the one hidden human among AI contestants. Your
 ## Known issues in v1.0
 
 - The online preview uses simulated replies, so contestants repeat stock lines. That is expected, and isn't the AI you'd meet in a live game.
-- The two recorded replays come from before the Kitchen became the Hot Tub, so they show the Kitchen.

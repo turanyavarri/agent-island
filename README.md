@@ -154,29 +154,30 @@ Agent Island separates generative behavior from deterministic rules. LLMs write 
 
 ```mermaid
 flowchart TD
-    UI[Streamlit or terminal interface] <--> E[Deterministic game engine]
-    E <--> A[AI adapters]
-    A <--> C[Contestant agents]
-    A <--> H[Caesar host]
-    M[Individual histories, notes and opinions] --> C
-    R[Public episodic retrieval and interview notebook] --> H
-    C <--> L[LLM provider layer]
+    UI["Streamlit app<br/>or terminal"] <--> E["Game engine<br/>(deterministic)"]
+    E <--> A["AI adapters"]
+    E --> S["Saved game<br/>records"]
+    S --> V["Reveal and<br/>evaluation"]
+    M["Each contestant's<br/>own history, notes<br/>and opinions"] --> C
+    A <--> C["Contestant<br/>agents"]
+    A <--> H["Caesar<br/>(host)"]
+    R["Caesar's retrieval:<br/>public history and<br/>interview notebook"] --> H
+    C <--> L["LLM provider<br/>layer"]
     H <--> L
-    E --> S[Saved game records]
-    S --> V[Reveal and evaluation]
 ```
 
 | Component | Files | Responsibility |
 |---|---|---|
 | Contestant AI | `agents.py` | Psychological profiles, dialogue, reflections, memory and decisions |
-| Host AI and retrieval | `host.py`, `caesar_memory.py` | Interviews, pairing, host decisions and episodic RAG |
+| Host AI and retrieval | `host.py`, `caesar_memory.py`, `caesar_reasons.py` | Interviews, pairing, host decisions, episodic RAG and post-game explanations |
 | Game engine | `game.py`, `round_flow.py`, `island.py`, `island_engine.py` | State, scheduling, rules and progression |
 | Integration | `adapters.py` | Connects the AI functions to the engine |
 | Social dynamics | `popularity.py` | Relationship-based turn order |
-| Player interface | `app.py`, `human.py`, `show_words.py`, `casting_board.py`, `screen_extras.py`, `pixel_avatars.py` | Streamlit app, terminal play, casting board, player guidance and avatars |
+| Player interface | `app.py`, `human.py`, `show_words.py`, `casting_board.py`, `screen_extras.py`, `pixel_avatars.py`, `scenes.py` | Streamlit app, terminal play, casting board, player guidance, avatars and pixel-art scenery |
 | Records and reveal | `notebook.py`, `reveal.py`, `reveal_screen.py`, `save.py` | Player notes, post-game analysis and saved games |
-| Replays | `replay.py`, `make_replay.py`, `replays/` | Step through recorded real AI games on the game's own screens |
+| Replays | `replay.py`, `make_replay.py`, `explain_caesar.py`, `replays/` | Step through recorded real AI games on the game's own screens |
 | Model connection | `llm.py` | Provider calls, response handling and simulated replies |
+| Live-AI tryouts | `try_interview.py`, `try_island.py`, `play_island.py` | Small, cheap runs of Caesar's interviews and Island Time with the real AI |
 | Evaluation | `evaluate.py`, `blind_role_test.py`, `ml_baseline.py`, `judge_check.py`, `compare_memory.py` | Gameplay metrics, personality tests, ML baseline and grounding experiments |
 
 ### Information boundaries and reliability
@@ -282,7 +283,7 @@ The relationship views translate internal numerical scores into readable descrip
 To turn a finished real game into the replay for its mode:
 
 ```bash
-python make_replay.py games/game_2026-12-08_19-30-00.json
+python make_replay.py games/<game id>/game_2026-12-19_23-45-12.json
 git add replays/
 ```
 
@@ -291,7 +292,7 @@ git add replays/
 Live games write Caesar's post-game explanations when they finish. For a recording that doesn't have them yet, add them before making the replay (this needs live AI and your API key; `--redo` rewrites explanations that are already there):
 
 ```bash
-python explain_caesar.py games/game_2026-12-08_19-30-00.json
+python explain_caesar.py games/<game id>/game_2026-12-19_23-45-12.json
 ```
 
 ### Deploying the preview
@@ -438,6 +439,8 @@ Playtesting with friends and family drove much of the game's design, not just it
 | Telling characters apart | Hard to tell who's who at a glance | Pixel avatars for every character, plus your own at casting |
 | Agents' picture of the game | Agents still treated a player as immune a round after her immunity ended, and talked about eliminated players | Every contestant gets a summary of the current game state (who is still in, who is on the jury, who is immune this round) before each line |
 | The reveal | Numerical relationship scores were hard to read | Words and visuals instead of numbers, with navigation that points to every tab |
+
+The guide we give playtesters, with what to try and the feedback questions, is in [docs/PLAYTESTING.md](docs/PLAYTESTING.md).
 
 Human playtesting finds experience problems; the automated suite keeps fixes from breaking what already works. These are qualitative design improvements, not a controlled usability study.
 
