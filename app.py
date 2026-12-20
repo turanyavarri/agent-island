@@ -5112,7 +5112,7 @@ def replay_hour_side(record, checkpoint):
         others = [n for n in seen if n not in mine]
         if others:
             st.markdown(f"<div class='ai-kicker' style='margin-top:8px'>What {esc(player)} saw</div>" + "".join(
-                f"<div class='ai-feed-line'>{esc(screen_extras.notice_line(n, replay_names()))}</div>" for n in others),
+                f"<div class='ai-feed-line'>{esc(screen_extras.notice_line(n, replay_names(), human=player))}</div>" for n in others),
                 unsafe_allow_html=True)
 
 

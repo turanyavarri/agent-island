@@ -33,6 +33,14 @@ def island_state():
 
 
 class NoticeTests(unittest.TestCase):
+    def test_the_player_is_never_a_capital_you_mid_sentence(self):
+        line = extras.notice_line(notice("start", ["Villain", "You"]), NAMES)
+        self.assertIn("aside", line)
+        self.assertNotIn("You", line)
+        self.assertIn(" you aside", line)
+        replay = extras.notice_line(notice("start", ["Villain", "You"]), NAMES, human="Julia")
+        self.assertIn(" Julia aside", replay)
+
     def test_julias_wording_and_pronouns(self):
         self.assertEqual(extras.notice_line(notice("move", ["Villain"], origin="Fire Pit"), NAMES),
                          "Selena's turn: she walks to the Beach.")

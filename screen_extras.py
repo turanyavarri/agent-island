@@ -52,15 +52,19 @@ def _pronoun(person, names=None):
         return "they"
 
 
-def notice_line(notice, names):
+def notice_line(notice, names, human=None):
     """One of Bella's action notices, in Julia's TURN_NOTICES wording:
-    move -> "Selena's turn: she walks to the Beach."  (yours: "You walk to the Beach.")"""
+    move -> "Selena's turn: she walks to the Beach."  (yours: "You walk to the Beach.")
+    When the player is the other person: "he pulls you aside", or with human="Julia" (a replay's
+    third-person panel) "he pulls Julia aside", never "pulls You aside"."""
     words = show_words.TURN_NOTICES
     kind = notice["kind"]
     people = notice["people"]
     room = notice["room"]
     who = _name(people[0], names)
-    other = _name(people[1], names) if len(people) > 1 else ""
+    other = ""
+    if len(people) > 1:
+        other = (human or "you") if people[1] == HUMAN else _name(people[1], names)
     mine = people[0] == HUMAN
 
     if kind == "move":
