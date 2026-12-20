@@ -69,7 +69,9 @@ def calls(state):
         decision = "The pairs: " + "; ".join(_pair_text(p, names) for p in first_pairs) + "."
         if wishes:  # every wish is on the Partner wishes page; he sees them all in `known`
             decision += f" He granted {sum(1 for w in wishes if w.get('granted'))} of {len(wishes)} partner wishes."
-        found.append({"moment": "pairing", "round": 1, "decision": decision, "known": known})
+        found.append({"moment": "pairing", "round": 1, "decision": decision, "known": known,
+                      "why": "You chose these pairs yourself. Why did you put each of them together"
+                             + (", and grant the wishes you did?" if wishes else "?")})
 
     rankings = state.get("caesar_rankings") or {}
     trace_lines = {t.get("moment"): t.get("line") for t in state.get("caesar_trace") or [] if t.get("moment") == "immunity"}
@@ -86,19 +88,28 @@ def calls(state):
             decision = (f"Immunity to {_pair_text(immune[0], names)}, a secret bet that {bet} would go home"
                         + (f", and the pairs ranked most at risk first: {', '.join(order)}." if order else "."))
             known = _upto(transcript, trace_lines.get("immunity")) or _round_start(state, transcript, number)
-            found.append({"moment": "immunity", "round": number, "decision": decision, "known": known})
+            found.append({"moment": "immunity", "round": number, "decision": decision, "known": known,
+                          "why": f"Why did you give {_pair_text(immune[0], names)} immunity, and why did you secretly "
+                                 f"bet on {bet} going home? The bet was private: you never said it on air."})
         else:
             found.append({"moment": "prediction", "round": number,
                           "decision": f"A secret bet that {bet} would go home in round {number}.",
-                          "known": _round_start(state, transcript, number)})
+                          "known": _round_start(state, transcript, number),
+                          "why": f"Before round {number}'s Island Time you privately bet that {bet} would go home. "
+                                 "You never said it on air: it's in your secret notes, so nothing above mentions it. "
+                                 "From what you had seen of them, why did you expect them to go?"})
 
     for row in state.get("jury_spokespeople") or []:
         pair = row.get("pair") or []
         chat = next((c for c in state.get("pair_chats") or [] if c.get("kind") == "jury_pair"
                      and set(c.get("people") or []) == set(pair)), {})
+        chosen = names.get(row["person"], row["person"])
+        other = next((names.get(p, p) for p in pair if p != row["person"]), "their partner")
         found.append({"moment": "spokesperson", "round": state.get("round"),
-                      "decision": f"{names.get(row['person'], row['person'])} spoke for {_pair_text(pair, names)} on the jury.",
-                      "known": list(chat.get("lines") or [])})
+                      "decision": f"{chosen} spoke for {_pair_text(pair, names)} on the jury.",
+                      "known": list(chat.get("lines") or []),
+                      "why": f"After hearing this jury pair's private chat, you picked {chosen}, not {other}, to speak "
+                             f"for their pair in the jury debate. Why {chosen}? Explain your pick, not how they voted."})
 
     for t in state.get("caesar_trace") or []:
         if t.get("moment") != "tie-break" or not t.get("line") or t.get("fallback"):
@@ -116,9 +127,11 @@ def _ask_reason(call, ask):
         "THE SHOW IS OVER. Looking back, explain one call you made, using ONLY what you knew at the time, "
         "below. No hindsight: nothing that happened after this call.\n\nWHAT YOU KNEW THEN:\n"
         + ("\n".join(call["known"]) or "(nothing yet)")
-        + f"\n\nYOUR CALL: {call['decision']}\n\n"
-        "In 2-3 sentences, in your own voice, tell the audience why you made it. Be specific: point to what "
-        "people said. Never mention personality types, secret roles, or whether anyone is human or an AI. "
+        + f"\n\nYOUR CALL: {call['decision']}\n" + call.get("why", "Why did you make it?") + "\n\n"
+        "This call really happened: you made it. Never say it didn't, and never refuse to explain it. "
+        "In 2-3 sentences, in your own voice, tell the audience why. Be specific: point to what people "
+        "actually said above, and never describe a moment that isn't there. Never mention personality "
+        "types, secret roles, or whether anyone is human or an AI. "
         'Reply as JSON: {"reason": "<what you say>"}'
     )
     result = ask(question)

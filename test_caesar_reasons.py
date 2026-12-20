@@ -59,6 +59,12 @@ class CaesarReasonsTests(unittest.TestCase):
         rows = cr.explain(game(), ask=ask)
         self.assertEqual(len(asked), 4)  # pairing, immunity, round 2 bet, spokesperson; not the tie-break
         self.assertTrue(all("No hindsight" in q for q in asked))
+        self.assertTrue(all("This call really happened" in q for q in asked))  # never "I didn't place a bet"
+        bet = next(q for q in asked if "privately bet that Julia & Abel would go home" in q)
+        self.assertIn("never said it on air", bet)
+        pick = next(q for q in asked if "Why Dylan?" in q)
+        self.assertIn("you picked Dylan, not Taylor", pick)
+        self.assertIn("not how they voted", pick)  # the pick, not the vote
         tie = next(r for r in rows if r["moment"] == "tie-break")
         self.assertEqual((tie["reason"], tie["on_air"]), (TIE, True))
 
