@@ -129,19 +129,21 @@ def _ask_reason(call, ask):
         + ("\n".join(call["known"]) or "(nothing yet)")
         + f"\n\nYOUR CALL: {call['decision']}\n" + call.get("why", "Why did you make it?") + "\n\n"
         "This call really happened: you made it. Never say it didn't, and never refuse to explain it. "
-        "In 2-3 sentences, in your own voice, tell the audience why. Be specific: point to what people "
+        "In 2-3 sentences (under 80 words), in your own voice, tell the audience why. Be specific: point to what people "
         "actually said above, and never describe a moment that isn't there. Never mention personality "
         "types, secret roles, or whether anyone is human or an AI. "
         'Reply as JSON: {"reason": "<what you say>"}'
     )
     result = ask(question)
     reason = result.get("reason") if isinstance(result, dict) else None
-    if not isinstance(reason, str):
-        return None
+    if not isinstance(reason, str) or not reason.strip():
+        return None, "no usable reply"
     reason = " ".join(reason.split()).strip().strip('"')
-    if not reason or len(reason.split()) > 90 or BANNED.search(reason):
-        return None
-    return reason
+    if len(reason.split()) > 130:
+        return None, f"too long ({len(reason.split())} words)"
+    if BANNED.search(reason):
+        return None, f"mentioned \"{BANNED.search(reason).group(0)}\""
+    return reason, None
 
 
 def explain(state, ask=None):
@@ -153,16 +155,21 @@ def explain(state, ask=None):
         if getattr(llm, "FAKE_AI", False):
             ask = lambda question: {"reason": "I went with what I'd seen and heard so far, and I'd make the same call again."}
         else:
-            ask = lambda question: llm.ask_ai_json(host.HOST_PERSONALITY, question, max_tokens=400)
+            ask = lambda question: llm.ask_ai_json(host.HOST_PERSONALITY, question, max_tokens=1200)
     rows = []
     for call in calls(state):
-        if call.get("on_air"):
-            reason = call["reason"]
-        else:
+        reason, problems = (call["reason"], []) if call.get("on_air") else (None, [])
+        for _ in range(0 if call.get("on_air") else 2):  # a rejected reply gets one more try
             try:
-                reason = _ask_reason(call, ask)
-            except Exception:
-                reason = None
-        rows.append({"moment": call["moment"], "round": call["round"], "decision": call["decision"],
-                     "reason": reason or NO_REASON, "on_air": bool(call.get("on_air"))})
+                reason, problem = _ask_reason(call, ask)
+            except Exception as error:
+                reason, problem = None, f"error: {error}"
+            if reason:
+                break
+            problems.append(problem)
+        row = {"moment": call["moment"], "round": call["round"], "decision": call["decision"],
+               "reason": reason or NO_REASON, "on_air": bool(call.get("on_air"))}
+        if problems and not reason:
+            row["_problems"] = problems  # for explain_caesar.py's printout; never saved or shown
+        rows.append(row)
     return rows

@@ -33,12 +33,17 @@ def main(argv=None):
     import agents
     agents.SHOW_NAMES.update(state.get("show_names") or {})  # this game's names, for his prompts
     import caesar_reasons
-    state["caesar_reasons"] = caesar_reasons.explain(state)
+    rows = caesar_reasons.explain(state)
+    problems = {row["decision"]: row.pop("_problems") for row in rows if "_problems" in row}
+    state["caesar_reasons"] = rows
     kept = sum(1 for row in state["caesar_reasons"] if row["reason"] != caesar_reasons.NO_REASON)
     out = Path(args.out) if args.out else path
     out.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
     for row in state["caesar_reasons"]:
-        print(f"- {row['decision']}\n  Caesar: {row['reason']}\n")
+        print(f"- {row['decision']}\n  Caesar: {row['reason']}")
+        if row["decision"] in problems:
+            print(f"  (rejected: {'; '.join(problems[row['decision']])})")
+        print()
     print(f"Wrote {kept} of {len(state['caesar_reasons'])} reasons to {out}.")
     return 0
 

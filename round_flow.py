@@ -277,7 +277,7 @@ def finish(state, services=None):
     explain = (services or {}).get("explain_calls")
     if callable(explain) and not state.get("caesar_reasons"):  # CAESAR'S REASONS, for the reveal
         try:
-            state["caesar_reasons"] = explain(state)
+            state["caesar_reasons"] = [{k: v for k, v in row.items() if not k.startswith("_")} for row in explain(state)]
         except Exception:  # the reveal never waits on this; the page says he kept them to himself
             state["caesar_reasons"] = []
 

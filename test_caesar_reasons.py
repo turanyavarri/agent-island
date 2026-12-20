@@ -68,8 +68,17 @@ class CaesarReasonsTests(unittest.TestCase):
         tie = next(r for r in rows if r["moment"] == "tie-break")
         self.assertEqual((tie["reason"], tie["on_air"]), (TIE, True))
 
+    def test_a_rejected_reply_gets_one_more_try_and_says_why(self):
+        replies = iter([{"reason": "word " * 140}, {"reason": "Because they bickered."}] * 10)
+        rows = cr.explain(game(), ask=lambda q: next(replies))
+        self.assertTrue(all(r["reason"] in ("Because they bickered.", TIE) for r in rows))
+        rows = cr.explain(game(), ask=lambda q: {"reason": "word " * 140})
+        pairing = next(r for r in rows if r["moment"] == "pairing")
+        self.assertEqual(pairing["reason"], cr.NO_REASON)
+        self.assertEqual(pairing["_problems"], ["too long (140 words)"] * 2)
+
     def test_a_bad_or_revealing_reason_is_never_shown(self):
-        for reply in ({"reason": "Julia is clearly the human."}, None, {"reason": "word " * 100}):
+        for reply in ({"reason": "Julia is clearly the human."}, None, {"reason": "word " * 140}):
             rows = cr.explain(game(), ask=lambda q, reply=reply: reply)
             self.assertTrue(all(r["reason"] in (cr.NO_REASON, TIE) for r in rows), reply)
 
