@@ -267,6 +267,27 @@ class NoSilentSwitchTests(unittest.TestCase):
         self.assertIn("otherwise ask, don't assume", memory)
 
 
+class PartnersAreOneVoteTests(unittest.TestCase):
+    """Julia's Standard game: Abel heard "Dylan" then "Taylor" as a switch; they were partners."""
+
+    def test_the_rules_and_the_check_in_say_a_vote_sends_the_whole_pair_home(self):
+        import agents
+        self.assertIn("naming one person means voting out both partners", agents.GAME_RULES)
+        seen = {}
+        convo = {"kind": "vote_huddle", "people": ["You", "Chaos Agent"], "round": 1, "lines": []}
+        game = {"round": 1, "transcript": [], "notes": {}, "opinions": {},
+                "pairs": [["You", "Chaos Agent"], ["Loyalist", "Observer"]], "immune_pairs": []}
+        with patch.object(agents, "ask_ai", side_effect=lambda i, q, **k: seen.setdefault("q", q) and "Fine."):
+            agents.agent_partner_line("Chaos Agent", convo, game)
+        names = agents.SHOW_NAMES
+        self.assertIn(f"{names['Loyalist']} & {names['Observer']}", seen["q"])
+        self.assertIn("partners are one choice, not two", seen["q"])
+        self.assertEqual(agents.pairs_on_ballot("Chaos Agent", {}), "")  # no pairs known: nothing added
+        # Standard's immunity: immune_pairs holds pair numbers
+        line = agents.pairs_on_ballot("Chaos Agent", {"pairs": game["pairs"], "immune_pairs": [1]})
+        self.assertIn(f"{names['Loyalist']} & {names['Observer']} (immune tonight)", line)
+
+
 class LastWordTests(unittest.TestCase):
     """Agents know when a message is their last word in the conversation this hour."""
 

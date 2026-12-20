@@ -250,6 +250,9 @@ def inject_css():
   hyphens: none !important; line-height: 1.2; text-align: center; }}
 .st-key-topbar button {{ padding: 4px 6px; }}
 .st-key-panel_caesar_card {{ margin-top: 18px; }}
+.ai-reason {{ background: #fff8e8; border: 2px solid var(--line); padding: 8px 12px; margin: 0 0 10px; }}
+.ai-reason-call {{ font-weight: 700; margin: 2px 0 6px; line-height: 1.35; }}
+.ai-reason-why {{ line-height: 1.45; }}
 .ai-card-speech {{ font-family: 'Pixelify Sans', sans-serif; font-size: 1.25rem; color: var(--ink); margin: 8px 0 12px; line-height: 1.35; }}
 .ai-card-job {{ font-family: 'Space Mono', monospace; font-size: .92rem; background: var(--gold); border: 2px solid var(--line);
   padding: 8px 12px; margin-bottom: 12px; }}
@@ -3984,6 +3987,9 @@ DISCOVERY_NOTES = {  # what each discovery is, and where its information comes f
                "Recorded predictions, checked against what happened."),
     "wishes": ("Before the pairing", "Who asked Caesar for whom, and whose wish he granted.",
                "Recorded: each wish and Caesar's reason."),
+    "reasons": ("Behind the host's desk", "Why Caesar made each call, in his own words.",
+                "Written by Caesar after the show, using only what he knew when he made each call. "
+                "Tie-break reasons are what he said on air."),
     "board": ("The casting board", "Everyone's card as the game ended: status, partner, Caesar's read and profile.", ""),
     "caesar_notes": ("Caesar's notebook", "What Caesar noted about everyone.", ""),
     "player_notes": ("The player's notebook", "What the human wrote after each Island Time.", ""),
@@ -4008,7 +4014,8 @@ def render_reveal(back_label="Back to the game summary", on_back=None, player_na
     found = [("fooled", words["fooled"], "🕵️"), ("roles", words["roles"], "🎭"),
              ("feelings", words["relationships"], "💞"), ("chats", words["missed_chats"], "🤫"),
              ("popularity", "Popularity", "📈"), ("reads", "Your reads vs. reality", "🔍"),
-             ("caesar", words["vs_caesar"], "🎩"), ("wishes", words["wishes"], "💌")]
+             ("caesar", words["vs_caesar"], "🎩"), ("wishes", words["wishes"], "💌"),
+             ("reasons", words["reasons"], "🎬")]
     if player_name:  # a replay also opens the screens a player had during the game, with nothing held back
         found += [("board", "Casting board", "📋"), ("caesar_notes", "Caesar's notebook", "📓"),
                   ("player_notes", f"{player_name}'s notebook", "✏️")]
@@ -4087,8 +4094,28 @@ def render_reveal(back_label="Back to the game summary", on_back=None, player_na
                            type="primary", width="stretch", on_click=reveal_go, args=(following,))
 
 
+def reveal_reasons(state):
+    """CAESAR'S REASONS: each call he made, then why, in his words (written after the show)."""
+    rows = state.get("caesar_reasons") or []
+    if not rows:
+        st.info(show_words.REVEAL_HEADINGS["reasons_none"])
+        return
+    titles = show_words.CAESAR_CALLS
+    for row in rows:
+        when = (f"Round {row['round']} · " if row.get("round") and row.get("moment") in ("immunity", "prediction")
+                else "")
+        label = when + titles.get(row.get("moment"), "Caesar's call") + (" · said on air" if row.get("on_air") else "")
+        st.markdown(f"<div class='ai-reason'><div class='ai-kicker'>{esc(label)}</div>"
+                    f"<div class='ai-reason-call'>{esc(row.get('decision', ''))}</div>"
+                    f"<div class='ai-reason-why'><i>Caesar:</i> \u201c{esc(row.get('reason', ''))}\u201d</div></div>",
+                    unsafe_allow_html=True)
+
+
 def discovery_body(view, state, reveal, winner, out_round, partner, player_name):
     words = show_words.REVEAL_HEADINGS
+    if view == "reasons":
+        reveal_reasons(state)
+        return
     if view == "fooled":
         reveal_guesses(state)
     elif view == "roles":

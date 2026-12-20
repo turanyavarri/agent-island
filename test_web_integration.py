@@ -104,6 +104,7 @@ class WebIntegrationTests(unittest.TestCase):
                     "jury_vote", "final_guesses"} <= acknowledged, acknowledged
             assert state["winner"]
             assert state["jury_winner"]
+            assert state.get("caesar_reasons"), "Caesar's reasons were not written at the end"
             assert len(state["human_guesses"]) == len(state["required_guesses"])
             card = next((b for b in at.button if b.key == "phase_card_continue"), None)
             if card:
@@ -114,9 +115,9 @@ class WebIntegrationTests(unittest.TestCase):
             assert any(b.key == "reveal_open" for b in at.button)
             at.button(key="reveal_open").click().run()
             nav = [b.key for b in at.button if b.key and b.key.startswith("reveal_nav_")]
-            assert len(nav) == 9, nav  # a live game: the 8 discoveries, then That's a wrap
+            assert len(nav) == 10, nav  # a live game: the 9 discoveries, then That's a wrap
             assert any(b.label.endswith(" Partner wishes") for b in at.button)
-            for _ in range(8):  # Next discovery walks through all of them without an error
+            for _ in range(9):  # Next discovery walks through all of them without an error
                 at.button(key="reveal_next").click().run()
                 assert not at.exception, str(at.exception)
             assert at.session_state["reveal_view"] == "wrap"
@@ -159,8 +160,8 @@ class WebIntegrationTests(unittest.TestCase):
             assert "Win #1 · the jury vote" in top and "Win #2 · the secret mission" in top
             at.button(key="reveal_open").click().run()
             labels = [b.label for b in at.button if b.key and b.key.startswith("reveal_nav_")]
-            assert len(labels) == 12, labels  # the 8 discoveries, the board, both notebooks, That's a wrap
-            assert [label.split(" ", 1)[1] for label in labels[8:11]] == ["Casting board", "Caesar's notebook", "Bella's notebook"], labels
+            assert len(labels) == 13, labels  # the 9 discoveries, the board, both notebooks, That's a wrap
+            assert [label.split(" ", 1)[1] for label in labels[9:12]] == ["Casting board", "Caesar's notebook", "Bella's notebook"], labels
             text = ""
             for key in ("caesar_notes", "player_notes", "chats"):
                 at.button(key="reveal_nav_" + key).click().run()

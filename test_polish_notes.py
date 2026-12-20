@@ -146,10 +146,14 @@ class NeutralRoleTests(unittest.TestCase):
         and new games (which save role_wording) show the current text."""
         import json, importlib.util
         ns = load_functions({"role_tagline", "ROLE_OPENERS_BEFORE_NEUTRAL", "ROLE_WORDING"}, {"agents": agents})
+        # a game recorded before the neutral wording (no role_wording saved) keeps its original text
+        before = {"island_mode": "quick"}
+        self.assertIn("queen bee", ns["role_tagline"]("Villain", before))
+        self.assertIn("eldest-sister", ns["role_tagline"]("Strategist", before))
+        # whichever Quick replay is installed quotes the wording its own game was played with
         recorded = json.loads(Path(__file__).with_name("replays").joinpath("quick.json").read_text(encoding="utf-8"))
-        self.assertNotIn("role_wording", recorded)
-        self.assertIn("queen bee", ns["role_tagline"]("Villain", recorded))
-        self.assertIn("eldest-sister", ns["role_tagline"]("Strategist", recorded))
+        played = "social ringleader" if recorded.get("role_wording") else "queen bee"
+        self.assertIn(played, ns["role_tagline"]("Villain", recorded))
         self.assertIn("social ringleader", ns["role_tagline"]("Villain", {"role_wording": ns["ROLE_WORDING"]}))
         self.assertIn("social ringleader", ns["role_tagline"]("Villain"))
         # the saved openers are exactly what each role's text said, apart from the gendered word

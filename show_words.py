@@ -461,7 +461,19 @@ REVEAL_HEADINGS = {
     "wishes": "Partner wishes",
     "wishes_intro": "Before the pairing, each contestant privately told Caesar who they wanted as a partner. Here's whose wish he granted.",
     "wishes_none": "No partner wishes were recorded in this game.",
+    "reasons": "Caesar's reasons",
+    "reasons_none": "Caesar didn't explain his calls for this game.",
     "caesar_ranking": "Caesar thought {safe} were in the most danger, saved them, and bet on {bet} going home instead.",
+}
+
+
+# CAESAR'S REASONS: what each of his calls is called on the reveal page
+CAESAR_CALLS = {
+    "pairing": "The pairs",
+    "immunity": "Immunity and his secret bet",
+    "prediction": "His secret bet",
+    "spokesperson": "The jury's spokesperson",
+    "tie-break": "Breaking a tie",
 }
 
 

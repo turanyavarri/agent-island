@@ -266,14 +266,20 @@ def advance(state, services, value):
                 state["winner"] = (HUMAN,)
             import show_words
             game.public_line(state, "Caesar", show_words.secret_win_line(named, game.show(HUMAN, services["names"])))
-            finish(state)
+            finish(state, services)
 
 
-def finish(state):
+def finish(state, services=None):
     import game
     from reveal import build_reveal
     game.move_to(state, "finished")
     state["reveal_data"] = build_reveal(state)
+    explain = (services or {}).get("explain_calls")
+    if callable(explain) and not state.get("caesar_reasons"):  # CAESAR'S REASONS, for the reveal
+        try:
+            state["caesar_reasons"] = explain(state)
+        except Exception:  # the reveal never waits on this; the page says he kept them to himself
+            state["caesar_reasons"] = []
 
 
 def starting_rooms(state):

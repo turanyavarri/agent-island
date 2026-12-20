@@ -8,6 +8,7 @@ is shared between games. The confirmed rules come from game.startup_config().
 from copy import deepcopy
 
 import agents
+import caesar_reasons
 import host
 import human
 
@@ -229,6 +230,7 @@ def island_hooks():
         "guess_human": agents.agent_guess_human,
         "human_ever_named": agents.human_ever_named,
         "partner_line": agents.agent_partner_line,
+        "explain_calls": caesar_reasons.explain,
         "deliberation_line": agents.agent_deliberation_line,
         "pick_spokesperson": host.host_pick_spokesperson,
         "choose_pairs": choose_pairs,

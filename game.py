@@ -62,6 +62,7 @@ def future_hooks():
         "island_reflect": None,
         "decode_island_reflection": None,
         "island_read": None,  # THE ISLAND'S READ on the player after each chat with them
+        "explain_calls": None,  # CAESAR'S REASONS for his calls, written when the game ends
         "island_vote": None,
         "decode_island_vote": None,
         "human_island_action": None,
@@ -1648,7 +1649,7 @@ def _step(state, services, player_input=NO_INPUT):
             move_to(state, "final_guesses")
         else:
             from round_flow import finish
-            finish(state)
+            finish(state, services)
 
     else:
         raise ValueError("Unknown game phase.")

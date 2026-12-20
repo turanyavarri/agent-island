@@ -58,6 +58,9 @@ from llm import ask_ai, ask_ai_json, parse_vote
 GAME_RULES = (
     "You are a contestant on the reality show 'Agent Island'. "
     "Contestants are in pairs, and each round everyone votes to eliminate one pair until one pair wins. "
+    # Julia, across games: "you started out saying Dylan and now it's Taylor" (they were partners)
+    "A vote always sends a whole pair home: naming one person means voting out both partners. So if two "
+    "people are partners, voting for either one is the same vote, and nobody can vote out one partner and keep the other. "
     "One of the contestants is secretly human, and you don't know who. Treat every contestant the same, "
     "and form suspicions only from what people actually say and do. You may wonder who it is, "
     "but never claim to know for sure. "
@@ -1933,6 +1936,25 @@ def agent_partner_wish(name, heard, candidates):
     return {"wisher": name, "wish": None, "why": ""}
 
 
+def pairs_on_ballot(agent, game):
+    """The pairs still in, for the vote check-in: a name on the ballot is its whole pair, so partners
+    are one choice, not two ("Dylan" and "Taylor" are the same vote)."""
+    pairs = [list(p) for p in (game or {}).get("pairs") or [] if len(p) == 2]
+    if not pairs:
+        return ""
+    immune = set()  # pair numbers (or, to be safe, the pairs themselves)
+    for item in (game or {}).get("immune_pairs") or []:
+        immune.add(item if isinstance(item, int) else tuple(sorted(item)))
+    rows = []
+    for number, (a, b) in enumerate(pairs):
+        tag = " (you and your partner)" if agent in (a, b) else (
+            " (immune tonight)" if number in immune or tuple(sorted((a, b))) in immune else "")
+        rows.append(f"{SHOW_NAMES.get(a, a)} & {SHOW_NAMES.get(b, b)}{tag}")
+    return ("THE PAIRS STILL IN: " + "; ".join(rows) + ". Naming anyone sends their whole pair home, so "
+            "partners are one choice, not two: if your partner names one of a pair and you name the other, "
+            "you're voting the same way.\n\n")
+
+
 # ---------- the partner strategy chat (start of each round) ----------
 # Same 4-line, strictly-alternating shape as a 1-on-1, so Bella's pair-chat code can
 # call this for each AI line. convo = {"people": [a, b], "lines": ["Abel: ...", ...]}.
@@ -1954,6 +1976,7 @@ def agent_partner_line(agent, convo, game):
         # The vote comes straight after this chat. Without saying so, contestants put the decision
         # off ("let's see how the bonfire shakes things up") when this IS the moment before the bonfire.
         setup = (
+            pairs_on_ballot(agent, game) +
             f"Island Time is over. This is your last private chat with your partner {partner_name}: "
             "the moment it ends, everyone goes to the bonfire and votes. There is no more time to wait and see. "
             "Nobody else can hear this chat. " + pick +

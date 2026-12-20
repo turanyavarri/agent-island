@@ -212,22 +212,26 @@ class RealRecordingTests(unittest.TestCase):
                         self.assertEqual(cp["id"], "final-verdict", mode)
 
     def test_vote_totals_and_eliminations_come_from_round_history(self):
-        expected = {"quick": {1: ([0, 2, 4], ["Chaos Agent", "Paranoid"])},
-                    "standard": {1: ([1, 4, 0, 3], ["Strategist", "You"]), 2: ([3, 0, 3], ["Loyalist", "Charmer"])}}
+        # whichever games are installed: the replay's numbers are the ones its game recorded
         for mode, record in self.recordings():
-            for round_number, (totals, out) in expected[mode].items():
-                self.assertEqual([votes for _, votes in replay.vote_rows(record, round_number)], totals, mode)
-                self.assertEqual(replay.round_record(record, round_number)["eliminated"], out, mode)
+            for past in record["round_history"]:
+                totals = [past["totals"].get(str(i), 0) for i in range(len(past["pairs"]))]
+                self.assertEqual([votes for _, votes in replay.vote_rows(record, past["round"])], totals, mode)
+                self.assertEqual(replay.round_record(record, past["round"])["eliminated"], past["eliminated"], mode)
         standard = replay.load("standard")
-        self.assertEqual(replay.out_in_round(standard), 1)  # Julia goes on to the jury
-        self.assertEqual(replay.round_record(standard, 1)["immune_pairs"], [2])
-        self.assertEqual(replay.round_record(standard, 2).get("immune_pairs"), [])  # immunity doesn't carry over
+        out = next((past["round"] for past in standard["round_history"] if "You" in past["eliminated"]), None)
+        if out is not None:
+            self.assertEqual(replay.out_in_round(standard), out)  # the player goes on to the jury
+        history = standard["round_history"]
+        if len(history) > 1 and history[0].get("immune_pairs"):
+            self.assertEqual(replay.round_record(standard, 2).get("immune_pairs"), [])  # immunity doesn't carry over
 
     def test_recorded_names_are_used_not_the_demo_day_cast(self):
-        quick, standard = replay.load("quick"), replay.load("standard")
-        self.assertEqual(replay.names(quick)["Loyalist"], "Selena")
-        self.assertEqual(replay.names(standard)["Chaos Agent"], "Selena")
-        self.assertEqual(replay.names(quick)["You"], "Julia")
+        for mode in ("quick", "standard"):
+            record = replay.load(mode)
+            for role, name in (record.get("show_names") or {}).items():
+                self.assertEqual(replay.names(record)[role], name, mode)
+            self.assertEqual(replay.names(record)["You"], "Julia")
 
     def test_the_rebuilt_map_agrees_with_every_line_said_in_a_room(self):
         for mode, record in self.recordings():
@@ -256,6 +260,7 @@ class RealRecordingTests(unittest.TestCase):
         record = replay.load("standard")
         record["action_notices"] = [n for n in record["action_notices"] if n.get("round") != 1]
         record["dialogue_log"] = [e for e in record["dialogue_log"] if e.get("round") != 1]
+        record["room_snapshots"] = [s for s in record.get("room_snapshots") or [] if s.get("round") != 1]  # newer games save the map hourly
         rooms, unknown, _ = replay.rooms_at(record, 1, 0)
         self.assertEqual(sorted(unknown), sorted(replay.roster_for(record, 1)))
         self.assertFalse(any(rooms.values()))
@@ -269,13 +274,19 @@ class RealRecordingTests(unittest.TestCase):
         def card(at, name):
             cards = casting_board.casting_board(state, names, replay.snapshot_lines(record, checkpoints, ids.index(at)))
             return next(c for c in cards if c["name"] == name)
+        first = record["round_history"][0]
+        partner = next(p for pair in first["pairs"] if "You" in pair for p in pair if p != "You")
+        immune = names[first["pairs"][first["immune_pairs"][0]][0]] if first.get("immune_pairs") else None
+        out_first = [names[p] for p in first["eliminated"]]
+        later = next(names[p] for past in record["round_history"][1:] for p in past["eliminated"])  # out in round 2
         self.assertIsNone(card("casting", "Julia")["partner"])          # no pairs yet
-        self.assertEqual(card("pairing", "Julia")["partner"], "Abel")
-        self.assertEqual(card("pairing", "Selena")["status_text"], "Still in")
-        self.assertIn("Immune", card("r1-start", "Selena")["status_text"])
+        self.assertEqual(card("pairing", "Julia")["partner"], names[partner])
+        if immune:
+            self.assertEqual(card("pairing", immune)["status_text"], "Still in")
+            self.assertIn("Immune", card("r1-start", immune)["status_text"])
         self.assertEqual(card("r1-h5", "Julia")["status_text"], "Still in")  # not out before the vote
-        self.assertEqual(card("r1-vote", "Julia")["status_text"], "On the jury")
-        self.assertEqual(card("r1-vote", "Taylor")["status_text"], "Still in")  # round 2 hasn't happened
+        self.assertEqual(card("r1-vote", out_first[0])["status_text"], "On the jury")
+        self.assertEqual(card("r1-vote", later)["status_text"], "Still in")  # round 2 hasn't happened
         self.assertEqual(replay.snapshot_notebook(record, checkpoints, ids.index("r1-h5")), [])
         self.assertEqual([n["round"] for n in replay.snapshot_notebook(record, checkpoints, ids.index("r1-notebook"))], [1])
 
@@ -311,10 +322,17 @@ class RealRecordingTests(unittest.TestCase):
         self.assertEqual(off["key"], "none")
         legacy = reveal.final_outcome(dict(base, winner=ours, human_named=True))  # no jury_winner saved
         self.assertEqual(legacy["key"], "jury")
-        quick, standard = replay.load("quick"), replay.load("standard")
-        self.assertEqual(reveal.final_outcome(quick)["key"], "jury")
-        self.assertEqual((reveal.final_outcome(standard)["key"], reveal.final_outcome(standard)["out_round"]), ("none", 1))
-        self.assertEqual(reveal.final_outcome(standard)["named_by"], 2)
+        for mode in ("quick", "standard"):  # whichever games are installed: the ending their records give
+            record = replay.load(mode)
+            jury, secret = "You" in (record.get("jury_winner") or []), record.get("human_named") is False
+            key = "both" if jury and secret else "jury" if jury else "secret" if secret else "none"
+            out = next((past["round"] for past in record["round_history"] if "You" in past["eliminated"]), None)
+            result = reveal.final_outcome(record)
+            self.assertEqual(result["key"], key, mode)
+            if out is not None:
+                self.assertEqual(result["out_round"], out, mode)
+            named = {g["guesser"] for g in record.get("human_guesses") or [] if g.get("guess") == "You"}
+            self.assertEqual(result["named_by"], len(named), mode)  # everyone who ever named the human
 
     def test_public_replays_leave_out_debug_fields(self):
         for mode, record in self.recordings():
@@ -357,7 +375,7 @@ class ReplayScreenTests(unittest.TestCase):
                 at.button(key="replay_reveal").click().run()
                 self.assertFalse(at.exception, at.exception)
                 at.button(key="reveal_open").click().run()
-                self.assertEqual(len([b for b in at.button if b.key and b.key.startswith("reveal_nav_")]), 12)
+                self.assertEqual(len([b for b in at.button if b.key and b.key.startswith("reveal_nav_")]), 13)  # 9 discoveries incl. Caesar's reasons, board, 2 notebooks, wrap
                 at.button(key="end_reveal").click().run()
                 self.assertEqual(at.session_state.replay_cp, ids[3])  # back where you were
                 at.button(key="replay_leave").click().run()
@@ -370,11 +388,14 @@ class ReplayScreenTests(unittest.TestCase):
             from streamlit.testing.v1 import AppTest
         except ImportError:
             self.skipTest("Streamlit isn't installed")
+        record = replay.load("quick")
+        first = record["round_history"][0]["pairs"]
+        partner = replay.names(record)[next(p for pair in first if "You" in pair for p in pair if p != "You")]
         at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
         at.button(key="replay_quick").click().run()
         for expected_partner in (False, False, True):  # the casting card, the interviews, the pairing
             top = " ".join(m.value for m in at.markdown if "ai-phase" in m.value)
-            self.assertEqual("Partner: Selena" in top, expected_partner, (at.session_state.replay_cp, top))
+            self.assertEqual(f"Partner: {partner}" in top, expected_partner, (at.session_state.replay_cp, top))
             at.button(key="replay_next").click().run()
 
     def test_the_closing_card_leads_to_the_other_replay_or_home(self):
